@@ -17,6 +17,8 @@ const ITEM_NAMES := {"rakete": "Funkenrakete", "oel": "Ölfleck", "turbo": "Turb
 const DRIFT_T1 := 0.8     # Driftzeit für kleinen Mini-Turbo
 const DRIFT_T2 := 1.8     # Driftzeit für großen Mini-Turbo
 const SLIP_TIME := 1.0    # so lange im Windschatten bis zum Mini-Boost
+const FLY_SP := 46.0      # Fluggeschwindigkeit aus der Kanone (m/s)
+const LAND_SP := 30.0     # Tempo nach der Landung
 
 
 class Kart:
@@ -57,6 +59,12 @@ class Kart:
 	var drift_t := 0.0
 	var slip_t := 0.0
 	var fall := 0.0
+	var fly := -1.0       # Kanonenflug: Fortschritt 0..1, sonst -1
+	var fly_c := 0
+	var fly_off := 0.0
+	var fly_h0 := 0.0
+	var flights := 0
+	var wet := false      # fährt unter Wasser
 	var y := 0.0
 	var pad_cd := 0.0
 	var sb_press := false
@@ -154,7 +162,7 @@ func _ready() -> void:
 	for i in Game.race_bots() + 1:
 		karts.append(make_kart(i))
 	me = karts[0]
-	var laps_per_tank := maxf(2.0, laps * 0.42)
+	var laps_per_tank := maxf(1.2, laps * 0.42)
 	fr = 100.0 / (laps_per_tank * T.L / (MAXSP * 0.82))
 	if "--fueltest" in OS.get_cmdline_user_args():
 		fr *= 2.2  # nur Test: Tank leert sich schnell, prüft Liegenbleiben + Respawn
@@ -184,7 +192,7 @@ func _autotest() -> void:
 		n += 1
 	print("AUTOTEST Strecke=%s t=%.1f s, Status=%s, Laenge=%.0f m, Runden=%d" % [T.title, t, state, T.L, laps])
 	for k in rank_order():
-		print("%-9s Runde %2d fertig=%s Zeit=%s beste=%s Stopps=%d Liegenbl=%d Stuerze=%d Sprit=%3.0f Schaden=%3.0f Strafe=%.0f" % [k.nick, k.lap, k.done, fmt(k.ftime), fmt(k.best), k.stops, k.strands, k.falls, k.fuel, k.dmg, k.penalty])
+		print("%-9s Runde %2d fertig=%s Zeit=%s beste=%s Stopps=%d Liegenbl=%d Stuerze=%d Sprit=%3.0f Schaden=%3.0f Strafe=%.0f Kanone=%d" % [k.nick, k.lap, k.done, fmt(k.ftime), fmt(k.best), k.stops, k.strands, k.falls, k.fuel, k.dmg, k.penalty, k.flights])
 	if Game.is_cup():
 		print("CUP Rennen %d Punkte=%s Wertung=%s" % [Game.cup_idx + 1, str(Game.cup_points), str(Game.standings())])
 	get_tree().quit()
@@ -214,7 +222,7 @@ func step(dt: float) -> void:
 		t += dt
 	for k in karts:
 		var inp := {"st": 0.0, "th": 0.0, "br": 0.0, "use": false, "dr": false}
-		if go and k.strand <= 0.0 and k.fall <= 0.0:
+		if go and k.strand <= 0.0 and not air(k):
 			if k.ai or k.done:
 				inp = ai_in(k, dt)
 			else:
@@ -236,13 +244,13 @@ func step(dt: float) -> void:
 		_slipstream(k, dt)
 		if k.pad_cd > 0.0:
 			k.pad_cd -= dt
-		elif k.fall <= 0.0:
+		elif not air(k):
 			for pd in T.pads:
 				if k.pos.distance_to(pd) < 2.2:
 					k.boost = maxf(k.boost, 1.0)
 					k.pad_cd = 0.6
 					say(k, "Boost-Panel!", 0.8)
-		if k.item == "" and not k.done and k.strand <= 0.0 and k.fall <= 0.0 and not Game.is_time_trial():
+		if k.item == "" and not k.done and k.strand <= 0.0 and not air(k) and not Game.is_time_trial():
 			for b in boxes:
 				if b.cd <= 0.0 and k.pos.distance_to(b.pos) < 2.4:
 					b.cd = 3.0
@@ -259,7 +267,7 @@ func step(dt: float) -> void:
 		o.t -= dt
 		o.arm -= dt
 		for k in karts:
-			if o.t <= 0.0 or k.ghost > 0.0 or k.fall > 0.0 or o.arm > 0.0:
+			if o.t <= 0.0 or k.ghost > 0.0 or air(k) or o.arm > 0.0:
 				continue
 			if o.kind == "oel" and k.spin <= 0.0 and k.pos.distance_to(o.pos) < 2.0:
 				hit(k, 4.0, 0.7)
@@ -317,12 +325,12 @@ func _start_boost_watch(k: Kart) -> void:
 
 ## Windschatten: 1 s dicht hinter einem Gegner = Mini-Boost
 func _slipstream(k: Kart, dt: float) -> void:
-	if state != "race" or k.done or k.sp < 15.0 or k.fall > 0.0:
+	if state != "race" or k.done or k.sp < 15.0 or air(k):
 		k.slip_t = 0.0
 		return
 	var inside := false
 	for q in karts:
-		if q == k or q.fall > 0.0:
+		if q == k or air(q):
 			continue
 		var rel := q.pos - k.pos
 		var d := rel.length()
@@ -339,7 +347,86 @@ func _slipstream(k: Kart, dt: float) -> void:
 		k.slip_t = maxf(0.0, k.slip_t - dt * 2.0)
 
 
+## In der Luft (Absturz oder Kanonenflug): keine Kollisionen, Gadgets, Panels
+func air(k: Kart) -> bool:
+	return k.fall > 0.0 or k.fly >= 0.0
+
+
+## Punkt auf der Mittellinie bei Streckenposition s (interpoliert)
+func center_at(s: float) -> Vector2:
+	s = fposmod(s, T.L)
+	var i := T.idx_at(s)
+	var j := (i + 1) % T.N
+	var seg := T.P[i].distance_to(T.P[j])
+	return T.P[i].lerp(T.P[j], clampf((s - T.SS[i]) / maxf(0.001, seg), 0.0, 1.0))
+
+
+func start_flight(k: Kart, c: int) -> void:
+	var cn: Array = T.cannons[c]
+	k.fly = 0.0
+	k.fly_c = c
+	k.flights += 1
+	var i0: int = cn[0]
+	k.fly_off = (k.pos - T.P[i0]).dot(Vector2(-sin(T.TA[i0]), cos(T.TA[i0])))
+	k.fly_h0 = T.H[i0]
+	k.drift = false
+	k.spin = 0.0
+	say(k, "Kanone! Festhalten!", 1.6)
+	if sfx:
+		sfx.impact(k, 6.0)
+	burst(k.pos, T.H[i0] + 1.0, Color("ffb347"), 26)
+	if k == me:
+		Game.rumble(0.6, 1.0, 0.35)
+
+
+func _fly(k: Kart, dt: float) -> void:
+	var cn: Array = T.cannons[k.fly_c]
+	var s0: float = cn[2]
+	var s1: float = cn[3]
+	var dist := fposmod(s1 - s0, T.L)
+	k.fly = minf(1.0, k.fly + dt * FLY_SP / maxf(1.0, dist))
+	var u := k.fly
+	var s := s0 + dist * u
+	var c := center_at(s)
+	var ahead := center_at(s + 1.0)
+	var ta := (ahead - c).angle()
+	var np := c + Vector2(-sin(ta), cos(ta)) * k.fly_off * (1.0 - u)
+	k.vel = (np - k.pos) / dt
+	k.py = k.pos.y
+	k.pos = np
+	k.a = ta
+	k.sp = FLY_SP
+	if k.fly >= 1.0:
+		k.fly = -1.0
+		k.sp = LAND_SP
+		k.vel = Vector2(cos(ta), sin(ta)) * LAND_SP
+		k.boost = maxf(k.boost, 0.6)
+		k.ghost = maxf(k.ghost, 0.4)
+		say(k, "Gelandet!", 1.0)
+		if k == me:
+			Game.rumble(0.7, 0.5, 0.25)
+
+
+func fly_height_next(k: Kart) -> float:
+	var f := k.fly
+	k.fly = minf(1.0, f + 0.02)
+	var h := fly_height(k)
+	k.fly = f
+	return h
+
+
+## Flughöhe über Grund für die Darstellung (Parabel zwischen Abschuss und Landung)
+func fly_height(k: Kart) -> float:
+	var cn: Array = T.cannons[k.fly_c]
+	var u := k.fly
+	var h1: float = T.H[cn[1]]
+	return lerpf(k.fly_h0, h1, u) + 4.0 * float(cn[4]) * u * (1.0 - u)
+
+
 func physics(k: Kart, inp: Dictionary, dt: float) -> void:
+	if k.fly >= 0.0:
+		_fly(k, dt)
+		return
 	if k.fall > 0.0:
 		# Absturz: rutscht weiter nach außen und fällt, dann Neustart an gleicher Stelle
 		k.fall -= dt
@@ -373,6 +460,10 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		k.boost -= dt
 	if k.in_pit:
 		mx = minf(mx, PITLIM)
+	# Unter Wasser: weniger Endtempo, träger, weniger Grip
+	k.wet = T.WATER[k.ti] and T.H[k.ti] < T.WATER_Y[k.ti] - 0.6
+	if k.wet:
+		mx *= 0.8
 	# Drift: L1 halten + lenken bei Tempo. Loslassen gibt Mini-Turbo je nach Driftdauer.
 	if not k.drift and dr and absf(st) > 0.3 and k.sp > 12.0 and not k.off and k.spin <= 0.0:
 		k.drift = true
@@ -391,7 +482,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		k.drift_t += dt
 		mx *= 0.97
 		st = k.drift_dir * (0.55 + 0.45 * st * k.drift_dir)
-	var acc: float = ACC * k.vs["acc"] * (2.0 if k.boost > 0.0 else 1.0)
+	var acc: float = ACC * k.vs["acc"] * (2.0 if k.boost > 0.0 else 1.0) * (0.85 if k.wet else 1.0)
 	if k.spin > 0.0:
 		k.spin -= dt
 		k.a += 9.0 * dt * k.spin_dir
@@ -418,7 +509,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		var sl := T.slope(k.ti) * cos(ad(k.a, T.TA[k.ti]))
 		k.sp -= 9.81 * sl * 0.8 * dt
 	var dir := Vector2(cos(k.a), sin(k.a))
-	var g := minf(1.0, (1.5 if k.spin > 0.0 else (5.0 if k.off else (3.2 if k.drift else 9.0))) * dt)
+	var g := minf(1.0, (1.5 if k.spin > 0.0 else (5.0 if k.off else (3.2 if k.drift else 9.0))) * (0.7 if k.wet else 1.0) * dt)
 	k.vel += (dir * k.sp - k.vel) * g
 	k.py = k.pos.y
 	k.pos += k.vel * dt
@@ -458,6 +549,12 @@ func respawn_in_box(k: Kart) -> void:
 
 func respawn_on_track(k: Kart) -> void:
 	var i := k.ti
+	var guard := 0
+	while T.GAP[i] and guard < T.N:
+		i = (i + 1) % T.N   # in der Schlucht: hinter der Landung neu starten
+		guard += 1
+	k.ti = i
+	k.s = T.SS[i]
 	k.pos = T.P[i]
 	k.py = k.pos.y
 	k.a = T.TA[i]
@@ -510,11 +607,15 @@ func track_upd(k: Kart, dt: float) -> void:
 	var p := T.P[i]
 	var pit_r := T.in_pit_rect(k.pos)
 	k.off = d > Track.HW and not pit_r
-	if T.OPEN[i] and d > Track.FALL and k.fall <= 0.0 and k.ghost <= 0.0:
+	if k.fly >= 0.0:
+		_laps(k, i, p)
+		return
+	if ((T.OPEN[i] and d > Track.FALL) or T.GAP[i]) and k.fall <= 0.0 and (k.ghost <= 0.0 or T.GAP[i]):
 		k.fall = 1.3
 		k.falls += 1
 		k.drift = false
-		k.vel = (k.pos - p).normalized() * maxf(4.0, k.vel.length() * 0.5)
+		if not T.GAP[i]:
+			k.vel = (k.pos - p).normalized() * maxf(4.0, k.vel.length() * 0.5)
 		say(k, "Runtergefallen!", 1.3)
 		if k == me:
 			Game.rumble(0.4, 0.8, 0.3)
@@ -579,7 +680,18 @@ func track_upd(k: Kart, dt: float) -> void:
 				say(k, "Boost!", 1.0)
 			k.serviced = false
 			k.pit_t = 0.0
-	# Runden
+	var ps := _laps(k, i, p)
+	# Kanone: beim Überfahren der Abschusslinie geht's in die Luft
+	if state == "race" and k.fall <= 0.0 and d < Track.WALL:
+		for c in T.cannons.size():
+			var s0: float = T.cannons[c][2]
+			if ps < s0 and k.s >= s0 and k.s - ps < 20.0:
+				start_flight(k, c)
+				break
+
+
+## Streckenposition und Rundenzählung. Gibt die vorige Position zurück.
+func _laps(k: Kart, i: int, p: Vector2) -> float:
 	var ta := T.TA[i]
 	var along := (k.pos - p).dot(Vector2(cos(ta), sin(ta)))
 	var s := fposmod(T.SS[i] + along, T.L)
@@ -595,6 +707,7 @@ func track_upd(k: Kart, dt: float) -> void:
 		k.cp = true
 	if s > T.L * 0.4 and s < T.L * 0.6:
 		k.cp = true
+	return ps
 
 
 func lap_done(k: Kart) -> void:
@@ -631,7 +744,7 @@ func collide() -> void:
 		for bi in range(ai + 1, karts.size()):
 			var A := karts[ai]
 			var B := karts[bi]
-			if A.ghost > 0.0 or B.ghost > 0.0 or A.strand > 0.0 or B.strand > 0.0:
+			if A.ghost > 0.0 or B.ghost > 0.0 or A.strand > 0.0 or B.strand > 0.0 or air(A) or air(B):
 				continue
 			var dv := B.pos - A.pos
 			var d := dv.length()
@@ -759,7 +872,7 @@ func _update_shots(dt: float) -> void:
 			sh.t = 0.0
 			burst(sh.pos, 0.8, Color("ff7a2f"), 12)
 		for k in karts:
-			if k != sh.o and sh.t > 0.0 and k.ghost <= 0.0 and k.fall <= 0.0 and k.pos.distance_to(sh.pos) < 2.0:
+			if k != sh.o and sh.t > 0.0 and k.ghost <= 0.0 and not air(k) and k.pos.distance_to(sh.pos) < 2.0:
 				hit(k, 18.0, 0.9, sh.vel.normalized() * 7.0)
 				sh.t = 0.0
 				burst(sh.pos, 0.8, Color("ff7a2f"), 20)
@@ -878,8 +991,11 @@ func _process(delta: float) -> void:
 	var tt := Time.get_ticks_msec() / 1000.0
 	for k in karts:
 		var pitch := 0.0
-		if k.fall > 0.0:
-			k.y = maxf(0.0, k.y - (1.4 - k.fall) * 14.0 * delta)
+		if k.fly >= 0.0:
+			k.y = fly_height(k)
+			pitch = clampf((fly_height_next(k) - k.y) * 0.25, -0.5, 0.5)
+		elif k.fall > 0.0:
+			k.y = maxf(T.H[k.ti] - 14.0, k.y - (1.4 - k.fall) * 14.0 * delta)
 		else:
 			k.y = T.height_at(k.pos, k.ti)
 			pitch = atan(T.slope(k.ti) * cos(ad(k.a, T.TA[k.ti])))
@@ -909,7 +1025,7 @@ func _process(delta: float) -> void:
 		var yaw_target := me.a if me.sp >= -1.0 else me.a
 		cam_yaw = lerp_angle(cam_yaw, yaw_target, 1.0 - exp(-5.0 * delta))
 	var fwd := Vector3(cos(cam_yaw), 0, sin(cam_yaw))
-	var kp := Vector3(me.pos.x, me.y if me.fall <= 0.0 else maxf(me.y, 2.0), me.pos.y)
+	var kp := Vector3(me.pos.x, me.y if me.fall <= 0.0 else maxf(me.y, T.H[me.ti] + 2.0), me.pos.y)
 	var target := kp - fwd * 7.4 + Vector3.UP * 3.0
 	if me.fall > 0.0:
 		target = cam_pos
@@ -1111,6 +1227,8 @@ func ribbon(o_in: Callable, o_out: Callable, dh: float, colfn: Callable) -> Arra
 	st.set_normal(Vector3.UP)
 	for i in T.N:
 		var j := (i + 1) % T.N
+		if T.GAP[i] or T.GAP[j]:
+			continue   # Schlucht: hier fliegt man aus der Kanone
 		var c: Color = colfn.call(i)
 		st.set_color(c)
 		var a := _pt(i, o_in.call(i), T.H[i] + dh)
@@ -1128,6 +1246,95 @@ func ribbon(o_in: Callable, o_out: Callable, dh: float, colfn: Callable) -> Arra
 
 func _vmat(rough: float = 0.9) -> StandardMaterial3D:
 	return Visuals.surface_mat(rough)
+
+
+## Kanonen (Platzhalter): Rohr über der Fahrbahn vor der Schlucht, Landezone dahinter
+func _build_cannons() -> void:
+	var metal := mat(Color("2b2f36"), 0.35, 0.8)
+	var brass := mat(Color("c9962e"), 0.3, 0.9)
+	var warn := mat(Color("f5c518"), 0.6, 0.0, 0.25)
+	for cn in T.cannons:
+		var s0: float = cn[2]
+		var s1: float = cn[3]
+		for k in 4:
+			var s := s0 - 10.0 + k * 3.0
+			var c := center_at(s)
+			var ta := (center_at(s + 1.0) - c).angle()
+			var i := T.idx_at(s)
+			var fwd := Vector3(cos(ta), 0.18 + k * 0.05, sin(ta)).normalized()
+			var ring := TorusMesh.new()
+			ring.inner_radius = 9.2 - k * 0.5
+			ring.outer_radius = 10.6 - k * 0.5
+			ring.rings = 32
+			var mi := mesh_inst(ring, brass if k == 3 else metal, Vector3(c.x, T.H[i] + 3.2, c.y))
+			mi.basis = _basis_y_to(fwd)
+			add_child(mi)
+		# Warnstreifen vor dem Abschuss und an der Landung
+		for pair in [[s0 - 8.0, s0], [s1 - 1.0, s1 + 6.0]]:
+			var a := center_at(pair[0])
+			var b := center_at(pair[1])
+			var mid := (a + b) / 2.0
+			var strip := mesh_inst(_box(a.distance_to(b), 0.05, Track.HW * 2.0), warn, Vector3(mid.x, T.H[T.idx_at((pair[0] + pair[1]) / 2.0)] + 0.05, mid.y))
+			strip.rotation.y = -(b - a).angle()
+			add_child(strip)
+		var lbl := Label3D.new()
+		lbl.text = "KANONE"
+		lbl.font_size = 160
+		lbl.pixel_size = 0.02
+		lbl.modulate = Color("f5c518")
+		lbl.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		var lp := center_at(s0 - 10.0)
+		lbl.position = Vector3(lp.x, T.H[T.idx_at(s0)] + 14.0, lp.y)
+		add_child(lbl)
+
+
+func _basis_y_to(dir: Vector3) -> Basis:
+	var y := dir.normalized()
+	var x := y.cross(Vector3.UP).normalized()
+	if x.length() < 0.01:
+		x = Vector3.RIGHT
+	var z := x.cross(y)
+	return Basis(x, y, z)
+
+
+## Wasseroberfläche (Platzhalter, wird im Grafik-Thread ersetzt): Band über den Unterwasser-Abschnitten
+func _build_water() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	for i in T.N:
+		var j := (i + 1) % T.N
+		if not T.WATER[i] or not T.WATER[j]:
+			continue
+		any = true
+		var w := T.WATER_Y[i]
+		st.set_normal(Vector3.UP)
+		var a := _pt(i, -26.0, w)
+		var b := _pt(i, 26.0, w)
+		var c := _pt(j, -26.0, w)
+		var d := _pt(j, 26.0, w)
+		st.add_vertex(a)
+		st.add_vertex(c)
+		st.add_vertex(b)
+		st.add_vertex(b)
+		st.add_vertex(c)
+		st.add_vertex(d)
+	if not any:
+		return
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.12, 0.45, 0.62, 0.55)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.08
+	m.metallic = 0.3
+	var wm := mesh_inst(st.commit(), m)
+	wm.name = "WaterPlaceholder"
+	add_child(wm)
+
+
+## Kamera unter Wasser? (für das blaue HUD-Overlay)
+func cam_underwater() -> bool:
+	return T.WATER[me.ti] and cam_pos.y < T.WATER_Y[me.ti]
 
 
 func build_world() -> void:
@@ -1153,7 +1360,7 @@ func build_world() -> void:
 	for side in [-1.0, 1.0]:
 		for i in T.N:
 			var j := (i + 1) % T.N
-			if T.H[i] < 0.05 and T.H[j] < 0.05:
+			if (T.H[i] < 0.05 and T.H[j] < 0.05) or T.GAP[i] or T.GAP[j]:
 				continue
 			var a := _pt(i, side * T.EDGE[i], T.H[i] + 0.01)
 			var b := _pt(j, side * T.EDGE[j], T.H[j] + 0.01)
@@ -1173,7 +1380,7 @@ func build_world() -> void:
 	for side in [-1.0, 1.0]:
 		for i in T.N:
 			var j := (i + 1) % T.N
-			if T.OPEN[i] or T.OPEN[j]:
+			if T.OPEN[i] or T.OPEN[j] or T.GAP[i] or T.GAP[j]:
 				continue
 			var a := _pt(i, side * (Track.WALL + 0.4), T.H[i])
 			var b := _pt(j, side * (Track.WALL + 0.4), T.H[j])
@@ -1189,6 +1396,9 @@ func build_world() -> void:
 			st.add_vertex(b + up)
 			st.add_vertex(a + up)
 	add_child(mesh_inst(st.commit(), _vmat(0.7)))
+
+	_build_cannons()
+	_build_water()
 
 	# Boxengasse
 	var pw := Track.PX1 - Track.PX0

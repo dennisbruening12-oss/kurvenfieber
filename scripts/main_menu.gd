@@ -594,12 +594,12 @@ func _open_setup(m: String) -> void:
 
 func _update_setup_info() -> void:
 	if Game.mode == "cup":
-		setup_info.text = "%s, %s, %s. Punkte pro Platz 10, 8, 6, 5, 4, 3, 2, 1. Auf der langen Strecke ca. 60 %% der Runden." % [Track.LAYOUTS[0]["name"], Track.LAYOUTS[1]["name"], Track.LAYOUTS[2]["name"]]
+		setup_info.text = "%s, %s, %s. Punkte pro Platz 10, 8, 6, 5, 4, 3, 2, 1. Längere Strecken haben weniger Runden (gleiche Distanz)." % [Track.LAYOUTS[Game.CUP_ORDER[0]]["name"], Track.LAYOUTS[Game.CUP_ORDER[1]]["name"], Track.LAYOUTS[Game.CUP_ORDER[2]]["name"]]
 	elif Game.mode == "time":
 		var bt: float = Game.best_times.get(Game.track_sel, -1.0)
 		setup_info.text = "Bestzeit auf dieser Strecke: " + (_fmt(bt) if bt >= 0.0 else "noch keine")
 	else:
-		setup_info.text = Track.LAYOUTS[Game.track_sel]["name"] + " · " + Track.LAYOUTS[Game.track_sel]["kind"]
+		setup_info.text = "%s · %s · %.1f km · %d Runden" % [Track.LAYOUTS[Game.track_sel]["name"], Track.LAYOUTS[Game.track_sel]["kind"], Game.track_len(Game.track_sel) / 1000.0, Game.laps_for(Game.track_sel)]
 
 
 func _fmt(x: float) -> String:

@@ -17,7 +17,7 @@ var best_times := {}   # Strecken-Index -> beste Gesamtzeit im Zeitrennen
 const TIME_TRIAL_LAPS := 3
 
 # ---------- Cup: kurz, lang, kurz. Punkte pro Platz, Summe entscheidet ----------
-const CUP_ORDER := [0, 1, 2]
+const CUP_ORDER := [0, 2, 1]   # Cup: kurz (600 m), lang (3,5 km), mittel (2 km)
 const POINTS := [10, 8, 6, 5, 4, 3, 2, 1]
 var cup_idx := 0
 var cup_points: Array[int] = []
@@ -146,9 +146,18 @@ func current_track() -> int:
 func laps_for(track_id: int) -> int:
 	if is_time_trial():
 		return TIME_TRIAL_LAPS
-	if Track.LAYOUTS[track_id]["kind"] == "lang":
-		return maxi(2, roundi(laps * 0.6))
-	return laps
+	# Rundenzahl gilt für die kurze Strecke; längere Strecken bekommen gleich viele Kilometer,
+	# mindestens 2 Runden (damit ein Boxenstopp Pflicht bleiben kann)
+	return maxi(2, roundi(laps * track_len(0) / track_len(track_id)))
+
+
+var _lens := {}
+
+
+func track_len(track_id: int) -> float:
+	if not _lens.has(track_id):
+		_lens[track_id] = Track.new(track_id).L
+	return _lens[track_id]
 
 
 func start_cup() -> void:

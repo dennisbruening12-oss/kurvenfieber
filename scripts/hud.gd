@@ -56,6 +56,9 @@ class MiniMap extends Control:
 		draw_circle(race.me.pos * sc + off, 6.5, race.me.col)
 
 
+var water_o: ColorRect
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var root := Control.new()
@@ -347,6 +350,14 @@ func _res_primary() -> void:
 func _process(_d: float) -> void:
 	if race == null or race.me == null:
 		return
+	if water_o == null:
+		water_o = ColorRect.new()
+		water_o.color = Color(0.05, 0.3, 0.5, 0.35)
+		water_o.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		water_o.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(water_o)
+		move_child(water_o, 0)
+	water_o.visible = race.cam_underwater()
 	var me = race.me
 	var laps: int = race.laps
 	lap_l.text = "Runde %d/%d" % [clampi(me.lap, 1, laps), laps]
