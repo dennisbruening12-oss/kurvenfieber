@@ -13,7 +13,14 @@ Kart-Rennspiel für PC (Godot 4.7, GDScript). Kurze, schnelle Strecken, Sprit un
 
 In GitHub Desktop auf *Fetch origin* bzw. *Pull origin* klicken, dann in Godot erneut F5.
 
-## Prototyp 0.2: Was drin ist
+## Prototyp 0.3: Was drin ist
+
+- **Cup:** drei Strecken nacheinander, kurz, lang, kurz: Kurvenfieber-Ring (594 m), Panorama-Runde (916 m, Abendstimmung), Kiesgrube (515 m). Punkte pro Platz 10, 8, 6, 5, 4, 3, 2, 1. Nach jedem Rennen Zwischenwertung, nach dem dritten Siegerehrung. Bei Punktgleichheit zählt das letzte Rennen.
+- Auf der langen Strecke fährt man ca. 60 % der eingestellten Runden (12 werden zu 7).
+- Einzelrennen auf jeder Strecke weiter über das Menü wählbar.
+- **Fahrzeugwerte als Daten** (`scripts/vehicles.gd`): 7 Fahrzeuge inkl. Motorrad mit Beschleunigung, Höchsttempo, Handling, Gewicht, Verbrauch und Upgrade-Stufen. Die Bots fahren schon zufällige Fahrzeuge, die Auswahl für dich kommt mit der Garage.
+
+## Aus Prototyp 0.2
 
 - **Hauptmenü** mit Modus (allein, gegen 1 Bot, gegen 7 Bots = max. 8 Karts), Runden (3/6/12), Vollbild (F11 oder Alt+Enter), Beenden. Mit Controller bedienbar: Kreuz bestätigt, Kreis geht zurück.
 - **Eine Strecke** (ca. 600 m, Runde ca. 28 s) mit Anstieg auf eine 6 m hohe Brücke ohne Bande, Abfahrt und einer Kuppe. Von den offenen Abschnitten kann man runterfallen (auch durch Gadgets), dann geht es nach ca. 1,3 s an gleicher Stelle weiter.
@@ -27,6 +34,14 @@ In GitHub Desktop auf *Fetch origin* bzw. *Pull origin* klicken, dann in Godot e
 - **Pflichtstopp:** Mindestens ein Boxenstopp pro Rennen, sonst +15 s auf die Endzeit.
 - **Gadgets** aus den Überraschungsboxen: Funkenrakete (leicht zielsuchend, stößt weg), Ölfleck, Haftmine, Schockwelle (stößt alle in der Nähe weg, auch von der Brücke), Turbo, Dreifach-Turbo, Schild. Wer hinten liegt, bekommt eher Angriff und Turbo.
 - **KI-Gegner** fahren Ideallinie mit Abweichung, nutzen Gadgets, fahren selbst an die Box.
+
+## Grafik und Sound (Test-Assets)
+
+- Neues Licht mit Spiegelungen, Kontaktschatten, Leuchten und Dunst. Himmel und Sonne passen sich jeder Strecke an.
+- Asphalt, Gras, Kies und Wände haben eine feine Struktur (im Spiel erzeugt, keine Dateien).
+- Alle fahren das eigene Rennauto „Arena Racer“ (mit idea.ai erzeugt). Der Lack wird per Shader in der Fahrerfarbe eingefärbt.
+- Sounds: Motor (Tonhöhe nach Tempo), Reifenquietschen beim Driften, Aufprall.
+- Quellen und Lizenzen stehen in `ASSETS_LIZENZEN.md`.
 
 ## Steuerung
 

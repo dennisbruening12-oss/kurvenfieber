@@ -8,6 +8,15 @@ const SAVE_PATH := "user://settings.cfg"
 
 var bots := 1          # 0 = allein, 1 = gegen 1 Bot, 7 = gegen 7 Bots (max. 8 Karts)
 var laps := 12
+var vehicle := 0       # Index in Vehicles.LIST (Auswahl im Menü kommt später)
+var track_sel := -1    # -1 = Cup (alle drei Strecken nacheinander), sonst eine einzelne Strecke
+
+# ---------- Cup: kurz, lang, kurz. Punkte pro Platz, Summe entscheidet ----------
+const CUP_ORDER := [0, 1, 2]
+const POINTS := [10, 8, 6, 5, 4, 3, 2, 1]
+var cup_idx := 0
+var cup_points: Array[int] = []
+var cup_log: Array = []   # pro Rennen: Array der Kart-Indizes in Zielreihenfolge
 var autopilot := false # nur für automatische Tests: Spieler-Kart fährt per KI
 var autotest := 0.0    # nur für automatische Tests: Sekunden Simulation ohne Bild
 var shot := 0.0        # nur für automatische Tests: nach x Sekunden Bildschirmfoto speichern
@@ -31,6 +40,8 @@ func _ready() -> void:
 			bots = a.split("=")[1].to_int()
 		elif a.begins_with("--laps="):
 			laps = a.split("=")[1].to_int()
+		elif a.begins_with("--track="):
+			track_sel = a.split("=")[1].to_int()
 
 
 # ---------- Eingabe: Tastatur + Gamepad (Xbox, PS4/PS5 über SDL-Belegung) ----------
@@ -102,11 +113,57 @@ func rumble(weak: float, strong: float, dur: float) -> void:
 		Input.start_joy_vibration(d, weak, strong, dur)
 
 
+func is_cup() -> bool:
+	return track_sel < 0
+
+
+func current_track() -> int:
+	return CUP_ORDER[cup_idx] if is_cup() else track_sel
+
+
+## Lange Strecken fahren weniger Runden (ca. 60 %), damit die Renndauer passt.
+func laps_for(track_id: int) -> int:
+	if Track.LAYOUTS[track_id]["kind"] == "lang":
+		return maxi(2, roundi(laps * 0.6))
+	return laps
+
+
+func start_cup() -> void:
+	cup_idx = 0
+	cup_points.clear()
+	cup_points.resize(bots + 1)
+	cup_points.fill(0)
+	cup_log.clear()
+
+
+## Punkte für ein Rennen vergeben. order = Kart-Indizes in Zielreihenfolge.
+func award(order: Array) -> void:
+	if cup_points.size() != order.size():
+		cup_points.resize(order.size())
+	for p in order.size():
+		cup_points[order[p]] += POINTS[p] if p < POINTS.size() else 0
+	cup_log.append(order)
+
+
+## Gesamtwertung: Kart-Indizes nach Punkten (bei Gleichstand zählt das letzte Rennen)
+func standings() -> Array:
+	var idx := []
+	for i in cup_points.size():
+		idx.append(i)
+	var last: Array = cup_log[cup_log.size() - 1] if not cup_log.is_empty() else []
+	idx.sort_custom(func(a: int, b: int) -> bool:
+		if cup_points[a] != cup_points[b]:
+			return cup_points[a] > cup_points[b]
+		return last.find(a) < last.find(b))
+	return idx
+
+
 # ---------- Einstellungen speichern ----------
 func save_settings() -> void:
 	var c := ConfigFile.new()
 	c.set_value("race", "bots", bots)
 	c.set_value("race", "laps", laps)
+	c.set_value("race", "track", track_sel)
 	c.save(SAVE_PATH)
 
 
@@ -119,6 +176,9 @@ func load_settings() -> void:
 			bots = b
 		if l in [3, 6, 12]:
 			laps = l
+		var tr: int = c.get_value("race", "track", -1)
+		if tr >= -1 and tr <= 2:
+			track_sel = tr
 
 
 # ---------- Gemeinsames Aussehen der Menüs ----------

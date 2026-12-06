@@ -26,14 +26,17 @@ var _impact_i := 0
 
 
 # ---------- Licht, Himmel, Nachbearbeitung ----------
-static func setup_environment(parent: Node) -> void:
+## layout: Werte der Strecke aus Track.LAYOUTS (sky, horizon, sun, sun_energy); fehlt etwas, gelten Standardwerte
+static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
+	var sky_c := Color(layout.get("sky", "2a64b8")).darkened(0.12)
+	var hor_c := Color(layout.get("horizon", "a9c9e6"))
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color("2a64b8")
-	sm.sky_horizon_color = Color("a9c9e6")
+	sm.sky_top_color = sky_c
+	sm.sky_horizon_color = hor_c
 	sm.sky_curve = 0.12
-	sm.ground_horizon_color = Color("a9c9e6")
+	sm.ground_horizon_color = hor_c
 	sm.ground_bottom_color = Color("3b4a3a")
 	sm.sun_angle_max = 20.0
 	sm.sun_curve = 0.08
@@ -66,7 +69,7 @@ static func setup_environment(parent: Node) -> void:
 	# leichter Dunst in der Ferne
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = Color("b9d2ea")
+	env.fog_light_color = hor_c
 	env.fog_depth_begin = 120.0
 	env.fog_depth_end = 520.0
 	env.fog_density = 0.6
@@ -78,9 +81,11 @@ static func setup_environment(parent: Node) -> void:
 	we.environment = env
 	parent.add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-38, -35, 0)
-	sun.light_color = Color("fff1dc")
-	sun.light_energy = 1.6
+	var sun_deg: float = layout.get("sun", -38.0)
+	sun.rotation_degrees = Vector3(sun_deg, -35, 0)
+	# flache Sonne = Abendlicht: wärmer
+	sun.light_color = Color("fff1dc").lerp(Color("ffb46b"), clampf((sun_deg + 40.0) / 15.0, 0.0, 1.0))
+	sun.light_energy = float(layout.get("sun_energy", 1.2)) * 1.3
 	sun.light_angular_distance = 0.6
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.2
@@ -151,9 +156,10 @@ static func asphalt_mat() -> StandardMaterial3D:
 	return m
 
 
-static func grass_mat() -> StandardMaterial3D:
+static func grass_mat(base: Color = Color("3f8f3c")) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = _noise_tex("grass", 0.025, 5, false, 0.0, _ramp(Color("2f6a2a"), Color("5f9a3a")))
+	m.albedo_color = base
+	m.albedo_texture = _noise_tex("grass", 0.025, 5, false, 0.0, _ramp(Color(0.72, 0.75, 0.7), Color(1.1, 1.1, 1.0)))
 	m.normal_enabled = true
 	m.normal_texture = _noise_tex("grass_n", 0.12, 4, true, 8.0)
 	m.normal_scale = 0.6

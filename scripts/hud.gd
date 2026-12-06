@@ -26,6 +26,9 @@ var res_grid: GridContainer
 var res_title: Label
 var pause_first: Button
 var res_first: Button
+var cup_title: Label
+var cup_grid: GridContainer
+var res_mode := "again"   # again, next, final, newcup
 
 const DARK := Color(0.04, 0.08, 0.055, 0.78)
 
@@ -36,8 +39,9 @@ class MiniMap extends Control:
 		if race == null:
 			return
 		var tr = race.T
-		var sc := size.x / 240.0
-		var off := Vector2(-15, -5) * sc
+		var bb: Rect2 = tr.bounds().grow(6.0)
+		var sc := minf(size.x / bb.size.x, size.y / bb.size.y)
+		var off := -bb.position * sc + (size - bb.size * sc) / 2.0
 		var pts := PackedVector2Array()
 		for i in range(0, tr.N, 4):
 			pts.append(tr.P[i] * sc + off)
@@ -153,10 +157,16 @@ func _ready() -> void:
 	var rv := _menu_box(res_p, "Ergebnis")
 	res_title = rv.get_child(0)
 	res_grid = GridContainer.new()
-	res_grid.columns = 4
-	res_grid.add_theme_constant_override("h_separation", 40)
+	res_grid.columns = 5
+	res_grid.add_theme_constant_override("h_separation", 36)
 	rv.add_child(res_grid)
-	res_first = _btn(rv, "Nochmal", restart)
+	cup_title = Game.label("", 30, Game.YEL, 0)
+	rv.add_child(cup_title)
+	cup_grid = GridContainer.new()
+	cup_grid.columns = 3
+	cup_grid.add_theme_constant_override("h_separation", 36)
+	rv.add_child(cup_grid)
+	res_first = _btn(rv, "Nochmal", _res_primary)
 	_btn(rv, "Zum Hauptmenü", to_menu)
 
 
@@ -245,9 +255,13 @@ func to_menu() -> void:
 func show_results() -> void:
 	var me = race.me
 	var ord: Array = race.rank_order()
-	for c in res_grid.get_children():
-		c.queue_free()
-	for h in ["Platz", "Fahrer", "Zeit", "Beste Runde"]:
+	var cup := Game.is_cup()
+	_clear(res_grid)
+	res_grid.columns = 5 if cup else 4
+	var heads := ["Platz", "Fahrer", "Zeit", "Beste Runde"]
+	if cup:
+		heads.append("Punkte")
+	for h in heads:
 		res_grid.add_child(Game.label(h, 24, Color("9fc2a8"), 0))
 	for i in ord.size():
 		var k = ord[i]
@@ -257,11 +271,72 @@ func show_results() -> void:
 		var tm: String = race.fmt(k.ftime) + (" (+15 s)" if k.penalty > 0.0 else "") if k.done else "Runde %d" % clampi(k.lap, 1, race.laps)
 		res_grid.add_child(Game.label(tm, 28, col, 0))
 		res_grid.add_child(Game.label(race.fmt(k.best), 28, col, 0))
+		if cup:
+			res_grid.add_child(Game.label("+%d" % (Game.POINTS[i] if i < Game.POINTS.size() else 0), 28, col, 0))
 	var place: int = ord.find(me) + 1
-	res_title.text = ("Platz %d von %d" % [place, ord.size()]) if ord.size() > 1 else "Zeit: " + race.fmt(me.ftime)
+	var head: String = ("Platz %d von %d" % [place, ord.size()]) if ord.size() > 1 else "Zeit: " + race.fmt(me.ftime)
+	if cup:
+		res_title.text = "Rennen %d/3 · %s · %s" % [Game.cup_idx + 1, race.T.title, head]
+		cup_title.text = "Gesamtwertung"
+		_fill_standings(false)
+		if Game.cup_idx < Game.CUP_ORDER.size() - 1:
+			res_mode = "next"
+			var nxt: int = Game.CUP_ORDER[Game.cup_idx + 1]
+			res_first.text = "Nächstes Rennen: %s (%s)" % [Track.LAYOUTS[nxt]["name"], Track.LAYOUTS[nxt]["kind"]]
+		else:
+			res_mode = "final"
+			res_first.text = "Zur Siegerehrung"
+	else:
+		res_title.text = race.T.title + " · " + head
+		cup_title.text = ""
+		_clear(cup_grid)
+		res_mode = "again"
+		res_first.text = "Nochmal"
 	res_p.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	res_first.grab_focus()
+
+
+func _clear(c: Node) -> void:
+	for ch in c.get_children():
+		c.remove_child(ch)
+		ch.queue_free()
+
+
+func _fill_standings(big: bool) -> void:
+	_clear(cup_grid)
+	var st: Array = Game.standings()
+	for h in ["Platz", "Fahrer", "Punkte"]:
+		cup_grid.add_child(Game.label(h, 24, Color("9fc2a8"), 0))
+	for p in st.size():
+		var ki: int = st[p]
+		var col := Game.YEL if ki == 0 else Color.WHITE
+		var sz := 34 if big and p == 0 else (28 if big else 24)
+		cup_grid.add_child(Game.label(str(p + 1), sz, col, 0))
+		cup_grid.add_child(Game.label(race.NAMES[ki], sz, col, 0))
+		cup_grid.add_child(Game.label(str(Game.cup_points[ki]), sz, col, 0))
+
+
+func _res_primary() -> void:
+	match res_mode:
+		"next":
+			Game.cup_idx += 1
+			restart()
+		"final":
+			_clear(res_grid)
+			var st: Array = Game.standings()
+			var winner: int = st[0]
+			res_title.text = "Du gewinnst den Cup!" if winner == 0 else "Cup-Sieger: " + race.NAMES[winner]
+			cup_title.text = "Endstand nach 3 Rennen"
+			_fill_standings(true)
+			res_mode = "newcup"
+			res_first.text = "Neuer Cup"
+			res_first.grab_focus()
+		"newcup":
+			Game.start_cup()
+			restart()
+		_:
+			restart()
 
 
 func _process(_d: float) -> void:
@@ -287,6 +362,8 @@ func _process(_d: float) -> void:
 	dmg_bar.modulate = Color(1.6, 1.6, 1.6) if me.dmg > 70.0 and blink else Color.WHITE
 	speed_l.text = str(roundi(absf(me.sp) * 3.6))
 	msg_l.text = me.msg if me.msg_t > 0.0 else ""
+	if race.state == "count":
+		msg_l.text = (("Rennen %d/3 · " % (Game.cup_idx + 1)) if Game.is_cup() else "") + race.T.title + " · %d Runden" % laps
 	if me.slip_t > 0.05 and msg_l.text == "":
 		msg_l.text = "Windschatten " + "▮".repeat(int(me.slip_t / race.SLIP_TIME * 5.0) + 1)
 	if me.strand > 0.0:
