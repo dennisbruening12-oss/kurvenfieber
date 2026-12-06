@@ -19,6 +19,9 @@ const DRIFT_T2 := 1.8     # Driftzeit für großen Mini-Turbo
 const SLIP_TIME := 1.0    # so lange im Windschatten bis zum Mini-Boost
 const FLY_SP := 46.0      # Fluggeschwindigkeit aus der Kanone (m/s)
 const LAND_SP := 30.0     # Tempo nach der Landung
+const GRID_SPACING := 10.0
+const TURN := 2.9          # Lenkrate (rad/s) bei niedrigem Tempo
+const TURN_FALL := 0.4     # so viel Lenkrate geht bei Höchsttempo verloren # Reihenabstand der Startaufstellung (m)
 
 
 class Kart:
@@ -65,6 +68,17 @@ class Kart:
 	var fly_h0 := 0.0
 	var flights := 0
 	var wet := false      # fährt unter Wasser
+	var path: Track       # aktueller Pfad (Hauptlinie, Abzweigung oder Boxengasse)
+	var bs := 0.0         # Position auf dem aktuellen Pfad (m)
+	var lat := 0.0        # seitlicher Versatz zur Mittellinie
+	var route: Track      # KI: geplanter Abzweig (oder Boxengasse)
+	var route_for := -1.0 # KI: für welchen Abzweig-Anfang entschieden
+	var pit_lap := -1     # Runde bei Einfahrt in die Boxengasse
+	var fuel_line := -1.0 # Tankstand an der Ziellinie (KI-Verbrauchsmessung)
+	var fuel_lap := -1.0  # gemessener Verbrauch pro Runde
+	var route_join: Track # Pfadwechsel-Kandidat (nur während track_upd)
+	var route_join_i := 0
+	var route_join_d := 1e9
 	var y := 0.0
 	var pad_cd := 0.0
 	var sb_press := false
@@ -99,6 +113,7 @@ class Kart:
 
 
 class Shot:
+	var path: Track
 	var pos := Vector2.ZERO
 	var vel := Vector2.ZERO
 	var t := 1.6
@@ -159,7 +174,7 @@ func _ready() -> void:
 	T = Track.new(track_id)
 	laps = Game.laps_for(track_id)
 	autopilot = Game.autopilot
-	box_s = T.SS[T.nearest(T.box_spot)[0]]
+	box_s = T.pit.main_s(T.pit_box_s) if T.pit != null else 0.0
 	build_world()
 	for i in Game.race_bots() + 1:
 		karts.append(make_kart(i))
@@ -204,7 +219,7 @@ func _shot_cond() -> bool:
 	if Game.shot_when == "fly":
 		return me.fly > 0.45
 	if Game.shot_when == "wet":
-		return me.wet and T.H[me.ti] + 4.0 < T.WATER_Y[me.ti]
+		return me.wet and me.path.H[me.ti] + 4.0 < me.path.WATER_Y[me.ti]
 	return true
 
 
@@ -282,7 +297,7 @@ func step(dt: float) -> void:
 					k.item = roll_item(k)
 					k.item_n = 3 if k.item == "turbo3" else 1
 					k.item_t = 0.0
-					burst(b.pos, T.height_at(b.pos, T.nearest(b.pos, k.ti)[0]) + 1.0, Color("7ff0e6"), 14)
+					burst(b.pos, b.y + 1.0, Color("7ff0e6"), 14)
 					break
 	for b in boxes:
 		if b.cd > 0.0:
@@ -394,6 +409,7 @@ func start_flight(k: Kart, c: int) -> void:
 	var i0: int = cn[0]
 	k.fly_off = (k.pos - T.P[i0]).dot(Vector2(-sin(T.TA[i0]), cos(T.TA[i0])))
 	k.fly_h0 = T.H[i0]
+	k.path = T
 	k.drift = false
 	k.spin = 0.0
 	say(k, "Kanone! Festhalten!", 1.6)
@@ -483,10 +499,12 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 	if k.boost > 0.0:
 		mx *= 1.35
 		k.boost -= dt
+	var sf: Array = k.path.surf_at(k.ti)
+	mx *= sf[0]
 	if k.in_pit:
 		mx = minf(mx, PITLIM)
 	# Unter Wasser: weniger Endtempo, träger, weniger Grip
-	k.wet = T.WATER[k.ti] and T.H[k.ti] < T.WATER_Y[k.ti] - 0.6
+	k.wet = k.path.WATER[k.ti] and k.path.H[k.ti] < k.path.WATER_Y[k.ti] - 0.6
 	if k.wet:
 		mx *= 0.8
 	# Drift: L1 halten + lenken bei Tempo. Loslassen gibt Mini-Turbo je nach Driftdauer.
@@ -525,16 +543,16 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		if th == 0.0 and br == 0.0:
 			k.sp -= signf(k.sp) * minf(absf(k.sp), (5.25 + absf(k.sp) * 0.4) * dt)
 		var f := clampf(absf(k.sp) / 9.0, 0.0, 1.0)
-		var tr := 2.9 * (1.0 - 0.3 * minf(1.0, absf(k.sp) / MAXSP))
+		var tr := TURN * (1.0 - TURN_FALL * minf(1.0, absf(k.sp) / MAXSP))
 		tr *= k.vs["handling"]
 		if k.drift:
 			tr *= 1.25
 		k.a += st * tr * f * (-1.0 if k.sp < 0.0 else 1.0) * dt
 		# Steigung: bergauf bremst, bergab beschleunigt
-		var sl := T.slope(k.ti) * cos(ad(k.a, T.TA[k.ti]))
+		var sl := k.path.slope(k.ti) * cos(ad(k.a, k.path.TA[k.ti]))
 		k.sp -= 9.81 * sl * 0.8 * dt
 	var dir := Vector2(cos(k.a), sin(k.a))
-	var g := minf(1.0, (1.5 if k.spin > 0.0 else (5.0 if k.off else (3.2 if k.drift else 9.0))) * (0.7 if k.wet else 1.0) * dt)
+	var g := minf(1.0, (1.5 if k.spin > 0.0 else (5.0 if k.off else (3.2 if k.drift else 9.0))) * (0.7 if k.wet else 1.0) * (sf[1] if not k.off else 1.0) * dt)
 	k.vel += (dir * k.sp - k.vel) * g
 	k.py = k.pos.y
 	k.pos += k.vel * dt
@@ -552,37 +570,51 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 func respawn_in_box(k: Kart) -> void:
 	# Zurück in die Box, langsam einblenden, Sprit voll. Zählt nicht als Pflichtstopp, kein Boost.
 	k.strands += 1
-	if k.s < box_s:
-		k.lap -= 1   # Linie rückwärts überquert
-		k.skip_time = true
-	k.cp = true
+	var pit := T.pit
+	if box_s > T.L * 0.5:
+		# Box liegt vor der Ziellinie: Runde wird wiederholt
+		if k.s < box_s:
+			k.lap -= 1
+			k.skip_time = true
+		k.cp = true
+	else:
+		# Box liegt hinter der Ziellinie: zurück an den Rundenanfang
+		if k.s > box_s:
+			k.skip_time = true
+		k.cp = false
+	k.path = pit
+	k.ti = pit.idx_at(T.pit_box_s)
+	k.bs = T.pit_box_s
 	k.pos = T.box_spot
 	k.py = k.pos.y
-	k.a = 0.0
+	k.a = pit.TA[k.ti]
 	k.vel = Vector2.ZERO
 	k.sp = 0.0
 	k.fuel = 100.0
-	k.ti = T.nearest(k.pos)[0]
+	k.fuel_line = -1.0
 	k.s = box_s
 	k.ghost = 2.0
 	k.serviced = true
 	k.in_pit = true
+	k.pit_lap = k.lap
 	k.mode = "pit"
-	k.wp = 2
+	k.route = pit
 	say(k, "Neu in der Box: vollgetankt", 1.6)
 
 
 func respawn_on_track(k: Kart) -> void:
+	var pth := k.path
 	var i := k.ti
 	var guard := 0
-	while T.GAP[i] and guard < T.N:
-		i = (i + 1) % T.N   # in der Schlucht: hinter der Landung neu starten
+	while pth.GAP[i] and guard < pth.N:
+		i = (i + 1) % pth.N   # in der Schlucht: hinter der Landung neu starten
 		guard += 1
 	k.ti = i
-	k.s = T.SS[i]
-	k.pos = T.P[i]
+	k.bs = pth.SS[i]
+	k.s = pth.main_s(k.bs)
+	k.pos = pth.P[i]
 	k.py = k.pos.y
-	k.a = T.TA[i]
+	k.a = pth.TA[i]
 	k.vel = Vector2.ZERO
 	k.sp = 0.0
 	k.spin = 0.0
@@ -596,7 +628,7 @@ func wall_hit(k: Kart, vn: float) -> void:
 	var d := maxf(0.0, vn - 10.5) * 0.4
 	if d > 0.0:
 		hit(k, d, 0.0)
-		burst(k.pos, 0.6, Color("ffd27a"), 8)
+		burst(k.pos, k.y + 0.6, Color("ffd27a"), 8)
 
 
 func hit(k: Kart, d: float, spin: float, knock: Vector2 = Vector2.ZERO) -> void:
@@ -624,62 +656,110 @@ func say(k: Kart, m: String, dur: float = 1.6) -> void:
 		k.msg_t = dur
 
 
+## Boxengasse für diesen Kart gesperrt? (letzte Runde)
+func pit_closed(k: Kart) -> bool:
+	return k.lap >= laps and not k.done
+
+
+## Wechsel zwischen Hauptlinie und Abzweigung/Boxengasse an den Enden der Abzweigung
+func _switch_path(k: Kart) -> void:
+	var cur := k.path
+	var cd: float = k.pos.distance_to(cur.P[k.ti])
+	var best: Track = null
+	var bi := 0
+	var bd := cd - 0.3
+	if cur == T:
+		for b in T.branches:
+			_try_join(k, b, bd)
+		if T.pit != null and not pit_closed(k):
+			_try_join(k, T.pit, bd)
+		if k.route_join != null:
+			best = k.route_join
+			bi = k.route_join_i
+			k.route_join = null
+	else:
+		var u: float = cur.SS[k.ti]
+		if u < cur.join or u > cur.L - cur.join:
+			var nr := T.nearest(k.pos, T.idx_at(cur.main_s(u)))
+			if nr[1] < bd:
+				best = T
+				bi = nr[0]
+	if best != null:
+		if OS.get_environment("DBG") != "": print("%s wechsel %s -> %s t=%.1f s=%.0f mode=%s" % [k.nick, cur.kind, best.kind, t, k.s, k.mode])
+		if best.is_pit and not cur.is_pit:
+			k.pit_lap = k.lap
+		k.path = best
+		k.ti = bi
+
+
+func _try_join(k: Kart, b: Track, bd: float) -> void:
+	# nur in der Nähe von Anfang oder Ende der Abzweigung
+	var d0 := fposmod(k.s - b.s0, T.L)
+	var d1 := fposmod(b.s1 - k.s, T.L)
+	var near0 := d0 < b.join or d0 > T.L - 8.0
+	var near1 := d1 < b.join or d1 > T.L - 8.0
+	if not near0 and not near1:
+		return
+	var guess := 0 if near0 else b.N - 1
+	var nr := b.nearest(k.pos, guess)
+	var u: float = b.SS[nr[0]]
+	if u > b.join and u < b.L - b.join:
+		return
+	var lim := bd if k.route_join == null else k.route_join_d
+	if nr[1] < lim:
+		k.route_join = b
+		k.route_join_i = nr[0]
+		k.route_join_d = nr[1]
+
+
 func track_upd(k: Kart, dt: float) -> void:
-	var nr := T.nearest(k.pos, k.ti)
-	var i: int = nr[0]
-	var d: float = nr[1]
-	k.ti = i
-	var p := T.P[i]
-	var pit_r := T.in_pit_rect(k.pos)
-	k.off = d > Track.HW and not pit_r
+	var pth := k.path
+	var nr := pth.nearest(k.pos, k.ti)
+	k.ti = nr[0]
+	if k.fly < 0.0 and k.fall <= 0.0:
+		k.route_join = null
+		k.route_join_d = 1e9
+		_switch_path(k)
+	pth = k.path
+	var i := k.ti
+	var p := pth.P[i]
+	var nrm := pth.normal_at(i)
+	var lat := (k.pos - p).dot(nrm)
+	k.lat = lat
+	var d := absf(lat)
+	var wall: float = pth.WR[i] if lat > 0.0 else pth.WL[i]
+	var fall_d: float = pth.FR[i] if lat > 0.0 else pth.FL[i]
+	k.off = d > (Track.PIT_HW + 0.3 if pth.is_pit else Track.HW)
 	if k.fly >= 0.0:
 		_laps(k, i, p)
 		return
-	if ((T.OPEN[i] and d > Track.FALL) or T.GAP[i]) and k.fall <= 0.0 and (k.ghost <= 0.0 or T.GAP[i]):
+	if ((fall_d > 0.0 and d > fall_d) or pth.GAP[i]) and k.fall <= 0.0 and (k.ghost <= 0.0 or pth.GAP[i]):
 		k.fall = 1.3
 		k.falls += 1
 		k.drift = false
-		if not T.GAP[i]:
-			k.vel = (k.pos - p).normalized() * maxf(4.0, k.vel.length() * 0.5)
+		if not pth.GAP[i]:
+			k.vel = nrm * signf(lat) * maxf(4.0, k.vel.length() * 0.5)
 		say(k, "Runtergefallen!", 1.3)
 		if k == me:
 			Game.rumble(0.4, 0.8, 0.3)
 		return
 	if k.fall > 0.0:
 		return
-	if d > Track.WALL and not pit_r and not T.OPEN[i]:
-		var n := (k.pos - p) / d
-		k.pos = p + n * Track.WALL
+	if wall > 0.0 and d > wall - R * 0.5:
+		var n := nrm * signf(lat)
+		k.pos = p + nrm * lat / d * (wall - R * 0.5) + (k.pos - p - nrm * lat)
 		var vn := k.vel.dot(n)
 		if vn > 0.0:
 			k.vel -= n * vn * 1.3
 			wall_hit(k, vn)
-	# Trennwand Boxengasse (letzte Runde: Einfahrt zu)
-	var closed := k.lap >= laps and not k.done
-	var xa := Track.PX0 - 2.0 if closed else Track.PD0
-	var wy := Track.PY0
-	if k.pos.x > xa and k.pos.x < Track.PD1:
-		if k.py <= wy and k.pos.y > wy - R:
-			k.pos.y = wy - R
-			if k.vel.y > 0.0:
-				wall_hit(k, k.vel.y)
-				k.vel.y *= -0.3
-		elif k.py > wy and k.pos.y < wy + R:
-			k.pos.y = wy + R
-			if k.vel.y < 0.0:
-				wall_hit(k, -k.vel.y)
-				k.vel.y *= -0.3
-	if pit_r and k.pos.y > Track.PY1 - R and k.pos.x > Track.PX0 and k.pos.x < Track.PX1:
-		k.pos.y = Track.PY1 - R
-		if k.vel.y > 0.0:
-			wall_hit(k, k.vel.y)
-			k.vel.y *= -0.3
 	# Boxenstopp
 	var was := k.in_pit
-	k.in_pit = pit_r and k.pos.y > Track.PY0
+	var u: float = pth.SS[i]
+	k.in_pit = pth.is_pit and u > Track.PIT_RAMP * 0.6 and u < pth.L - Track.PIT_RAMP * 0.6
 	if k.in_pit:
-		var in_box := k.pos.x > Track.PB0 and k.pos.x < Track.PB1
-		if in_box and k.lap >= laps and not k.done:
+		var in_box := absf(u - T.pit_box_s) < 6.0
+		var closed := k.pit_lap >= laps
+		if in_box and closed and not k.done:
 			say(k, "Letzte Runde: Box geschlossen", 0.5)
 		elif in_box and not k.serviced and state == "race" and k.lap >= 1 and not k.done and (k.hold or absf(k.sp) < 2.6):
 			if not k.hold:
@@ -687,6 +767,7 @@ func track_upd(k: Kart, dt: float) -> void:
 				k.pit_t = 0.0
 			k.pit_t += dt
 			k.fuel = minf(100.0, k.fuel + 55.0 * dt)
+			k.fuel_line = -1.0
 			k.dmg = maxf(0.0, k.dmg - 60.0 * dt)
 			say(k, "Service läuft …", 0.3)
 			if k.pit_t > 0.5 and k.fuel >= 100.0 and k.dmg <= 0.0:
@@ -707,19 +788,21 @@ func track_upd(k: Kart, dt: float) -> void:
 			k.pit_t = 0.0
 	var ps := _laps(k, i, p)
 	# Kanone: beim Überfahren der Abschusslinie geht's in die Luft
-	if state == "race" and k.fall <= 0.0 and d < Track.WALL:
+	if state == "race" and k.fall <= 0.0 and pth == T:
 		for c in T.cannons.size():
-			var s0: float = T.cannons[c][2]
-			if ps < s0 and k.s >= s0 and k.s - ps < 20.0:
+			var c0: float = T.cannons[c][2]
+			if ps < c0 and k.s >= c0 and k.s - ps < 20.0:
 				start_flight(k, c)
 				break
 
 
-## Streckenposition und Rundenzählung. Gibt die vorige Position zurück.
+## Streckenposition und Rundenzählung. Gibt die vorige Hauptlinien-Position zurück.
 func _laps(k: Kart, i: int, p: Vector2) -> float:
-	var ta := T.TA[i]
+	var pth := k.path
+	var ta := pth.TA[i]
 	var along := (k.pos - p).dot(Vector2(cos(ta), sin(ta)))
-	var s := fposmod(T.SS[i] + along, T.L)
+	k.bs = clampf(pth.SS[i] + along, 0.0, pth.L) if not pth.closed else fposmod(pth.SS[i] + along, pth.L)
+	var s := pth.main_s(k.bs)
 	var ps := k.s
 	k.s = s
 	if ps > T.L * 0.75 and s < T.L * 0.25:
@@ -736,6 +819,9 @@ func _laps(k: Kart, i: int, p: Vector2) -> float:
 
 
 func lap_done(k: Kart) -> void:
+	if k.fuel_line > 0.0 and k.fuel_line > k.fuel + 3.0:
+		k.fuel_lap = k.fuel_line - k.fuel
+	k.fuel_line = k.fuel
 	if k.lap >= 2 and not k.skip_time:
 		k.last = t - k.lap_start
 		if k.best < 0.0 or k.last < k.best:
@@ -836,6 +922,7 @@ func use_item(k: Kart) -> void:
 			sh.vel = dir * 67.5 + k.vel * 0.3
 			sh.o = k
 			sh.ti = k.ti
+			sh.path = k.path
 			sh.node = make_shot_node()
 			add_child(sh.node)
 			shots.append(sh)
@@ -843,7 +930,7 @@ func use_item(k: Kart) -> void:
 			var o := Oil.new()
 			o.kind = k.item
 			o.pos = k.pos - dir * 2.8
-			o.y = T.height_at(o.pos, k.ti)
+			o.y = k.path.height_at(o.pos, k.ti)
 			if o.kind == "oel":
 				o.node = mesh_inst(_cyl(1.8, 1.8, 0.03), mat(Color("0d0d12"), 0.1, 0.4), Vector3(o.pos.x, o.y + 0.06, o.pos.y))
 			else:
@@ -891,9 +978,18 @@ func _update_shots(dt: float) -> void:
 			var na := va + clampf(ad((tg.pos - sh.pos).angle(), va), -2.2 * dt, 2.2 * dt)
 			sh.vel = Vector2.from_angle(na) * sh.vel.length()
 		sh.pos += sh.vel * dt
-		var nr := T.nearest(sh.pos, sh.ti)
+		var nr := sh.path.nearest(sh.pos, sh.ti)
 		sh.ti = nr[0]
-		if nr[1] > (Track.WALL if not T.OPEN[sh.ti] else Track.FALL + 2.0) + 0.5:
+		if nr[1] > Track.HW + 3.0:
+			# evtl. auf einen anderen Pfad gewechselt (Abzweigung, Boxengasse)
+			for pth in T.paths():
+				var n2 := pth.nearest(sh.pos)
+				if n2[1] < nr[1]:
+					nr = n2
+					sh.path = pth
+			sh.ti = nr[0]
+		var wl: float = sh.path.WR[sh.ti] if sh.path.lateral(sh.pos, sh.ti) > 0.0 else sh.path.WL[sh.ti]
+		if nr[1] > (wl if wl > 0.0 else Track.FALL + 2.0) + 0.5:
 			sh.t = 0.0
 			burst(sh.pos, 0.8, Color("ff7a2f"), 12)
 		for k in karts:
@@ -912,52 +1008,119 @@ func ad(a: float, b: float) -> float:
 	return wrapf(a - b, -PI, PI)
 
 
+## Punkt und Richtung "look" Meter voraus auf der geplanten Route des Karts
+func route_point(k: Kart, look: float) -> Array:
+	var pth := k.path
+	if pth == T:
+		var b := k.route
+		if b != null:
+			var ds := fposmod(b.s0 - k.s, T.L)
+			if ds < look and ds < T.L * 0.5:
+				var u := look - ds
+				if u <= b.L:
+					return [b.point_at(u), b.TA[b.idx_at(u)], b]
+				var s2 := b.s1 + (u - b.L)
+				return [T.point_at(s2), T.TA[T.idx_at(s2)], T]
+		var s := k.s + look
+		return [T.point_at(s), T.TA[T.idx_at(s)], T]
+	if pth != k.route and k.bs < pth.join:
+		# nur zufällig in die Wechselzone geraten: der Hauptlinie folgen
+		var s4 := k.s + look
+		return [T.point_at(s4), T.TA[T.idx_at(s4)], T]
+	var v := k.bs + look
+	if v <= pth.L:
+		return [pth.point_at(v), pth.TA[pth.idx_at(v)], pth]
+	var s3 := pth.s1 + (v - pth.L)
+	return [T.point_at(s3), T.TA[T.idx_at(s3)], T]
+
+
+## Höchsttempo in einer Kurve mit Radius r (aus der Lenkphysik)
+func corner_speed(r: float, hand: float) -> float:
+	var w := TURN * hand
+	return w * r / (1.0 + TURN_FALL * w * r / MAXSP)
+
+
 func ai_in(k: Kart, dt: float) -> Dictionary:
-	var o := {"st": 0.0, "th": 0.0, "br": 0.0, "use": false}
+	var o := {"st": 0.0, "th": 0.0, "br": 0.0, "use": false, "dr": false}
 	var needs_stop := k.stops == 0 and laps >= 2 and k.lap >= laps - 1
-	if k.mode == "race" and not k.done and k.lap >= 1 and k.lap < laps and (k.fuel < maxf(30.0, 108.0 / laps_per_tank) or k.dmg > 55.0 or needs_stop):
-		var ds := T.L - k.s
-		if ds > 58.0 and ds < 80.0:
+	# Boxenstopp planen: kurz vor der Einfahrt entscheiden
+	if T.pit != null and k.path == T and k.mode == "race" and not k.done and k.lap >= 1 and k.lap < laps:
+		var de := fposmod(T.pit.s0 - k.s, T.L)
+		var per_lap := k.fuel_lap if k.fuel_lap > 0.0 else 100.0 / laps_per_tank
+		if de > 60.0 and de < 170.0 and (k.fuel < maxf(25.0, per_lap * 1.18) or k.dmg > 55.0 or needs_stop):
 			k.mode = "pit"
-			k.wp = 0
-	var tgt: Vector2
-	var tsp := 0.0
+			k.route = T.pit
+			if OS.get_environment("DBG") != "": print("%s PIT-Plan t=%.1f s=%.0f fuel=%.0f lap=%d" % [k.nick, t, k.s, k.fuel, k.lap])
+	if k.mode == "pit" and k.path == T and fposmod(T.pit.s0 - k.s, T.L) > T.L * 0.5 and fposmod(k.s - T.pit.s0, T.L) > 60.0:
+		k.mode = "race"   # Einfahrt verpasst
+		k.route = null
+	if k.mode == "pit" and k.path != T and not k.path.is_pit:
+		k.mode = "race"
+	# Abzweigungen: rechtzeitig entscheiden
+	if k.mode == "race" and k.path == T:
+		for b in T.branches:
+			var ds := fposmod(b.s0 - k.s, T.L)
+			if ds < 90.0 and ds > 40.0 and k.route_for != b.s0:
+				k.route_for = b.s0
+				var pr := 0.5 if b.kind == "alternativ" else 0.3 + 0.4 * (k.skill - 0.9) * 5.0
+				k.route = b if rng.randf() < pr else null
+	if k.path.is_pit and k.bs > k.path.L - k.path.join:
+		k.mode = "race"
+		k.route = null
+	var tsp := MAXSP * k.skill
+	var hand: float = k.vs["handling"]
+	# Kurven voraus: Tempo so wählen, dass man rechtzeitig bremst
+	var sp_now := maxf(10.0, absf(k.sp))
+	var a0: float = route_point(k, 2.0)[1]
+	var prev_a := a0
 	var curv := 0.0
-	if k.mode == "pit":
-		tgt = T.pit_wp[k.wp]
-		var d := k.pos.distance_to(tgt)
-		if k.wp == 1:
-			tsp = minf(PITLIM, d * 1.125)
-			if d < 2.8:
-				tsp = 0.0
-			if k.serviced:
-				k.wp = 2
-		else:
-			tsp = PITLIM
-			if d < 4.5:
-				k.wp += 1
-				if k.wp >= T.pit_wp.size():
-					k.mode = "race"
-					k.wp = 0
-		if k.wp == 0 and k.lap >= laps:
-			k.mode = "race"
-	else:
-		var look := 9.0 + absf(k.sp) * 0.373
-		var j := T.idx_at(k.s + look)
-		var a := T.TA[j]
-		tgt = T.P[j] + Vector2(-sin(a), cos(a)) * k.lane
-		curv = absf(ad(T.TA[T.idx_at(k.s + look + 23.0)], T.TA[k.ti]))
-		tsp = MAXSP * k.skill * (1.0 - minf(0.55, curv * 0.5))
-		if k.done:
-			tsp *= 0.6
-		if rng.randf() < dt * 0.3:
-			k.lane = clampf(k.lane + rng.randf_range(-2.0, 2.0), -3.5, 3.5)
-	var da := ad((tgt - k.pos).angle(), k.a)
-	o["st"] = clampf(da * 2.6, -1.0, 1.0)
+	for n in range(1, 13):
+		var d := n * 6.0
+		var rp := route_point(k, d)
+		var da := absf(ad(rp[1], prev_a))
+		prev_a = rp[1]
+		if da > 0.001:
+			var r := 6.0 / da
+			var vc := corner_speed(r, hand) * (1.08 if k.drift else 1.0) * (0.92 + 0.08 * k.skill)
+			var allow := sqrt(vc * vc + 2.0 * BRK * 0.55 * maxf(0.0, d - 6.0))
+			tsp = minf(tsp, allow)
+		if n <= 4:
+			curv += da
+	# Boxeneinfahrt: rechtzeitig auf die Boxenseite und abbremsen
+	if k.mode == "pit" and k.path == T and T.pit != null:
+		var de2 := fposmod(T.pit.s0 - k.s, T.L)
+		if de2 < 170.0:
+			k.lane = T.pit_side * 4.0
+			tsp = minf(tsp, sqrt(22.0 * 22.0 + 2.0 * BRK * 0.5 * maxf(0.0, de2 - 10.0)))
+	var look := 7.0 + sp_now * 0.32
+	var tp := route_point(k, look)
+	var tgt: Vector2 = tp[0]
+	var tpath: Track = tp[2]
+	if not tpath.is_pit:
+		var la: float = tp[1]
+		var lw := 2.6 if tpath.WL[tpath.idx_at(0)] > 0.0 else 2.0
+		tgt += Vector2(-sin(la), cos(la)) * clampf(k.lane, -lw, lw)
+	if k.path.is_pit or (k.route != null and k.route.is_pit and tpath.is_pit):
+		tsp = minf(tsp, PITLIM if k.in_pit or tpath.is_pit else tsp)
+		if k.path.is_pit and not k.serviced and k.pit_lap < laps:
+			var dbox := T.pit_box_s - k.bs
+			if dbox > -3.0:
+				tsp = minf(tsp, maxf(0.0, dbox * 1.1))
+				if dbox < 1.5:
+					tsp = 0.0
+	if k.done:
+		tsp *= 0.6
+	if rng.randf() < dt * 0.3:
+		k.lane = clampf(k.lane + rng.randf_range(-2.0, 2.0), -3.5, 3.5)
+	var da2 := ad((tgt - k.pos).angle(), k.a)
+	o["st"] = clampf(da2 * 2.6, -1.0, 1.0)
 	if k.sp < tsp:
 		o["th"] = 1.0
-	elif k.sp > tsp + 2.25:
-		o["br"] = 1.0
+	elif k.sp > tsp + 1.5:
+		o["br"] = clampf((k.sp - tsp) / 6.0, 0.4, 1.0)
+	# Driften in engen Kurven (gibt Mini-Turbo)
+	if curv > 0.9 and k.sp > 18.0 and k.skill > 0.96:
+		o["dr"] = true
 	# festgefahren? kurz zurücksetzen
 	if state == "race" and not k.hold and k.sp < 1.9 and tsp > 3.0:
 		k.stuck += dt
@@ -977,7 +1140,7 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 			"schild":
 				o["use"] = k.item_t > 0.6
 			"turbo", "turbo3":
-				o["use"] = k.item_t > 1.0 and curv < 0.25 and k.mode == "race" and k.boost <= 0.0
+				o["use"] = k.item_t > 1.0 and curv < 0.25 and tsp >= MAXSP * 0.9 and k.boost <= 0.0 and not k.in_pit
 			"schock":
 				for q in karts:
 					if q != k and q.pos.distance_to(k.pos) < 11.0:
@@ -1021,10 +1184,10 @@ func _process(delta: float) -> void:
 			k.y = fly_height(k)
 			pitch = clampf((fly_height_next(k) - k.y) * 0.25, -0.5, 0.5)
 		elif k.fall > 0.0:
-			k.y = maxf(T.H[k.ti] - 14.0, k.y - (1.4 - k.fall) * 14.0 * delta)
+			k.y = maxf(k.path.H[k.ti] - 14.0, k.y - (1.4 - k.fall) * 14.0 * delta)
 		else:
-			k.y = T.height_at(k.pos, k.ti)
-			pitch = atan(T.slope(k.ti) * cos(ad(k.a, T.TA[k.ti])))
+			k.y = k.path.height_at(k.pos, k.ti)
+			pitch = atan(k.path.slope(k.ti) * cos(ad(k.a, k.path.TA[k.ti])))
 		k.node.position = Vector3(k.pos.x, k.y, k.pos.y)
 		k.node.rotation = Vector3(0.0, -k.a, lerpf(k.node.rotation.z, pitch, 0.3))
 		k.spark_n.emitting = k.drift and k.drift_t >= 0.25
@@ -1044,14 +1207,14 @@ func _process(delta: float) -> void:
 		b.node.rotation = Vector3(0.4, tt * 1.5, 0.3)
 		b.node.position.y = b.y + 1.0 + sin(tt * 2.0 + b.pos.x) * 0.15
 	for sh in shots:
-		sh.node.position = Vector3(sh.pos.x, T.height_at(sh.pos, sh.ti) + 0.7, sh.pos.y)
+		sh.node.position = Vector3(sh.pos.x, sh.path.height_at(sh.pos, sh.ti) + 0.7, sh.pos.y)
 	pit_block.visible = me.lap >= laps and not me.done
 	# Verfolgerkamera
 	if me.spin <= 0.0 and me.strand <= 0.0 and me.fall <= 0.0:
 		var yaw_target := me.a if me.sp >= -1.0 else me.a
 		cam_yaw = lerp_angle(cam_yaw, yaw_target, 1.0 - exp(-5.0 * delta))
 	var fwd := Vector3(cos(cam_yaw), 0, sin(cam_yaw))
-	var kp := Vector3(me.pos.x, me.y if me.fall <= 0.0 else maxf(me.y, T.H[me.ti] + 2.0), me.pos.y)
+	var kp := Vector3(me.pos.x, me.y if me.fall <= 0.0 else maxf(me.y, me.path.H[me.ti] + 2.0), me.pos.y)
 	var target := kp - fwd * 7.4 + Vector3.UP * 3.0
 	if me.fall > 0.0:
 		target = cam_pos
@@ -1105,23 +1268,35 @@ func _sphere(r: float) -> SphereMesh:
 	return s
 
 
+## Startplatz i: Abstand hinter der Startlinie (Hauptlinien-Position)
+func grid_s(i: int) -> float:
+	var sp: float = T.layout.get("grid", {}).get("spacing", GRID_SPACING)
+	return T.L - 7.0 - i * sp * 0.5
+
+
+func grid_lat(i: int) -> float:
+	return -3.3 if i % 2 == 0 else 3.3
+
+
 func make_kart(i: int) -> Kart:
 	var k := Kart.new()
 	k.i = i
 	k.ai = i > 0 or autopilot
 	k.nick = NAMES[i]
 	k.col = Game.paint if i == 0 else COLORS[i]
-	var s := T.L - 6.0 - floorf(i / 2.0) * 4.8
+	# Startaufstellung versetzt wie in der Formel 1
+	var s := grid_s(i)
 	var j := T.idx_at(s)
 	var a := T.TA[j]
-	var off := 3.0 if i % 2 == 1 else -3.0
-	k.pos = T.P[j] + Vector2(-sin(a), cos(a)) * off
+	k.path = T
+	k.pos = T.point_at(s) + T.normal_at(j) * grid_lat(i)
 	k.py = k.pos.y
 	k.a = a
 	k.s = s
+	k.bs = s
 	k.ti = j
 	k.lane = rng.randf_range(-2.6, 2.6)
-	k.skill = rng.randf_range(0.9, 0.97)
+	k.skill = rng.randf_range(0.95, 1.0) * Game.bot_skill()
 	k.veh = Game.vehicle if i == 0 else rng.randi_range(0, Vehicles.LIST.size() - 1)
 	k.vs = Vehicles.stats(k.veh)
 	_make_kart_node(k, "" if i == 0 else k.nick)
@@ -1403,117 +1578,16 @@ func build_world() -> void:
 
 	# Boden
 	var ground := PlaneMesh.new()
-	ground.size = Vector2(900, 900)
-	add_child(mesh_inst(ground, Visuals.grass_mat(Color(T.layout["grass"])), Vector3(115, -60, 75)))
+	var bb := T.bounds().grow(500.0)
+	ground.size = bb.size
+	add_child(mesh_inst(ground, Visuals.grass_mat(Color(T.layout.get("grass", "3f8f3c"))), Vector3(bb.get_center().x, -60, bb.get_center().y)))
 
-	# Kiesbett, Curbs, Asphalt
-	var kerb := func(i): return Color("d8392a") if (i / 2) % 2 == 0 else Color.WHITE
-	add_child(mesh_inst(ribbon(func(i): return -T.EDGE[i], func(i): return T.EDGE[i], 0.01, func(i): return Color("6f6f72") if T.OPEN[i] else Color("e6dccb")), Visuals.gravel_mat()))
-	add_child(mesh_inst(ribbon(func(_i): return -Track.HW - 0.9, func(_i): return -Track.HW + 0.05, 0.02, kerb), _vmat()))
-	add_child(mesh_inst(ribbon(func(_i): return Track.HW - 0.05, func(_i): return Track.HW + 0.9, 0.02, kerb), _vmat()))
-	add_child(mesh_inst(ribbon(func(_i): return -Track.HW, func(_i): return Track.HW, 0.03, func(i): return Color("4b4c4f") if i % 2 == 0 else Color("4d4e51")), Visuals.asphalt_mat()))
-	add_child(mesh_inst(ribbon(func(_i): return -0.12, func(_i): return 0.12, 0.035, func(i): return Color(1, 1, 1, 1) if (i / 3) % 2 == 0 else Color("464a51")), _vmat()))
-
-	# Seitenwände unter erhöhten Abschnitten (Damm/Brücke)
-	var sk := SurfaceTool.new()
-	sk.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side in [-1.0, 1.0]:
-		for i in T.N:
-			var j := (i + 1) % T.N
-			if (T.H[i] < 0.05 and T.H[j] < 0.05) or T.GAP[i] or T.GAP[j]:
-				continue
-			var a := _pt(i, side * T.EDGE[i], T.H[i] + 0.01)
-			var b := _pt(j, side * T.EDGE[j], T.H[j] + 0.01)
-			sk.set_color(Color("8d8f93") if (i / 6) % 2 == 0 else Color("85878b"))
-			sk.set_normal(Vector3(T.normal_at(i).x, 0, T.normal_at(i).y) * side)
-			sk.add_vertex(a)
-			sk.add_vertex(b)
-			sk.add_vertex(Vector3(a.x, 0, a.z))
-			sk.add_vertex(b)
-			sk.add_vertex(Vector3(b.x, 0, b.z))
-			sk.add_vertex(Vector3(a.x, 0, a.z))
-	add_child(mesh_inst(sk.commit(), _vmat(0.9)))
-
-	# Reifenstapel links und rechts (nicht an offenen Abschnitten und nicht an der Boxengasse)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side in [-1.0, 1.0]:
-		for i in T.N:
-			var j := (i + 1) % T.N
-			if T.OPEN[i] or T.OPEN[j] or T.GAP[i] or T.GAP[j]:
-				continue
-			var a := _pt(i, side * (Track.WALL + 0.4), T.H[i])
-			var b := _pt(j, side * (Track.WALL + 0.4), T.H[j])
-			if side > 0.0 and a.x > Track.PX0 - 1.5 and a.x < Track.PX1 + 1.5 and a.z > Track.PY0 - 2.0:
-				continue
-			st.set_color(Color("d8392a") if (i / 3) % 2 == 0 else Color("eeeeee"))
-			var up := Vector3.UP * 0.9
-			st.set_normal(Vector3(-T.normal_at(i).x, 0, -T.normal_at(i).y) * side)
-			st.add_vertex(a)
-			st.add_vertex(b)
-			st.add_vertex(a + up)
-			st.add_vertex(b)
-			st.add_vertex(b + up)
-			st.add_vertex(a + up)
-	add_child(mesh_inst(st.commit(), _vmat(0.7)))
+	# Fahrbahn, Begrenzungen, Boxengasse, Start/Ziel (siehe world.gd)
+	var tw := TrackWorld.build(self, T)
+	pit_block = tw.pit_block if tw.pit_block != null else Node3D.new()
 
 	_build_cannons()
 	# Wasseroberfläche baut Scenery (Grafik-Thread); _build_water() bleibt als Platzhalter ohne Scenery
-
-	# Boxengasse
-	var pw := Track.PX1 - Track.PX0
-	var ph := Track.PY1 - Track.PY0
-	var pcx := (Track.PX0 + Track.PX1) / 2.0
-	add_child(mesh_inst(_box(pw, 0.06, ph), mat(Color("3c4046"), 0.85), Vector3(pcx, 0.005, Track.PY0 + ph / 2.0)))
-	add_child(mesh_inst(_box(Track.PB1 - Track.PB0, 0.02, ph - 1.4), mat(Color(0.96, 0.77, 0.09, 0.55), 0.6, 0.0, 0.4), Vector3((Track.PB0 + Track.PB1) / 2.0, 0.045, Track.PY0 + ph / 2.0)))
-	var box_l := Label3D.new()
-	box_l.text = "BOX"
-	box_l.font_size = 200
-	box_l.pixel_size = 0.012
-	box_l.rotation_degrees = Vector3(-90, 0, 0)
-	box_l.modulate = Color("f5c518")
-	box_l.position = Vector3((Track.PB0 + Track.PB1) / 2.0, 0.07, Track.PY0 + ph / 2.0)
-	add_child(box_l)
-	add_child(mesh_inst(_box(Track.PD1 - Track.PD0, 0.8, 0.4), mat(Color("e9e9e9"), 0.6), Vector3((Track.PD0 + Track.PD1) / 2.0, 0.4, Track.PY0)))
-	add_child(mesh_inst(_box(pw + 3.0, 1.2, 0.5), mat(Color("dcd5c2"), 0.8), Vector3(pcx, 0.6, Track.PY1 + 0.25)))
-	var gx := Track.PX0 + 6.0
-	var gi := 1
-	while gx < Track.PX1 - 6.0:
-		add_child(mesh_inst(_box(8.5, 4.0, 6.0), mat(Color("2a2e33"), 0.7), Vector3(gx + 4.25, 2.0, Track.PY1 + 3.6)))
-		add_child(mesh_inst(_box(8.5, 0.6, 6.2), mat(COLORS[gi % 8], 0.4), Vector3(gx + 4.25, 4.2, Track.PY1 + 3.6)))
-		gx += 9.5
-		gi += 1
-	pit_block = Node3D.new()
-	for bx in range(int(Track.PX0 - 2.0), int(Track.PD0), 2):
-		pit_block.add_child(mesh_inst(_box(1.9, 0.9, 0.5), mat(Color("e5482f") if bx % 4 == 0 else Color.WHITE, 0.6), Vector3(bx + 1.0, 0.45, Track.PY0)))
-	pit_block.visible = false
-	add_child(pit_block)
-
-	# Boxeneinfahrt: Schild über der Strecke und Pfeile auf dem Asphalt
-	var sx := Track.PX0 - 12.0
-	var post := mat(Color("2a2e33"), 0.5, 0.5)
-	add_child(mesh_inst(_box(0.5, 6.0, 0.5), post, Vector3(sx, 3.0, 130.0 - Track.WALL - 0.6)))
-	add_child(mesh_inst(_box(0.5, 6.0, 0.5), post, Vector3(sx, 3.0, Track.PY1 + 1.0)))
-	add_child(mesh_inst(_box(0.6, 2.0, Track.PY1 - 130.0 + Track.WALL + 1.6), mat(Color("13241a"), 0.6), Vector3(sx, 6.6, (Track.PY1 + 1.0 + 130.0 - Track.WALL - 0.6) / 2.0)))
-	var sign_l := Label3D.new()
-	sign_l.text = "BOX  ↘"
-	sign_l.font_size = 180
-	sign_l.pixel_size = 0.012
-	sign_l.modulate = Color("f5c518")
-	sign_l.outline_size = 0
-	sign_l.rotation_degrees = Vector3(0, -90, 0)
-	sign_l.position = Vector3(sx - 0.35, 6.6, Track.PY0)
-	add_child(sign_l)
-	for ax in [Track.PX0 + 4.0, Track.PX0 + 16.0, Track.PX0 + 28.0]:
-		var ar := Label3D.new()
-		ar.text = "»"
-		ar.font_size = 260
-		ar.pixel_size = 0.014
-		ar.modulate = Color("f5c518")
-		ar.rotation_degrees = Vector3(-90, 0, -35)
-		ar.position = Vector3(ax, 0.07, Track.PY0 + 2.5)
-		add_child(ar)
-	add_child(mesh_inst(_box(Track.PD0 - Track.PX0, 0.03, 0.25), mat(Color("f5c518"), 0.6), Vector3((Track.PX0 + Track.PD0) / 2.0, 0.05, Track.PY0 - 0.3)))
 
 	# Boost-Panels
 	var pad_m := mat(Color("ff8a1f"), 0.4, 0.0, 2.2)
@@ -1534,28 +1608,6 @@ func build_world() -> void:
 		chev.position = Vector3(0, 0.03, 0)
 		node.add_child(chev)
 		add_child(node)
-
-	# Start/Ziel (Schachbrett)
-	var img := Image.create(2, 22, false, Image.FORMAT_RGB8)
-	for y in 22:
-		for x in 2:
-			img.set_pixel(x, y, Color.WHITE if (x + y) % 2 == 0 else Color("111111"))
-	var cm := StandardMaterial3D.new()
-	cm.albedo_texture = ImageTexture.create_from_image(img)
-	cm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(2.0, Track.PY1 - (130.0 - Track.HW))
-	add_child(mesh_inst(plane, cm, Vector3(Track.START_X, 0.05, ((130.0 - Track.HW) + Track.PY1) / 2.0)))
-	# Startportal
-	var gantry := mat(Color("2a2e33"), 0.5, 0.5)
-	add_child(mesh_inst(_box(0.6, 6.0, 0.6), gantry, Vector3(Track.START_X, 3.0, 130.0 - Track.WALL - 0.8)))
-	add_child(mesh_inst(_box(0.6, 6.0, 0.6), gantry, Vector3(Track.START_X, 3.0, Track.PY0 + 0.2)))
-	add_child(mesh_inst(_box(1.0, 1.4, Track.PY0 - (130.0 - Track.WALL) + 1.4), mat(Color("f5c518"), 0.5), Vector3(Track.START_X, 6.4, (Track.PY0 + 130.0 - Track.WALL) / 2.0)))
-
-	# Tribüne
-	for r in 5:
-		add_child(mesh_inst(_box(50.0, 1.0 + r, 1.6), mat(Color("55606a").lightened(r * 0.04), 0.8), Vector3(120, (1.0 + r) / 2.0, 115.5 - r * 1.6)))
-	add_child(mesh_inst(_box(52.0, 0.3, 9.0), mat(Color("e5482f"), 0.5), Vector3(120, 7.0, 112.5)))
 
 	# Berge, Tunnel, Felsen, Bäume (siehe scenery.gd)
 	Scenery.build(self, T)

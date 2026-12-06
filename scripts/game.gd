@@ -7,7 +7,9 @@ const GRN := Color("2fbf71")
 const SAVE_PATH := "user://settings.cfg"
 
 var bots := 1          # 0 = allein, 1 = gegen 1 Bot, 7 = gegen 7 Bots (max. 8 Karts)
-var laps := 12
+var laps := 0          # 0 = Rundenzahl der Strecke, sonst feste Zahl (Tests)
+var laps_adj := 0      # Menü: -1 kurz, 0 normal, +1 lang
+var difficulty := 1    # 0 leicht, 1 normal, 2 schwer
 var vehicle := 0       # Index in Vehicles.LIST (Garage)
 var paint := Color("f5c518")  # Lackfarbe des eigenen Fahrzeugs (Garage)
 var mode := "cup"      # cup, single, time
@@ -145,13 +147,19 @@ func current_track() -> int:
 	return CUP_ORDER[cup_idx] if is_cup() else track_sel
 
 
-## Lange Strecken fahren weniger Runden (ca. 60 %), damit die Renndauer passt.
+## Rundenzahl: jede Strecke hat ihre eigene (2 bis 5 Runden, Rennen ca. 3 bis 4:30 min)
 func laps_for(track_id: int) -> int:
+	var base: int = int(Track.LAYOUTS[track_id].get("laps", 3))
 	if is_time_trial():
-		return maxi(1, roundi(TIME_TRIAL_LAPS * track_len(0) / track_len(track_id)))
-	# Rundenzahl gilt für die kurze Strecke; längere Strecken bekommen gleich viele Kilometer,
-	# mindestens 2 Runden (damit ein Boxenstopp Pflicht bleiben kann)
-	return maxi(2, roundi(laps * track_len(0) / track_len(track_id)))
+		return maxi(1, base - 2)
+	if laps > 0:
+		return laps
+	return clampi(base + laps_adj, 2, 6)
+
+
+## Tempo-Faktor der Bots je nach Schwierigkeit
+func bot_skill() -> float:
+	return [0.93, 0.99, 1.03][clampi(difficulty, 0, 2)]
 
 
 var _lens := {}
@@ -197,12 +205,13 @@ func standings() -> Array:
 func save_settings() -> void:
 	var c := ConfigFile.new()
 	c.set_value("race", "bots", bots)
-	c.set_value("race", "laps", laps)
+	c.set_value("race", "laps_adj", laps_adj)
+	c.set_value("race", "difficulty", difficulty)
 	c.set_value("race", "track", track_sel)
 	c.set_value("race", "mode", mode)
 	c.set_value("garage", "vehicle", vehicle)
 	c.set_value("garage", "paint", paint)
-	c.set_value("records", "best_times", best_times)
+	c.set_value("records", "best_times_v2", best_times)
 	c.save(SAVE_PATH)
 
 
@@ -210,20 +219,19 @@ func load_settings() -> void:
 	var c := ConfigFile.new()
 	if c.load(SAVE_PATH) == OK:
 		var b: int = c.get_value("race", "bots", 1)
-		var l: int = c.get_value("race", "laps", 12)
 		if b in [0, 1, 7]:
 			bots = b
-		if l in [3, 6, 12]:
-			laps = l
+		laps_adj = clampi(c.get_value("race", "laps_adj", 0), -1, 1)
+		difficulty = clampi(c.get_value("race", "difficulty", 1), 0, 2)
 		var tr: int = c.get_value("race", "track", 0)
-		if tr >= 0 and tr <= 2:
+		if tr >= 0 and tr < Track.LAYOUTS.size():
 			track_sel = tr
 		var md: String = c.get_value("race", "mode", "cup")
 		if md in ["cup", "single", "time"]:
 			mode = md
 		vehicle = clampi(c.get_value("garage", "vehicle", 0), 0, 6)
 		paint = c.get_value("garage", "paint", paint)
-		best_times = c.get_value("records", "best_times", {})
+		best_times = c.get_value("records", "best_times_v2", {})
 
 
 # ---------- Gemeinsames Aussehen der Menüs ----------

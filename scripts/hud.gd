@@ -47,8 +47,19 @@ class MiniMap extends Control:
 			pts.append(tr.P[i] * sc + off)
 		pts.append(pts[0])
 		draw_polyline(pts, Color(0.62, 0.66, 0.7), 6.0, true)
-		var y := (Track.PY0 + 3.5) * sc + off.y
-		draw_line(Vector2(Track.PX0 * sc + off.x, y), Vector2(Track.PX1 * sc + off.x, y), Game.YEL, 3.0)
+		for b in tr.branches:
+			var bp := PackedVector2Array()
+			for i in range(0, b.N, 3):
+				bp.append(b.P[i] * sc + off)
+			bp.append(b.P[b.N - 1] * sc + off)
+			draw_polyline(bp, Color(0.62, 0.66, 0.7, 0.75), 4.0, true)
+		if tr.pit != null:
+			var pp := PackedVector2Array()
+			for i in range(0, tr.pit.N, 3):
+				pp.append(tr.pit.P[i] * sc + off)
+			draw_polyline(pp, Game.YEL, 3.0, true)
+		var n0: Vector2 = tr.normal_at(0) * 9.0 * sc
+		draw_line(tr.P[0] * sc + off - n0, tr.P[0] * sc + off + n0, Color.WHITE, 3.0)
 		for k in race.karts:
 			if k != race.me:
 				draw_circle(k.pos * sc + off, 6.0, k.col)
