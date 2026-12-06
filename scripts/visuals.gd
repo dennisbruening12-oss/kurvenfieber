@@ -153,6 +153,20 @@ static func asphalt_mat() -> StandardMaterial3D:
 	m.detail_albedo = _noise_tex("patch_a", 0.02, 3, false, 0.0, _ramp(Color(0.78, 0.78, 0.78), Color(1.0, 1.0, 1.0)))
 	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
 	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
+	if ResourceLoader.exists("res://assets/textures/asphalt.png"):
+		m.albedo_texture = load("res://assets/textures/asphalt.png")
+		m.vertex_color_use_as_albedo = false
+		m.albedo_color = Color(0.9, 0.9, 0.92)
+		m.uv1_scale = Vector3(0.12, 0.12, 0.12)
+	return m
+
+
+## Kiesbett: KI-Textur, falls vorhanden, sonst Struktur aus Rauschen
+static func gravel_mat() -> StandardMaterial3D:
+	var m := surface_mat(0.95, 0.35)
+	if ResourceLoader.exists("res://assets/textures/gravel.png"):
+		m.albedo_texture = load("res://assets/textures/gravel.png")
+		m.uv1_scale = Vector3(0.18, 0.18, 0.18)
 	return m
 
 

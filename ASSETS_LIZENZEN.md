@@ -21,3 +21,5 @@ Steam verlangt beim Einreichen eine Angabe, welche Inhalte mit KI erzeugt wurden
 | `assets/cars/arena_racer.glb` | Eigenes Rennauto „Arena Racer“ (Standard-Fahrzeug), weißer Lack wird per Shader eingefärbt | idea.ai: Entwurfsbild mit Seedream 5.0 Flash, 3D mit Meshy 7.1 | 2026-12-06 |
 
 Nutzungsrechte der idea.ai-Ergebnisse vor dem Release in den idea.ai-Nutzungsbedingungen prüfen (kommerzielle Nutzung).
+| `assets/textures/rock.png`, `grass.png`, `asphalt.png`, `gravel.png` | Kachelbare Texturen für Fels, Almwiese, Asphalt, Kiesbett | idea.ai: Seedream 5.0 Flash | 2026-12-06 |
+| `assets/scenery/rock_1.glb` | Großer Felsbrocken | idea.ai: Entwurfsbild Seedream 5.0 Flash, 3D mit Idol Max Turbo | 2026-12-06 |

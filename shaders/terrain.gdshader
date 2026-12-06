@@ -31,7 +31,7 @@ void fragment() {
 	vec3 grass = grass_col * mix(0.75, 1.2, n1) * mix(0.85, 1.1, n2);
 	if (use_grass_tex) {
 		vec3 g = texture(grass_tex, wpos.xz * 0.08).rgb * 0.6 + texture(grass_tex, wpos.xz * 0.013).rgb * 0.4;
-		grass = mix(grass, g * (grass_col / 0.4), 0.6);
+		grass = mix(grass, g * 1.05, 0.8);
 	}
 	float rn = texture(noise_a, wpos.zy * 0.06).r * bw.x + texture(noise_a, wpos.xz * 0.06).r * bw.y + texture(noise_a, wpos.xy * 0.06).r * bw.z;
 	vec3 rock = rock_col * mix(0.55, 1.25, rn);

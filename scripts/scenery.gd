@@ -349,7 +349,7 @@ func _rocks_and_trees() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = T.title.hash()
 	var rock_mat := StandardMaterial3D.new()
-	rock_mat.albedo_color = Color("8a8680")
+	rock_mat.albedo_color = Color("c9c4bc")
 	rock_mat.roughness = 0.92
 	rock_mat.uv1_triplanar = true
 	rock_mat.uv1_scale = Vector3(0.25, 0.25, 0.25)
@@ -367,7 +367,7 @@ func _rocks_and_trees() -> void:
 	var tree_xf: Array[Transform3D] = []
 	var w := (nx - 1) * CELL
 	var dpt := (nz - 1) * CELL
-	for n in 9000:
+	for n in 6000:
 		var wx := x0 + rng.randf() * w
 		var wz := z0 + rng.randf() * dpt
 		var d := _dist_at(wx, wz)
@@ -379,7 +379,7 @@ func _rocks_and_trees() -> void:
 		if h < 58.0 and sl < 0.7 and r < 0.55 and d < 330.0:
 			var s := rng.randf_range(0.8, 1.6)
 			tree_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.25), s)), Vector3(wx, h - 0.2, wz)))
-		elif sl > 0.25 and r < 0.75 or (d < 45.0 and r < 0.9):
+		elif (sl > 0.25 and r < 0.68) or (d < 45.0 and r < 0.8):
 			var s := rng.randf_range(0.9, 3.0) * (2.0 if d > 60.0 else 1.0)
 			var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3))).scaled(Vector3.ONE * s), Vector3(wx, h - 0.45 * s, wz))
 			if rock_scene and d < 120.0 and rng.randf() < 0.12:

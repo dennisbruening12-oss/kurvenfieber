@@ -1141,7 +1141,7 @@ func build_world() -> void:
 
 	# Kiesbett, Curbs, Asphalt
 	var kerb := func(i): return Color("d8392a") if (i / 2) % 2 == 0 else Color.WHITE
-	add_child(mesh_inst(ribbon(func(i): return -T.EDGE[i], func(i): return T.EDGE[i], 0.01, func(i): return Color("6f6f72") if T.OPEN[i] else Color("c9b88a")), _vmat()))
+	add_child(mesh_inst(ribbon(func(i): return -T.EDGE[i], func(i): return T.EDGE[i], 0.01, func(i): return Color("6f6f72") if T.OPEN[i] else Color("e6dccb")), Visuals.gravel_mat()))
 	add_child(mesh_inst(ribbon(func(_i): return -Track.HW - 0.9, func(_i): return -Track.HW + 0.05, 0.02, kerb), _vmat()))
 	add_child(mesh_inst(ribbon(func(_i): return Track.HW - 0.05, func(_i): return Track.HW + 0.9, 0.02, kerb), _vmat()))
 	add_child(mesh_inst(ribbon(func(_i): return -Track.HW, func(_i): return Track.HW, 0.03, func(i): return Color("4b4c4f") if i % 2 == 0 else Color("4d4e51")), Visuals.asphalt_mat()))
