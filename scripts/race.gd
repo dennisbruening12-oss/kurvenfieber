@@ -1280,23 +1280,8 @@ func build_world() -> void:
 		add_child(mesh_inst(_box(50.0, 1.0 + r, 1.6), mat(Color("55606a").lightened(r * 0.04), 0.8), Vector3(120, (1.0 + r) / 2.0, 115.5 - r * 1.6)))
 	add_child(mesh_inst(_box(52.0, 0.3, 9.0), mat(Color("e5482f"), 0.5), Vector3(120, 7.0, 112.5)))
 
-	# Bäume
-	var trng := RandomNumberGenerator.new()
-	trng.seed = 7
-	var trunk := mat(Color("6b4a2f"), 0.9)
-	var leaves := [mat(Color("24622a"), 0.9), mat(Color("2f7a33"), 0.9), mat(Color("3a8a2f"), 0.9)]
-	var bb := T.bounds().grow(40.0)
-	for n in int(bb.get_area() / 230.0):
-		var p := Vector2(trng.randf_range(bb.position.x, bb.end.x), trng.randf_range(bb.position.y, bb.end.y))
-		if T.nearest(p)[1] < Track.WALL + 4.0:
-			continue
-		if p.x > 90 and p.x < 150 and p.y > 105 and p.y < 120:
-			continue
-		if p.x > Track.PX0 - 4 and p.x < Track.PX1 + 4 and p.y > Track.PY0:
-			continue
-		var h := trng.randf_range(3.0, 6.0)
-		add_child(mesh_inst(_cyl(0.25, 0.35, h * 0.5), trunk, Vector3(p.x, h * 0.25, p.y)))
-		add_child(mesh_inst(_cyl(0.0, h * 0.4, h), leaves[n % 3], Vector3(p.x, h * 0.5 + h * 0.4, p.y)))
+	# Berge, Tunnel, Felsen, Bäume (siehe scenery.gd)
+	Scenery.build(self, T)
 
 	# Überraschungsboxen: drei Reihen à vier
 	var bm := mat(Color(0.1, 0.76, 0.79, 0.85), 0.2, 0.0, 1.2)
