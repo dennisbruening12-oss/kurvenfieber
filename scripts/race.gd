@@ -68,6 +68,7 @@ class Kart:
 	var fly_h0 := 0.0
 	var flights := 0
 	var wet := false      # fährt unter Wasser
+	var steer := 0.0      # aktueller Lenkeinschlag -1..1 (für die Optik)
 	var path: Track       # aktueller Pfad (Hauptlinie, Abzweigung oder Boxengasse)
 	var bs := 0.0         # Position auf dem aktuellen Pfad (m)
 	var lat := 0.0        # seitlicher Versatz zur Mittellinie
@@ -490,6 +491,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 	var th: float = inp["th"]
 	var br: float = inp["br"]
 	var st: float = inp["st"]
+	k.steer = lerpf(k.steer, st, 0.25)
 	var dr: bool = inp.get("dr", false)
 	if k.fuel <= 0.0:
 		th = 0.0  # Motor aus: ausrollen
