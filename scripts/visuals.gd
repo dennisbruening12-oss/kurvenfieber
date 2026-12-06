@@ -9,6 +9,16 @@ const CARS := {
 	"arena": {"path": "res://assets/cars/arena_racer.glb", "rot": PI, "scale": 0.83, "offset": Vector3(0, 0.02, 0), "paint": "shader"},
 	"konzept": {"path": "res://assets/cars/concept_car.glb", "rot": PI / 2.0, "scale": 0.86, "offset": Vector3(-0.21, 0.08, 0), "paint": "materials"},
 }
+## Gekaufte markenlose Autos (CGTrader, denniswoo1993): je ein Rumpf "body" und vier drehbare Räder "wheel_fl/fr/rl/rr".
+## Schlüssel "shc_a01".."shc_a10" und "shc_b01".."shc_b05"; Modell-Front zeigt nach -Z.
+const SHC_SCALE := 0.8
+static func car_def(car_id: String) -> Dictionary:
+	if CARS.has(car_id):
+		return CARS[car_id]
+	if car_id.begins_with("shc_"):
+		var file := "car_" + car_id.substr(4) + ".glb"
+		return {"path": "res://assets/cars/shc/" + file, "rot": -PI / 2.0, "scale": SHC_SCALE, "offset": Vector3.ZERO, "paint": "shc"}
+	return CARS[DEFAULT_CAR]
 const DEFAULT_CAR := "arena"
 const PAINT_SHADER := "res://shaders/car_paint.gdshader"
 const SND_ENGINE := "res://assets/audio/engine.ogg"
@@ -192,9 +202,7 @@ static func grass_mat(base: Color = Color("3f8f3c")) -> StandardMaterial3D:
 # ---------- Fahrzeug ----------
 ## Setzt das Auto-Modell in `body` (Fahrtrichtung +X). Gibt false zurück, wenn kein Modell da ist.
 static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR) -> bool:
-	if not CARS.has(car_id):
-		car_id = DEFAULT_CAR
-	var def: Dictionary = CARS[car_id]
+	var def: Dictionary = car_def(car_id)
 	if not _car_scenes.has(car_id):
 		if not ResourceLoader.exists(def.path):
 			return false
@@ -206,6 +214,9 @@ static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR) -> 
 	body.add_child(car)
 	if def.paint == "shader":
 		_paint_shader(car, col)
+		return true
+	if def.paint == "shc":
+		_paint_shc(car, col)
 		return true
 	var paints := {}
 	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
@@ -248,6 +259,104 @@ static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR) -> 
 				e.emission_energy_multiplier = 2.5
 				mi.set_surface_override_material(s, e)
 	return true
+
+
+## Material-Bibliothek für die SHC-Autos: ersetzt die Blender-Materialien nach Namen
+static var _shc_mats := {}
+static func _paint_shc(car: Node3D, col: Color) -> void:
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = col
+	paint.metallic = 0.6
+	paint.roughness = 0.3
+	paint.clearcoat_enabled = true
+	paint.clearcoat = 1.0
+	paint.clearcoat_roughness = 0.04
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		for s in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(s)
+			if m == null:
+				continue
+			var nm := m.resource_name.to_lower()
+			if nm.contains("car_paint") or nm == "frontcolor":
+				mi.set_surface_override_material(s, paint)
+				continue
+			var lib := _shc_lib(nm)
+			if lib:
+				mi.set_surface_override_material(s, lib)
+
+
+static func _shc_lib(nm: String) -> Material:
+	var key := ""
+	if nm.contains("glass") or nm.contains("lens"):
+		key = "glass"
+	elif nm.contains("mirror") or nm.contains("chrome"):
+		key = "chrome"
+	elif nm.contains("rear_light"):
+		key = "rear" if not nm.contains("casing") else "casing"
+	elif nm == "headlight" or nm == "led_light":
+		key = "head"
+	elif nm.contains("tire"):
+		key = "tire"
+	elif nm.contains("wheel") or nm.contains("alloy"):
+		key = "rim"
+	elif nm.contains("brakedisk"):
+		key = "disc"
+	elif nm.contains("brake_red"):
+		key = "caliper"
+	elif nm.contains("black_trim") or nm.contains("matte_plastic") or nm.contains("light_casing"):
+		key = "trim"
+	else:
+		return null
+	if _shc_mats.has(key):
+		return _shc_mats[key]
+	var m := StandardMaterial3D.new()
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	match key:
+		"glass":
+			m.albedo_color = Color(0.02, 0.03, 0.04, 0.55)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.metallic = 0.3
+			m.roughness = 0.02
+			m.clearcoat_enabled = true
+		"chrome":
+			m.albedo_color = Color(0.9, 0.9, 0.92)
+			m.metallic = 1.0
+			m.roughness = 0.08
+		"rear":
+			m.albedo_color = Color(0.5, 0.02, 0.02)
+			m.emission_enabled = true
+			m.emission = Color("ff2a1a")
+			m.emission_energy_multiplier = 2.0
+		"casing":
+			m.albedo_color = Color(0.25, 0.02, 0.02, 0.8)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.roughness = 0.05
+		"head":
+			m.albedo_color = Color(0.95, 0.95, 0.9)
+			m.emission_enabled = true
+			m.emission = Color("fff4d6")
+			m.emission_energy_multiplier = 3.0
+		"tire":
+			m.albedo_color = Color(0.035, 0.035, 0.038)
+			m.roughness = 0.92
+		"rim":
+			m.albedo_color = Color(0.62, 0.63, 0.66)
+			m.metallic = 0.9
+			m.roughness = 0.25
+		"disc":
+			m.albedo_color = Color(0.45, 0.45, 0.46)
+			m.metallic = 0.8
+			m.roughness = 0.45
+		"caliper":
+			m.albedo_color = Color(0.75, 0.06, 0.05)
+			m.roughness = 0.35
+		"trim":
+			m.albedo_color = Color(0.03, 0.03, 0.035)
+			m.roughness = 0.55
+	_shc_mats[key] = m
+	return m
 
 
 ## Lack per Shader: helle Teile der Textur werden in der Fahrerfarbe lackiert
@@ -321,9 +430,51 @@ static func _stream(path: String, loop: bool) -> AudioStream:
 	return s
 
 
+var _wheels := {}   # Kart -> {"w": [Node3D], "front": [bool], "r": float, "yaw": float, "st": float}
+
+func _collect_wheels() -> void:
+	for k in race.karts:
+		if k.node == null:
+			continue
+		var ws: Array = k.node.find_children("wheel_*", "Node3D", true, false)
+		if ws.is_empty():
+			continue
+		var fr: Array = []
+		var r := 0.35
+		for w: Node3D in ws:
+			fr.append(String(w.name).begins_with("wheel_f"))
+			var mi := w as MeshInstance3D
+			if mi and mi.mesh:
+				r = mi.mesh.get_aabb().size.y * 0.5 * Visuals.SHC_SCALE
+		_wheels[k] = {"w": ws, "front": fr, "r": maxf(r, 0.2), "yaw": k.node.rotation.y, "st": 0.0}
+
+
+## Räder drehen sich mit dem Tempo, Vorderräder lenken (aus der Drehrate geschätzt)
+func _spin_wheels(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	for k in _wheels:
+		var d: Dictionary = _wheels[k]
+		var yaw: float = k.node.rotation.y
+		var rate := wrapf(yaw - d.yaw, -PI, PI) / delta
+		d.yaw = yaw
+		var want := clampf(rate * 0.35 * signf(k.sp if absf(k.sp) > 0.5 else 1.0), -0.5, 0.5)
+		d.st = lerpf(d.st, want, 1.0 - exp(-10.0 * delta))
+		var ang: float = -k.sp * delta / d.r
+		var ws: Array = d.w
+		for i in ws.size():
+			var w: Node3D = ws[i]
+			w.rotation.x = wrapf(w.rotation.x + ang, -PI, PI)
+			if d.front[i]:
+				w.rotation.y = d.st
+
+
 func _process(delta: float) -> void:
 	if race == null:
 		return
+	if _wheels.is_empty() and Engine.get_process_frames() % 30 == 1:
+		_collect_wheels()
+	_spin_wheels(delta)
 	for k in _engines:
 		var p = _engines[k]
 		var v := clampf(absf(k.sp) / race.MAXSP, 0.0, 1.2)

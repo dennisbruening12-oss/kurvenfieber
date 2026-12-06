@@ -176,7 +176,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	cam_yaw = me.a
-	cam_pos = Vector3(me.pos.x, 0, me.pos.y) - Vector3(cos(me.a), 0, sin(me.a)) * 7.4 + Vector3.UP * 3.0
+	cam_pos = Vector3(me.pos.x, 0, me.pos.y) - Vector3(cos(me.a), 0, sin(me.a)) * 8.6 + Vector3.UP * 3.4
 	sfx = Visuals.new(self)
 	add_child(sfx)
 	hud = Hud.new()
@@ -196,7 +196,7 @@ func _warp() -> void:
 		step(1.0 / 120.0)
 		n += 1
 	cam_yaw = me.a
-	cam_pos = Vector3(me.pos.x, me.y, me.pos.y) - Vector3(cos(me.a), 0, sin(me.a)) * 7.4 + Vector3.UP * 3.0
+	cam_pos = Vector3(me.pos.x, me.y, me.pos.y) - Vector3(cos(me.a), 0, sin(me.a)) * 8.6 + Vector3.UP * 3.4
 	set_physics_process(false)   # Bild einfrieren, Foto im nächsten Frame
 
 
@@ -1052,7 +1052,7 @@ func _process(delta: float) -> void:
 		cam_yaw = lerp_angle(cam_yaw, yaw_target, 1.0 - exp(-5.0 * delta))
 	var fwd := Vector3(cos(cam_yaw), 0, sin(cam_yaw))
 	var kp := Vector3(me.pos.x, me.y if me.fall <= 0.0 else maxf(me.y, T.H[me.ti] + 2.0), me.pos.y)
-	var target := kp - fwd * 7.4 + Vector3.UP * 3.0
+	var target := kp - fwd * 8.6 + Vector3.UP * 3.4
 	if me.fall > 0.0:
 		target = cam_pos
 	cam_pos = cam_pos.lerp(target, 1.0 - exp(-8.0 * delta))
