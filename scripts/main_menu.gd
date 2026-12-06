@@ -34,7 +34,7 @@ func _ready() -> void:
 	pc.add_child(vb)
 
 	vb.add_child(Game.label("KURVENFIEBER", 88, Game.YEL, 10))
-	vb.add_child(Game.label("Prototyp 0.1  ·  Kurze Strecke, viele Runden, Sprit und Schaden im Blick", 24, Color("cfe0d2"), 0))
+	vb.add_child(Game.label("Prototyp 0.2  ·  Kurze Strecke, viele Runden, Sprit und Schaden im Blick", 24, Color("cfe0d2"), 0))
 	vb.add_child(Game.label("Modus", 24, Color("9fc2a8"), 0))
 	_choice_row(vb, [["Allein", 0], ["Gegen 1 Bot", 1], ["Gegen 7 Bots", 7]], Game.bots, _set_bots)
 	vb.add_child(Game.label("Runden", 24, Color("9fc2a8"), 0))
@@ -67,7 +67,7 @@ func _ready() -> void:
 	row.add_child(quit)
 	vb.add_child(row)
 
-	var help := Game.label("Gas: R2 / Kreuz · W     Bremse/Rückwärts: L2 / Kreis · S     Lenken: linker Stick · A/D\nGadget: Quadrat / R1 · Leertaste     Pause: Options · Esc     Box: im gelben Feld anhalten", 21, Color("cfe0d2"), 0)
+	var help := Game.label("Gas: R2 · W     Bremse/Rückwärts: L2 · S     Lenken: linker Stick · A/D     Drift: L1 halten · Shift\nGadget: L3 oder Quadrat · Leertaste     Pause: Options · Esc     Menü: Kreuz bestätigt, Kreis zurück", 21, Color("cfe0d2"), 0)
 	vb.add_child(help)
 	pad_l = Game.label("", 22, Game.YEL, 0)
 	vb.add_child(pad_l)

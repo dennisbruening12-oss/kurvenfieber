@@ -276,7 +276,7 @@ func _process(_d: float) -> void:
 	best_l.text = "Beste  " + race.fmt(me.best)
 	stop_l.text = "Pflichtstopp: erledigt" if me.stops > 0 else "Pflichtstopp: offen"
 	stop_l.add_theme_color_override("font_color", Game.GRN if me.stops > 0 else Color("ffb3a6"))
-	item_l.text = race.ITEM_NAMES.get(me.item, "–") if me.item != "" else "kein Gadget"
+	item_l.text = (race.ITEM_NAMES.get(me.item, "–") + (" ×%d" % me.item_n if me.item_n > 1 else "")) if me.item != "" else "kein Gadget"
 	item_l.modulate.a = 1.0 if me.item != "" else 0.45
 	var blink := fmod(race.t * 3.0, 1.0) < 0.5
 	fuel_bar.value = me.fuel
@@ -287,13 +287,14 @@ func _process(_d: float) -> void:
 	dmg_bar.modulate = Color(1.6, 1.6, 1.6) if me.dmg > 70.0 and blink else Color.WHITE
 	speed_l.text = str(roundi(absf(me.sp) * 3.6))
 	msg_l.text = me.msg if me.msg_t > 0.0 else ""
+	if me.slip_t > 0.05 and msg_l.text == "":
+		msg_l.text = "Windschatten " + "▮".repeat(int(me.slip_t / race.SLIP_TIME * 5.0) + 1)
 	if me.strand > 0.0:
 		msg_l.text = "Tank leer! Neustart in der Box in %d s" % ceili(me.strand)
 	if race.state == "count":
-		var n := ceili(race.count)
-		count_l.text = "" if n > 3 else str(n)
-	elif race.t < 0.8 and race.state == "race":
-		count_l.text = "LOS!"
+		count_l.text = str(clampi(ceili(race.count), 1, 3))
+	elif race.t < 0.9 and race.state == "race":
+		count_l.text = "0"
 	else:
 		count_l.text = ""
 	var hint := ""

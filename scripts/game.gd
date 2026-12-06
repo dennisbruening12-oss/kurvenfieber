@@ -39,7 +39,11 @@ func _setup_input() -> void:
 	_act("brake", [_key(KEY_S), _key(KEY_DOWN), _jb(JOY_BUTTON_B), _ja(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.1)
 	_act("steer_left", [_key(KEY_A), _key(KEY_LEFT), _jb(JOY_BUTTON_DPAD_LEFT), _ja(JOY_AXIS_LEFT_X, -1.0)], 0.15)
 	_act("steer_right", [_key(KEY_D), _key(KEY_RIGHT), _jb(JOY_BUTTON_DPAD_RIGHT), _ja(JOY_AXIS_LEFT_X, 1.0)], 0.15)
-	_act("item", [_key(KEY_SPACE), _key(KEY_E), _jb(JOY_BUTTON_X), _jb(JOY_BUTTON_RIGHT_SHOULDER)], 0.5)
+	_act("item", [_key(KEY_SPACE), _key(KEY_E), _jb(JOY_BUTTON_LEFT_STICK), _jb(JOY_BUTTON_X), _jb(JOY_BUTTON_RIGHT_SHOULDER)], 0.5)
+	_act("drift", [_key(KEY_SHIFT), _key(KEY_Q), _jb(JOY_BUTTON_LEFT_SHOULDER)], 0.5)
+	# Menüs: Kreuz/A bestätigt, Kreis/B zurück (zusätzlich zu Enter/Esc)
+	InputMap.action_add_event("ui_accept", _jb(JOY_BUTTON_A))
+	InputMap.action_add_event("ui_cancel", _jb(JOY_BUTTON_B))
 	_act("pause", [_key(KEY_ESCAPE), _key(KEY_P), _jb(JOY_BUTTON_START)], 0.5)
 	var alt_enter := _key(KEY_ENTER)
 	alt_enter.alt_pressed = true

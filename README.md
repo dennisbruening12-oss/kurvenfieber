@@ -1,38 +1,44 @@
 # Kurvenfieber
 
-Kart-Rennspiel für PC (Godot 4.5, GDScript). Kurze, schnelle Strecken, Sprit und Schaden, Boxenstopps, Gadgets, Controller-Steuerung.
+Kart-Rennspiel für PC (Godot 4.7, GDScript). Kurze, schnelle Strecken, Sprit und Schaden, Boxenstopps, Gadgets, Controller-Steuerung.
 
 ## Auf den PC holen (einmalig)
 
 1. [GitHub Desktop](https://desktop.github.com/) installieren und mit dem GitHub-Konto anmelden.
 2. In GitHub Desktop: *File → Clone repository* → `kurvenfieber` wählen, Zielordner z. B. `C:\Spiele\kurvenfieber`.
-3. [Godot 4.5](https://godotengine.org/download/windows/) starten → *Importieren* → `project.godot` im Ordner auswählen → *Bearbeiten*.
+3. [Godot 4.7](https://godotengine.org/download/windows/) starten → *Importieren* → `project.godot` im Ordner auswählen → *Bearbeiten*.
 4. F5 startet das Spiel.
 
 ## Neue Version holen
 
 In GitHub Desktop auf *Fetch origin* bzw. *Pull origin* klicken, dann in Godot erneut F5.
 
-## Prototyp 0.1: Was drin ist
+## Prototyp 0.2: Was drin ist
 
-- **Hauptmenü** mit Modus (allein, gegen 1 Bot, gegen 7 Bots = max. 8 Karts), Runden (3/6/12), Vollbild (F11 oder Alt+Enter), Beenden. Komplett mit Controller bedienbar.
-- **Eine Strecke** (ca. 600 m, Runde ca. 27 s) mit Kiesbett, Reifenstapeln, Tribüne und Boxengasse neben der Start-Ziel-Geraden.
+- **Hauptmenü** mit Modus (allein, gegen 1 Bot, gegen 7 Bots = max. 8 Karts), Runden (3/6/12), Vollbild (F11 oder Alt+Enter), Beenden. Mit Controller bedienbar: Kreuz bestätigt, Kreis geht zurück.
+- **Eine Strecke** (ca. 600 m, Runde ca. 28 s) mit Anstieg auf eine 6 m hohe Brücke ohne Bande, Abfahrt und einer Kuppe. Von den offenen Abschnitten kann man runterfallen (auch durch Gadgets), dann geht es nach ca. 1,3 s an gleicher Stelle weiter.
+- **Boost-Panels:** 5 orange Felder auf der Strecke, je 1 s Boost.
+- **Countdown 3, 2, 1, 0** mit Startboost: bei „2“ kurz Gas tippen und loslassen, ab „1“ Gas halten.
+- **Drift:** Gas + L1 halten und lenken. Funken werden hellblau, blau, dann orange. Loslassen gibt einen Mini-Turbo (ab 0,8 s klein, ab 1,8 s groß).
+- **Windschatten:** 1 s dicht hinter einem Gegner gibt einen Mini-Boost.
 - **Sprit:** Ein Tank reicht bei 12 Runden für etwa 5 Runden. Leerer Tank: Kart rollt aus, 5 Sekunden Strafe, dann Neustart in der Box mit vollem Tank (zählt nicht als Boxenstopp, kein Boost).
 - **Schaden:** Rammen, Wandtreffer und Gadgets. Bis zu 40 % weniger Höchsttempo, ab 45 % raucht das Kart.
-- **Boxenstopp:** In die Boxengasse (Tempolimit), im gelben Feld anhalten. Tanken und Reparieren laufen gleichzeitig (max. ca. 2,3 s). Beim Rausfahren gibt es 1,5 s Boost. In der letzten Runde ist die Einfahrt zu.
+- **Boxenstopp:** Lange Einfahrt (ca. 40 m) mit Schild „BOX“ und Pfeilen. Im gelben Feld anhalten, Tanken und Reparieren laufen gleichzeitig (max. ca. 2,3 s). Beim Rausfahren gibt es 1,5 s Boost. In der letzten Runde ist die Einfahrt zu.
 - **Pflichtstopp:** Mindestens ein Boxenstopp pro Rennen, sonst +15 s auf die Endzeit.
-- **Überraschungsboxen** (3 Reihen à 4) mit Funkenrakete (leicht zielsuchend), Ölfleck, Turbo, Schild. Wer hinten liegt, bekommt eher Angriff und Turbo.
+- **Gadgets** aus den Überraschungsboxen: Funkenrakete (leicht zielsuchend, stößt weg), Ölfleck, Haftmine, Schockwelle (stößt alle in der Nähe weg, auch von der Brücke), Turbo, Dreifach-Turbo, Schild. Wer hinten liegt, bekommt eher Angriff und Turbo.
 - **KI-Gegner** fahren Ideallinie mit Abweichung, nutzen Gadgets, fahren selbst an die Box.
 
 ## Steuerung
 
 | Aktion | PS5-Controller | Xbox-Controller | Tastatur |
 |---|---|---|---|
-| Gas | R2 oder Kreuz | RT oder A | W / Pfeil hoch |
-| Bremse / Rückwärts | L2 oder Kreis | LT oder B | S / Pfeil runter |
+| Gas | R2 (oder Kreuz) | RT (oder A) | W / Pfeil hoch |
+| Bremse / Rückwärts | L2 (oder Kreis) | LT (oder B) | S / Pfeil runter |
 | Lenken | linker Stick, Steuerkreuz | linker Stick, Steuerkreuz | A, D / Pfeile |
-| Gadget | Quadrat oder R1 | X oder RB | Leertaste / E |
+| Drift | L1 halten | LB halten | Shift / Q |
+| Gadget | L3 (oder Quadrat, R1) | L3 (oder X, RB) | Leertaste / E |
 | Pause | Options | Start | Esc / P |
+| Menü bestätigen / zurück | Kreuz / Kreis | A / B | Enter / Esc |
 
 ## Aufbau des Codes
 
