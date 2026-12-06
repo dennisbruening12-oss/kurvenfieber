@@ -1137,7 +1137,7 @@ func build_world() -> void:
 	# Boden
 	var ground := PlaneMesh.new()
 	ground.size = Vector2(900, 900)
-	add_child(mesh_inst(ground, Visuals.grass_mat(Color(T.layout["grass"])), Vector3(115, 0, 75)))
+	add_child(mesh_inst(ground, Visuals.grass_mat(Color(T.layout["grass"])), Vector3(115, -60, 75)))
 
 	# Kiesbett, Curbs, Asphalt
 	var kerb := func(i): return Color("d8392a") if (i / 2) % 2 == 0 else Color.WHITE
