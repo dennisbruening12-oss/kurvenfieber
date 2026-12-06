@@ -148,6 +148,8 @@ var hud: Hud
 var sfx: Visuals
 var pit_block: Node3D
 var rng := RandomNumberGenerator.new()
+var shot_frames := 0
+var laps_per_tank := 2.0
 
 
 func _ready() -> void:
@@ -162,7 +164,9 @@ func _ready() -> void:
 	for i in Game.race_bots() + 1:
 		karts.append(make_kart(i))
 	me = karts[0]
-	var laps_per_tank := maxf(1.2, laps * 0.42)
+	# Tank reicht für ca. 42 % des Rennens; bei wenigen Runden (lange Strecken) etwas mehr,
+	# damit ein Stopp zur Halbzeit reicht statt in jeder Runde
+	laps_per_tank = maxf(1.2, laps * 0.42 if laps >= 7 else laps * 0.5 + 0.25)
 	fr = 100.0 / (laps_per_tank * T.L / (MAXSP * 0.82))
 	if "--fueltest" in OS.get_cmdline_user_args():
 		fr *= 2.2  # nur Test: Tank leert sich schnell, prüft Liegenbleiben + Respawn
@@ -181,6 +185,27 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	if Game.autotest > 0.0:
 		_autotest.call_deferred()
+	elif Game.shot > 0.0:
+		_warp()
+
+
+## Nur Tests: Simulation schnell bis zum Foto-Zeitpunkt vorspulen
+func _warp() -> void:
+	var n := 0
+	while n < 120 * 900 and not (t >= Game.shot and _shot_cond()):
+		step(1.0 / 120.0)
+		n += 1
+	cam_yaw = me.a
+	cam_pos = Vector3(me.pos.x, me.y, me.pos.y) - Vector3(cos(me.a), 0, sin(me.a)) * 7.4 + Vector3.UP * 3.0
+	set_physics_process(false)   # Bild einfrieren, Foto im nächsten Frame
+
+
+func _shot_cond() -> bool:
+	if Game.shot_when == "fly":
+		return me.fly > 0.45
+	if Game.shot_when == "wet":
+		return me.wet and T.H[me.ti] + 4.0 < T.WATER_Y[me.ti]
+	return true
 
 
 func _autotest() -> void:
@@ -721,7 +746,7 @@ func lap_done(k: Kart) -> void:
 		k.done = true
 		fin += 1
 		k.place = fin
-		k.penalty = MISSED_STOP_PENALTY if k.stops == 0 else 0.0
+		k.penalty = MISSED_STOP_PENALTY if k.stops == 0 and laps >= 2 else 0.0
 		k.ftime = t + k.penalty
 		k.item = ""
 		if k == me:
@@ -890,7 +915,7 @@ func ad(a: float, b: float) -> float:
 func ai_in(k: Kart, dt: float) -> Dictionary:
 	var o := {"st": 0.0, "th": 0.0, "br": 0.0, "use": false}
 	var needs_stop := k.stops == 0 and laps >= 2 and k.lap >= laps - 1
-	if k.mode == "race" and not k.done and k.lap >= 1 and k.lap < laps and (k.fuel < 30.0 or k.dmg > 55.0 or needs_stop):
+	if k.mode == "race" and not k.done and k.lap >= 1 and k.lap < laps and (k.fuel < maxf(30.0, 108.0 / laps_per_tank) or k.dmg > 55.0 or needs_stop):
 		var ds := T.L - k.s
 		if ds > 58.0 and ds < 80.0:
 			k.mode = "pit"
@@ -984,7 +1009,8 @@ static func fmt(x: float) -> String:
 #  Darstellung
 # =====================================================================
 func _process(delta: float) -> void:
-	if Game.shot > 0.0 and t >= Game.shot:
+	shot_frames += 1
+	if Game.shot > 0.0 and t >= Game.shot and shot_frames > 20:
 		Game.shot = 0.0
 		get_viewport().get_texture().get_image().save_png(Game.shot_path)
 		get_tree().quit()
@@ -1398,7 +1424,7 @@ func build_world() -> void:
 	add_child(mesh_inst(st.commit(), _vmat(0.7)))
 
 	_build_cannons()
-	_build_water()
+	# Wasseroberfläche baut Scenery (Grafik-Thread); _build_water() bleibt als Platzhalter ohne Scenery
 
 	# Boxengasse
 	var pw := Track.PX1 - Track.PX0

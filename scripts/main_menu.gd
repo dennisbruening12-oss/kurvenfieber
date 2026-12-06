@@ -583,7 +583,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _open_setup(m: String) -> void:
 	Game.mode = m
-	var names := {"cup": "Cup: drei Rennen, kurz, lang, kurz", "single": "Einzelrennen", "time": "Zeitrennen: allein gegen die Uhr, 3 Runden, keine Gadgets"}
+	var names := {"cup": "Cup: drei Rennen, 600 m, 3,5 km, 2 km", "single": "Einzelrennen", "time": "Zeitrennen: allein gegen die Uhr, ca. 1,8 km (Ring 3 Runden, sonst 1), keine Gadgets"}
 	setup_title.text = names[m]
 	setup_track_row.visible = m != "cup"
 	setup_bots_row.visible = m != "time"

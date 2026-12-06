@@ -26,6 +26,7 @@ var autopilot := false # nur für automatische Tests: Spieler-Kart fährt per KI
 var autotest := 0.0    # nur für automatische Tests: Sekunden Simulation ohne Bild
 var shot := 0.0        # nur für automatische Tests: nach x Sekunden Bildschirmfoto speichern
 var shot_path := "user://shot.png"
+var shot_when := ""      # nur Tests: "fly" (Kanonenflug) oder "wet" (unter Wasser) statt fester Zeit
 
 
 func _ready() -> void:
@@ -39,6 +40,8 @@ func _ready() -> void:
 			autotest = a.split("=")[1].to_float()
 		elif a.begins_with("--shot="):
 			shot = a.split("=")[1].to_float()
+		elif a.begins_with("--shotwhen="):
+			shot_when = a.split("=")[1]
 		elif a.begins_with("--shotpath="):
 			shot_path = a.split("=")[1]
 		elif a.begins_with("--bots="):
@@ -145,7 +148,7 @@ func current_track() -> int:
 ## Lange Strecken fahren weniger Runden (ca. 60 %), damit die Renndauer passt.
 func laps_for(track_id: int) -> int:
 	if is_time_trial():
-		return TIME_TRIAL_LAPS
+		return maxi(1, roundi(TIME_TRIAL_LAPS * track_len(0) / track_len(track_id)))
 	# Rundenzahl gilt für die kurze Strecke; längere Strecken bekommen gleich viele Kilometer,
 	# mindestens 2 Runden (damit ein Boxenstopp Pflicht bleiben kann)
 	return maxi(2, roundi(laps * track_len(0) / track_len(track_id)))

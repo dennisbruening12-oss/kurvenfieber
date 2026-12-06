@@ -365,6 +365,7 @@ func _process(_d: float) -> void:
 	pos_l.text = "Platz %d von %d" % [race.rank_order().find(me) + 1, race.karts.size()]
 	time_l.text = "Zeit  " + race.fmt(race.t)
 	best_l.text = "Beste  " + race.fmt(me.best)
+	stop_l.visible = laps >= 2
 	stop_l.text = "Pflichtstopp: erledigt" if me.stops > 0 else "Pflichtstopp: offen"
 	stop_l.add_theme_color_override("font_color", Game.GRN if me.stops > 0 else Color("ffb3a6"))
 	item_l.text = (race.ITEM_NAMES.get(me.item, "–") + (" ×%d" % me.item_n if me.item_n > 1 else "")) if me.item != "" else "kein Gadget"

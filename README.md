@@ -13,17 +13,26 @@ Kart-Rennspiel für PC (Godot 4.7, GDScript). Kurze, schnelle Strecken, Sprit un
 
 In GitHub Desktop auf *Fetch origin* bzw. *Pull origin* klicken, dann in Godot erneut F5.
 
+## Prototyp 0.5: Drei abwechslungsreiche Strecken
+
+- **Kurvenfieber-Ring** (594 m, Alpen): Brücke, Kuppe, Tunnel. 12 Runden.
+- **Felsenschlucht** (2,0 km, Canyon): Anstieg auf 12 m, Tunnel mit Steigung und Kurven, dann **Kanone**: man wird über eine Schlucht geschossen und landet mit kleinem Boost. 4 Runden.
+- **Gipfelsturm** (3,5 km, Hochgebirge): Passstraße auf 22 m, Abfahrt in einen Bergsee und **Unterwasserfahrt** (9 m tief, langsamer und rutschiger), langer Kurventunnel bergauf auf 24 m, Kanone ins Tal. 2 Runden.
+- Rundenzahl richtet sich nach der Streckenlänge: die eingestellten Runden gelten für den Ring, die anderen Strecken bekommen ungefähr gleich viele Kilometer (mindestens 2 Runden). Ein Rennen dauert so etwa 4 bis 6 Minuten.
+- Cup-Reihenfolge: Ring (kurz), Gipfelsturm (lang), Felsenschlucht (mittel).
+- Streckendaten (Höhen, Tunnel, Wasser, Kanonen, Landschaftstyp) stehen in `scripts/track.gd` unter `LAYOUTS`.
+
 ## Prototyp 0.4: Neues Hauptmenü
 
 - Intro mit Logo, danach eine Garage mit drehendem Fahrzeug auf beleuchtetem Drehteller.
 - Menü: Lokales Spiel (Story bald, Cup, Einzelrennen, Zeitrennen), Online (Casual Einzelrennen/Cup, Ranked, Ranked-Turnier, noch gesperrt), Garage, Shop (bald), Einstellungen.
 - Garage: 7 Fahrzeuge mit Werte-Balken und Beschreibung, 10 Lackfarben. Auswahl gilt im Rennen.
-- Zeitrennen: allein, 3 Runden, keine Gadgets, Bestzeit pro Strecke wird gespeichert.
+- Zeitrennen: allein, keine Gadgets (seit 0.5: Ring 3 Runden, längere Strecken 1 Runde, dann ohne Pflichtstopp), Bestzeit pro Strecke wird gespeichert.
 
 ## Prototyp 0.3
 
 - **Cup:** drei Strecken nacheinander, kurz, lang, kurz: Kurvenfieber-Ring (594 m), Panorama-Runde (916 m, Abendstimmung), Kiesgrube (515 m). Punkte pro Platz 10, 8, 6, 5, 4, 3, 2, 1. Nach jedem Rennen Zwischenwertung, nach dem dritten Siegerehrung. Bei Punktgleichheit zählt das letzte Rennen.
-- Auf der langen Strecke fährt man ca. 60 % der eingestellten Runden (12 werden zu 7).
+- (0.3) Auf der langen Strecke fuhr man ca. 60 % der Runden; seit 0.5 richtet sich das nach der Länge.
 - Einzelrennen auf jeder Strecke weiter über das Menü wählbar.
 - **Fahrzeugwerte als Daten** (`scripts/vehicles.gd`): 7 Fahrzeuge inkl. Motorrad mit Beschleunigung, Höchsttempo, Handling, Gewicht, Verbrauch und Upgrade-Stufen. Die Bots fahren schon zufällige Fahrzeuge, die Auswahl für dich kommt mit der Garage.
 
