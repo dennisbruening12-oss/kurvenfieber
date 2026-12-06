@@ -288,7 +288,12 @@ func show_results() -> void:
 			res_first.text = "Zur Siegerehrung"
 	else:
 		res_title.text = race.T.title + " · " + head
-		cup_title.text = ""
+		if Game.is_time_trial():
+			var bt: float = Game.best_times.get(race.track_id, -1.0)
+			res_title.text = "Zeitrennen · %s · %s" % [race.T.title, race.fmt(me.ftime)]
+			cup_title.text = "Neue Bestzeit!" if race.record else "Bestzeit: " + race.fmt(bt)
+		if not Game.is_time_trial():
+			cup_title.text = ""
 		_clear(cup_grid)
 		res_mode = "again"
 		res_first.text = "Nochmal"

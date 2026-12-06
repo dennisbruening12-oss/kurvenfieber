@@ -13,7 +13,14 @@ Kart-Rennspiel für PC (Godot 4.7, GDScript). Kurze, schnelle Strecken, Sprit un
 
 In GitHub Desktop auf *Fetch origin* bzw. *Pull origin* klicken, dann in Godot erneut F5.
 
-## Prototyp 0.3: Was drin ist
+## Prototyp 0.4: Neues Hauptmenü
+
+- Intro mit Logo, danach eine Garage mit drehendem Fahrzeug auf beleuchtetem Drehteller.
+- Menü: Lokales Spiel (Story bald, Cup, Einzelrennen, Zeitrennen), Online (Casual Einzelrennen/Cup, Ranked, Ranked-Turnier, noch gesperrt), Garage, Shop (bald), Einstellungen.
+- Garage: 7 Fahrzeuge mit Werte-Balken und Beschreibung, 10 Lackfarben. Auswahl gilt im Rennen.
+- Zeitrennen: allein, 3 Runden, keine Gadgets, Bestzeit pro Strecke wird gespeichert.
+
+## Prototyp 0.3
 
 - **Cup:** drei Strecken nacheinander, kurz, lang, kurz: Kurvenfieber-Ring (594 m), Panorama-Runde (916 m, Abendstimmung), Kiesgrube (515 m). Punkte pro Platz 10, 8, 6, 5, 4, 3, 2, 1. Nach jedem Rennen Zwischenwertung, nach dem dritten Siegerehrung. Bei Punktgleichheit zählt das letzte Rennen.
 - Auf der langen Strecke fährt man ca. 60 % der eingestellten Runden (12 werden zu 7).

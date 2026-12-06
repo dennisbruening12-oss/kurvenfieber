@@ -8,8 +8,13 @@ const SAVE_PATH := "user://settings.cfg"
 
 var bots := 1          # 0 = allein, 1 = gegen 1 Bot, 7 = gegen 7 Bots (max. 8 Karts)
 var laps := 12
-var vehicle := 0       # Index in Vehicles.LIST (Auswahl im Menü kommt später)
-var track_sel := -1    # -1 = Cup (alle drei Strecken nacheinander), sonst eine einzelne Strecke
+var vehicle := 0       # Index in Vehicles.LIST (Garage)
+var paint := Color("f5c518")  # Lackfarbe des eigenen Fahrzeugs (Garage)
+var mode := "cup"      # cup, single, time
+var track_sel := 0     # Strecke für Einzelrennen und Zeitrennen
+var intro_shown := false
+var best_times := {}   # Strecken-Index -> beste Gesamtzeit im Zeitrennen
+const TIME_TRIAL_LAPS := 3
 
 # ---------- Cup: kurz, lang, kurz. Punkte pro Platz, Summe entscheidet ----------
 const CUP_ORDER := [0, 1, 2]
@@ -41,7 +46,14 @@ func _ready() -> void:
 		elif a.begins_with("--laps="):
 			laps = a.split("=")[1].to_int()
 		elif a.begins_with("--track="):
-			track_sel = a.split("=")[1].to_int()
+			var tv := a.split("=")[1].to_int()
+			if tv < 0:
+				mode = "cup"
+			else:
+				mode = "single"
+				track_sel = tv
+		elif a.begins_with("--mode="):
+			mode = a.split("=")[1]
 
 
 # ---------- Eingabe: Tastatur + Gamepad (Xbox, PS4/PS5 über SDL-Belegung) ----------
@@ -114,7 +126,16 @@ func rumble(weak: float, strong: float, dur: float) -> void:
 
 
 func is_cup() -> bool:
-	return track_sel < 0
+	return mode == "cup"
+
+
+func is_time_trial() -> bool:
+	return mode == "time"
+
+
+## Anzahl Gegner im aktuellen Modus
+func race_bots() -> int:
+	return 0 if is_time_trial() else bots
 
 
 func current_track() -> int:
@@ -123,6 +144,8 @@ func current_track() -> int:
 
 ## Lange Strecken fahren weniger Runden (ca. 60 %), damit die Renndauer passt.
 func laps_for(track_id: int) -> int:
+	if is_time_trial():
+		return TIME_TRIAL_LAPS
 	if Track.LAYOUTS[track_id]["kind"] == "lang":
 		return maxi(2, roundi(laps * 0.6))
 	return laps
@@ -131,7 +154,7 @@ func laps_for(track_id: int) -> int:
 func start_cup() -> void:
 	cup_idx = 0
 	cup_points.clear()
-	cup_points.resize(bots + 1)
+	cup_points.resize(race_bots() + 1)
 	cup_points.fill(0)
 	cup_log.clear()
 
@@ -164,6 +187,10 @@ func save_settings() -> void:
 	c.set_value("race", "bots", bots)
 	c.set_value("race", "laps", laps)
 	c.set_value("race", "track", track_sel)
+	c.set_value("race", "mode", mode)
+	c.set_value("garage", "vehicle", vehicle)
+	c.set_value("garage", "paint", paint)
+	c.set_value("records", "best_times", best_times)
 	c.save(SAVE_PATH)
 
 
@@ -176,9 +203,15 @@ func load_settings() -> void:
 			bots = b
 		if l in [3, 6, 12]:
 			laps = l
-		var tr: int = c.get_value("race", "track", -1)
-		if tr >= -1 and tr <= 2:
+		var tr: int = c.get_value("race", "track", 0)
+		if tr >= 0 and tr <= 2:
 			track_sel = tr
+		var md: String = c.get_value("race", "mode", "cup")
+		if md in ["cup", "single", "time"]:
+			mode = md
+		vehicle = clampi(c.get_value("garage", "vehicle", 0), 0, 6)
+		paint = c.get_value("garage", "paint", paint)
+		best_times = c.get_value("records", "best_times", {})
 
 
 # ---------- Gemeinsames Aussehen der Menüs ----------
