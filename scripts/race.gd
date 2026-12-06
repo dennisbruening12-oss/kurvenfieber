@@ -1282,19 +1282,53 @@ func _build_cannons() -> void:
 	for cn in T.cannons:
 		var s0: float = cn[2]
 		var s1: float = cn[3]
-		for k in 4:
-			var s := s0 - 10.0 + k * 3.0
-			var c := center_at(s)
-			var ta := (center_at(s + 1.0) - c).angle()
-			var i := T.idx_at(s)
-			var fwd := Vector3(cos(ta), 0.18 + k * 0.05, sin(ta)).normalized()
+		# Kanonenrohr: offenes, leicht angestelltes Rohr, durch das man hineinfährt
+		var sm := s0 - 6.0
+		var c := center_at(sm)
+		var ta := (center_at(sm + 1.0) - c).angle()
+		var i := T.idx_at(sm)
+		var fwd := Vector3(cos(ta), 0.22, sin(ta)).normalized()
+		var base := Vector3(c.x, T.H[i] + 4.6, c.y)
+		var tube := CylinderMesh.new()
+		tube.top_radius = 8.6
+		tube.bottom_radius = 9.4
+		tube.height = 15.0
+		tube.cap_top = false
+		tube.cap_bottom = false
+		tube.radial_segments = 40
+		var tm := metal.duplicate()
+		tm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var barrel := mesh_inst(tube, tm, base)
+		barrel.basis = _basis_y_to(fwd)
+		add_child(barrel)
+		for k in 3:
 			var ring := TorusMesh.new()
-			ring.inner_radius = 9.2 - k * 0.5
-			ring.outer_radius = 10.6 - k * 0.5
-			ring.rings = 32
-			var mi := mesh_inst(ring, brass if k == 3 else metal, Vector3(c.x, T.H[i] + 3.2, c.y))
-			mi.basis = _basis_y_to(fwd)
-			add_child(mi)
+			ring.inner_radius = 9.0 - k * 0.25
+			ring.outer_radius = 10.3 - k * 0.25
+			ring.rings = 40
+			var r := mesh_inst(ring, brass, base + fwd * (-6.5 + k * 6.5))
+			r.basis = _basis_y_to(fwd)
+			add_child(r)
+		# glühender Ring an der Mündung
+		var glow := TorusMesh.new()
+		glow.inner_radius = 8.3
+		glow.outer_radius = 8.8
+		glow.rings = 40
+		var gm := mesh_inst(glow, mat(Color("ff8a1f"), 0.4, 0.0, 4.0), base + fwd * 7.4)
+		gm.basis = _basis_y_to(fwd)
+		add_child(gm)
+		var gl := OmniLight3D.new()
+		gl.light_color = Color("ff9a3f")
+		gl.light_energy = 3.0
+		gl.omni_range = 18.0
+		gl.position = base + fwd * 7.0
+		add_child(gl)
+		# Stützen
+		for side in [-1.0, 1.0]:
+			var nrm: Vector3 = Vector3(-sin(ta), 0, cos(ta)) * side * 10.5
+			var leg := mesh_inst(_box(2.0, base.y + 6.0, 2.0), metal, base + nrm + Vector3(0, -(base.y + 6.0) / 2.0 + 3.0, 0))
+			leg.rotation.y = -ta
+			add_child(leg)
 		# Warnstreifen vor dem Abschuss und an der Landung
 		for pair in [[s0 - 8.0, s0], [s1 - 1.0, s1 + 6.0]]:
 			var a := center_at(pair[0])

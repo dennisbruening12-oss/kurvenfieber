@@ -14,17 +14,11 @@ const ROCK_PATH := "res://assets/scenery/rock_1.glb"
 const TEX_ROCK := "res://assets/textures/rock.png"
 const TEX_GRASS := "res://assets/textures/grass.png"
 
-## Tunnel pro Strecke: Abschnitte als Anteil der Runde (nur auf flachen Stücken mit Bande)
-const TUNNELS := {
-	"Kurvenfieber-Ring": [[0.445, 0.53]],
-	"Panorama-Runde": [[0.42, 0.53]],
-	"Kiesgrube": [[0.38, 0.56]],
-}
 
 ## Gebirgsarten: Farben, Höhe, Schneegrenze, Terrassen (Canyon), Baumdichte
 const BIOMES := {
 	"alpin": {"rock": Color(1.0, 1.0, 1.0), "grass": "", "height": 1.0, "snow": 78.0, "terrace": 0.0, "trees": 0.55, "ridge": 0.0045},
-	"canyon": {"rock": Color(1.25, 0.72, 0.5), "grass": "a08c52", "height": 0.85, "snow": 999.0, "terrace": 9.0, "trees": 0.06, "ridge": 0.006},
+	"canyon": {"rock": Color(1.25, 0.72, 0.5), "grass": "a08c52", "height": 0.85, "snow": 999.0, "terrace": 9.0, "trees": 0.06, "ridge": 0.006, "strata": 1.0},
 	"hochgebirge": {"rock": Color(0.92, 0.95, 1.0), "grass": "4f7a45", "height": 1.7, "snow": 52.0, "terrace": 0.0, "trees": 0.35, "ridge": 0.0035},
 }
 
@@ -83,7 +77,7 @@ func _mark_tunnels() -> void:
 
 
 func _tunnel_ranges() -> Array:
-	return T.layout.get("tunnels", TUNNELS.get(T.title, []))
+	return T.layout.get("tunnels", [])
 
 
 ## Streckenpunkte zwischen zwei Rundenanteilen (mit Umlauf über die Ziellinie)
@@ -282,6 +276,7 @@ func _terrain_mat() -> ShaderMaterial:
 	sm.set_shader_parameter("grass_col", Color(gc))
 	sm.set_shader_parameter("rock_tint", biome.rock)
 	sm.set_shader_parameter("snow_h", biome.snow)
+	sm.set_shader_parameter("strata", biome.get("strata", 0.0))
 	if ResourceLoader.exists(TEX_ROCK):
 		sm.set_shader_parameter("rock_tex", load(TEX_ROCK))
 		sm.set_shader_parameter("use_rock_tex", true)

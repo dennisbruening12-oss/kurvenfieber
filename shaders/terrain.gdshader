@@ -12,6 +12,7 @@ uniform vec3 rock_col : source_color = vec3(0.47, 0.45, 0.43);
 uniform vec3 snow_col : source_color = vec3(0.93, 0.95, 1.0);
 uniform float snow_h = 78.0;
 uniform vec3 rock_tint = vec3(1.0);
+uniform float strata = 0.0;
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -40,6 +41,10 @@ void fragment() {
 		rock = (texture(rock_tex, wpos.zy * 0.05).rgb * bw.x + texture(rock_tex, wpos.xz * 0.05).rgb * bw.y + texture(rock_tex, wpos.xy * 0.05).rgb * bw.z) * mix(0.85, 1.1, n2);
 	}
 	rock *= rock_tint;
+	// Gesteinsschichten (Canyon)
+	float band = sin(wpos.y * 0.9 + n1 * 6.0) * 0.5 + 0.5;
+	float band2 = sin(wpos.y * 0.23 + n2 * 2.0) * 0.5 + 0.5;
+	rock *= mix(vec3(1.0), mix(vec3(0.72, 0.55, 0.45), vec3(1.12, 1.02, 0.9), band) * mix(0.85, 1.1, band2), strata);
 	float rock_w = smoothstep(0.22, 0.4, slope + (n2 - 0.5) * 0.2);
 	float snow_w = smoothstep(snow_h - 10.0, snow_h + 6.0, wpos.y + (n1 - 0.5) * 30.0) * (1.0 - smoothstep(0.45, 0.7, slope));
 	vec3 c = mix(grass, rock, rock_w);

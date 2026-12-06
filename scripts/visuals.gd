@@ -17,6 +17,8 @@ const SND_IMPACT := "res://assets/audio/impact.ogg"
 
 static var _tex := {}
 static var _car_scenes := {}
+static var env_ref: Environment
+static var _fog_dry := {}
 
 var race: Node
 var _engines := {}      # Kart -> AudioStreamPlayer(3D)
@@ -77,6 +79,8 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.12
 	env.adjustment_contrast = 1.05
+	env_ref = env
+	_fog_dry = {"c": env.fog_light_color, "b": env.fog_depth_begin, "e": env.fog_depth_end, "d": env.fog_density}
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
@@ -327,10 +331,65 @@ func _process(delta: float) -> void:
 		if k.fall > 0.0 or k.strand > 0.0:
 			target = 0.45
 		p.pitch_scale = lerpf(p.pitch_scale, target, 1.0 - exp(-8.0 * delta))
+	_underwater(delta)
 	if _skid:
 		var me = race.me
 		var want := -6.0 if (me.drift or me.spin > 0.0) and absf(me.sp) > 8.0 else -60.0
 		_skid.volume_db = lerpf(_skid.volume_db, want, 1.0 - exp(-12.0 * delta))
+
+
+var _wet := false
+var _bubbles: CPUParticles3D
+
+
+## Unterwasser: dichter blaugrüner Nebel und aufsteigende Blasen vor der Kamera
+func _underwater(_delta: float) -> void:
+	if env_ref == null or not race.has_method("cam_underwater"):
+		return
+	var wet: bool = race.cam_underwater()
+	if wet == _wet:
+		return
+	_wet = wet
+	if wet:
+		env_ref.fog_light_color = Color("1d5f6e")
+		env_ref.fog_depth_begin = 2.0
+		env_ref.fog_depth_end = 70.0
+		env_ref.fog_density = 1.0
+		env_ref.fog_sky_affect = 1.0
+		if _bubbles == null:
+			_bubbles = CPUParticles3D.new()
+			_bubbles.amount = 90
+			_bubbles.lifetime = 2.5
+			_bubbles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			_bubbles.emission_box_extents = Vector3(9, 4, 9)
+			_bubbles.direction = Vector3.UP
+			_bubbles.spread = 15.0
+			_bubbles.gravity = Vector3(0, 2.5, 0)
+			_bubbles.initial_velocity_min = 0.5
+			_bubbles.initial_velocity_max = 1.5
+			var sm := SphereMesh.new()
+			sm.radius = 0.06
+			sm.height = 0.12
+			_bubbles.mesh = sm
+			var bm := StandardMaterial3D.new()
+			bm.albedo_color = Color(0.85, 0.95, 1.0, 0.5)
+			bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			bm.emission_enabled = true
+			bm.emission = Color(0.6, 0.9, 1.0)
+			bm.emission_energy_multiplier = 0.4
+			_bubbles.material_override = bm
+			_bubbles.local_coords = false
+			race.cam.add_child(_bubbles)
+			_bubbles.position = Vector3(0, -1, -6)
+		_bubbles.emitting = true
+	else:
+		env_ref.fog_light_color = _fog_dry.c
+		env_ref.fog_depth_begin = _fog_dry.b
+		env_ref.fog_depth_end = _fog_dry.e
+		env_ref.fog_density = _fog_dry.d
+		env_ref.fog_sky_affect = 0.0
+		if _bubbles:
+			_bubbles.emitting = false
 
 
 ## Treffer-Sound: laut beim eigenen Kart, leiser bei Gegnern in der Nähe
