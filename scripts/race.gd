@@ -50,6 +50,8 @@ class Kart:
 	var strands := 0
 	var item_n := 0
 	var falls := 0
+	var veh := 0
+	var vs: Dictionary = {}   # Fahrzeugwerte (Vehicles.stats)
 	var drift := false
 	var drift_dir := 1.0
 	var drift_t := 0.0
@@ -125,6 +127,8 @@ var fin := 0
 var res_t := 0.0
 var fr := 1.0
 var laps := 12
+var track_id := 0
+var awarded := false
 var me: Kart
 var autopilot := false
 var box_s := 0.0
@@ -137,8 +141,11 @@ var rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	T = Track.new()
-	laps = Game.laps
+	if Game.is_cup() and Game.cup_points.size() != Game.bots + 1:
+		Game.start_cup()
+	track_id = Game.current_track()
+	T = Track.new(track_id)
+	laps = Game.laps_for(track_id)
 	autopilot = Game.autopilot
 	box_s = T.SS[T.nearest(T.box_spot)[0]]
 	build_world()
@@ -171,9 +178,11 @@ func _autotest() -> void:
 	while n < steps and state != "done":
 		step(1.0 / 120.0)
 		n += 1
-	print("AUTOTEST t=%.1f s, Status=%s, Streckenlaenge=%.0f m" % [t, state, T.L])
+	print("AUTOTEST Strecke=%s t=%.1f s, Status=%s, Laenge=%.0f m, Runden=%d" % [T.title, t, state, T.L, laps])
 	for k in rank_order():
 		print("%-9s Runde %2d fertig=%s Zeit=%s beste=%s Stopps=%d Liegenbl=%d Stuerze=%d Sprit=%3.0f Schaden=%3.0f Strafe=%.0f" % [k.nick, k.lap, k.done, fmt(k.ftime), fmt(k.best), k.stops, k.strands, k.falls, k.fuel, k.dmg, k.penalty])
+	if Game.is_cup():
+		print("CUP Rennen %d Punkte=%s Wertung=%s" % [Game.cup_idx + 1, str(Game.cup_points), str(Game.standings())])
 	get_tree().quit()
 
 
@@ -264,6 +273,12 @@ func step(dt: float) -> void:
 		res_t -= dt
 		if res_t <= 0.0:
 			state = "done"
+			if Game.is_cup() and not awarded:
+				awarded = true
+				var order := []
+				for k in rank_order():
+					order.append(k.i)
+				Game.award(order)
 			hud.show_results()
 
 
@@ -346,7 +361,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 	var dr: bool = inp.get("dr", false)
 	if k.fuel <= 0.0:
 		th = 0.0  # Motor aus: ausrollen
-	var mx := MAXSP * (1.0 - 0.4 * k.dmg / 100.0)
+	var mx: float = MAXSP * k.vs["top"] * (1.0 - 0.4 * k.dmg / 100.0)
 	if k.off:
 		mx = minf(mx, OFFSP)
 	if k.boost > 0.0:
@@ -372,7 +387,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		k.drift_t += dt
 		mx *= 0.97
 		st = k.drift_dir * (0.55 + 0.45 * st * k.drift_dir)
-	var acc := ACC * (2.0 if k.boost > 0.0 else 1.0)
+	var acc: float = ACC * k.vs["acc"] * (2.0 if k.boost > 0.0 else 1.0)
 	if k.spin > 0.0:
 		k.spin -= dt
 		k.a += 9.0 * dt * k.spin_dir
@@ -391,6 +406,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 			k.sp -= signf(k.sp) * minf(absf(k.sp), (5.25 + absf(k.sp) * 0.4) * dt)
 		var f := clampf(absf(k.sp) / 9.0, 0.0, 1.0)
 		var tr := 2.9 * (1.0 - 0.3 * minf(1.0, absf(k.sp) / MAXSP))
+		tr *= k.vs["handling"]
 		if k.drift:
 			tr *= 1.25
 		k.a += st * tr * f * (-1.0 if k.sp < 0.0 else 1.0) * dt
@@ -403,7 +419,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 	k.py = k.pos.y
 	k.pos += k.vel * dt
 	if state == "race" and not k.done:
-		k.fuel = maxf(0.0, k.fuel - fr * (0.25 + 0.75 * th) * dt)
+		k.fuel = maxf(0.0, k.fuel - fr * k.vs["fuel"] * (0.25 + 0.75 * th) * dt)
 		if k.fuel <= 0.0 and absf(k.sp) < 0.8:
 			k.strand = STRAND_TIME
 			say(k, "Tank leer! 5 Sekunden Strafe", 2.0)
@@ -462,8 +478,9 @@ func hit(k: Kart, d: float, spin: float, knock: Vector2 = Vector2.ZERO) -> void:
 		k.shield = 0.0
 		say(k, "Schild hat gehalten!")
 		return
-	k.dmg = minf(100.0, k.dmg + d)
-	k.vel += knock
+	var w: float = k.vs.get("weight", 1.0)
+	k.dmg = minf(100.0, k.dmg + d / w)
+	k.vel += knock / w
 	k.drift = false
 	if spin > 0.0:
 		k.spin = spin
@@ -616,8 +633,10 @@ func collide() -> void:
 				var rv := (B.vel - A.vel).dot(n)
 				if rv < 0.0:
 					var im := -1.3 * rv / 2.0
-					A.vel -= n * im
-					B.vel += n * im
+					var wa: float = A.vs.get("weight", 1.0)
+					var wb: float = B.vs.get("weight", 1.0)
+					A.vel -= n * im * 2.0 * wb / (wa + wb)
+					B.vel += n * im * 2.0 * wa / (wa + wb)
 					A.sp = A.vel.dot(Vector2(cos(A.a), sin(A.a)))
 					B.sp = B.vel.dot(Vector2(cos(B.a), sin(B.a)))
 					var dm := maxf(0.0, -rv - 5.25) * 0.67
@@ -949,6 +968,8 @@ func make_kart(i: int) -> Kart:
 	k.ti = j
 	k.lane = rng.randf_range(-2.6, 2.6)
 	k.skill = rng.randf_range(0.9, 0.97)
+	k.veh = Game.vehicle if i == 0 else rng.randi_range(0, Vehicles.LIST.size() - 1)
+	k.vs = Vehicles.stats(k.veh)
 	_make_kart_node(k, "" if i == 0 else k.nick)
 	return k
 
@@ -1104,9 +1125,9 @@ func build_world() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color("3d7fd6")
-	sm.sky_horizon_color = Color("bfe0f5")
-	sm.ground_horizon_color = Color("bfe0f5")
+	sm.sky_top_color = Color(T.layout["sky"])
+	sm.sky_horizon_color = Color(T.layout["horizon"])
+	sm.ground_horizon_color = Color(T.layout["horizon"])
 	sm.ground_bottom_color = Color("2f6f2e")
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
@@ -1120,8 +1141,8 @@ func build_world() -> void:
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -35, 0)
-	sun.light_energy = 1.2
+	sun.rotation_degrees = Vector3(T.layout["sun"], -35, 0)
+	sun.light_energy = T.layout["sun_energy"]
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 140.0
 	add_child(sun)
@@ -1129,7 +1150,7 @@ func build_world() -> void:
 	# Boden
 	var ground := PlaneMesh.new()
 	ground.size = Vector2(900, 900)
-	add_child(mesh_inst(ground, mat(Color("3f8f3c"), 1.0), Vector3(115, 0, 75)))
+	add_child(mesh_inst(ground, mat(Color(T.layout["grass"]), 1.0), Vector3(115, 0, 75)))
 
 	# Kiesbett, Curbs, Asphalt
 	var kerb := func(i): return Color("d8392a") if (i / 2) % 2 == 0 else Color.WHITE
@@ -1284,8 +1305,9 @@ func build_world() -> void:
 	trng.seed = 7
 	var trunk := mat(Color("6b4a2f"), 0.9)
 	var leaves := [mat(Color("24622a"), 0.9), mat(Color("2f7a33"), 0.9), mat(Color("3a8a2f"), 0.9)]
-	for n in 220:
-		var p := Vector2(trng.randf_range(-40, 270), trng.randf_range(-40, 200))
+	var bb := T.bounds().grow(40.0)
+	for n in int(bb.get_area() / 230.0):
+		var p := Vector2(trng.randf_range(bb.position.x, bb.end.x), trng.randf_range(bb.position.y, bb.end.y))
 		if T.nearest(p)[1] < Track.WALL + 4.0:
 			continue
 		if p.x > 90 and p.x < 150 and p.y > 105 and p.y < 120:
@@ -1298,7 +1320,7 @@ func build_world() -> void:
 
 	# Überraschungsboxen: drei Reihen à vier
 	var bm := mat(Color(0.1, 0.76, 0.79, 0.85), 0.2, 0.0, 1.2)
-	for f in [0.2, 0.5, 0.77]:
+	for f in T.layout["boxes"]:
 		var i := T.idx_at(f * T.L)
 		var a := T.TA[i]
 		for o in [-4.5, -1.5, 1.5, 4.5]:

@@ -27,17 +27,19 @@ func _ready() -> void:
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(cc)
 	var pc := PanelContainer.new()
-	pc.custom_minimum_size = Vector2(920, 0)
+	pc.custom_minimum_size = Vector2(1100, 0)
 	cc.add_child(pc)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 14)
 	pc.add_child(vb)
 
 	vb.add_child(Game.label("KURVENFIEBER", 88, Game.YEL, 10))
-	vb.add_child(Game.label("Prototyp 0.2  ·  Kurze Strecke, viele Runden, Sprit und Schaden im Blick", 24, Color("cfe0d2"), 0))
+	vb.add_child(Game.label("Prototyp 0.3  ·  Kurze Strecke, viele Runden, Sprit und Schaden im Blick", 24, Color("cfe0d2"), 0))
 	vb.add_child(Game.label("Modus", 24, Color("9fc2a8"), 0))
 	_choice_row(vb, [["Allein", 0], ["Gegen 1 Bot", 1], ["Gegen 7 Bots", 7]], Game.bots, _set_bots)
-	vb.add_child(Game.label("Runden", 24, Color("9fc2a8"), 0))
+	vb.add_child(Game.label("Strecke", 24, Color("9fc2a8"), 0))
+	_choice_row(vb, [["Cup: alle 3", -1], [Track.LAYOUTS[0]["name"], 0], [Track.LAYOUTS[1]["name"], 1], [Track.LAYOUTS[2]["name"], 2]], Game.track_sel, _set_track)
+	vb.add_child(Game.label("Runden (lange Strecke: ca. 60 % davon)", 24, Color("9fc2a8"), 0))
 	_choice_row(vb, [["3", 3], ["6", 6], ["12", 12]], Game.laps, _set_laps)
 
 	var start := Button.new()
@@ -101,12 +103,17 @@ func _set_bots(v: int) -> void:
 	Game.bots = v
 
 
+func _set_track(v: int) -> void:
+	Game.track_sel = v
+
+
 func _set_laps(v: int) -> void:
 	Game.laps = v
 
 
 func _start() -> void:
 	Game.save_settings()
+	Game.start_cup()
 	get_tree().change_scene_to_file("res://scenes/race.tscn")
 
 
