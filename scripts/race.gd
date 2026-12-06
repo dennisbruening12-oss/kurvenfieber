@@ -132,6 +132,7 @@ var cam: Camera3D
 var cam_yaw := 0.0
 var cam_pos := Vector3.ZERO
 var hud: Hud
+var sfx: Visuals
 var pit_block: Node3D
 var rng := RandomNumberGenerator.new()
 
@@ -155,7 +156,9 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	cam_yaw = me.a
-	cam_pos = Vector3(me.pos.x, 0, me.pos.y) - Vector3(cos(me.a), 0, sin(me.a)) * 6.5 + Vector3.UP * 2.8
+	cam_pos = Vector3(me.pos.x, 0, me.pos.y) - Vector3(cos(me.a), 0, sin(me.a)) * 7.4 + Vector3.UP * 3.0
+	sfx = Visuals.new(self)
+	add_child(sfx)
 	hud = Hud.new()
 	hud.race = self
 	add_child(hud)
@@ -463,6 +466,8 @@ func hit(k: Kart, d: float, spin: float, knock: Vector2 = Vector2.ZERO) -> void:
 		say(k, "Schild hat gehalten!")
 		return
 	k.dmg = minf(100.0, k.dmg + d)
+	if sfx:
+		sfx.impact(k, d)
 	k.vel += knock
 	k.drift = false
 	if spin > 0.0:
@@ -879,7 +884,7 @@ func _process(delta: float) -> void:
 		cam_yaw = lerp_angle(cam_yaw, yaw_target, 1.0 - exp(-5.0 * delta))
 	var fwd := Vector3(cos(cam_yaw), 0, sin(cam_yaw))
 	var kp := Vector3(me.pos.x, me.y if me.fall <= 0.0 else maxf(me.y, 2.0), me.pos.y)
-	var target := kp - fwd * 6.5 + Vector3.UP * 2.8
+	var target := kp - fwd * 7.4 + Vector3.UP * 3.0
 	if me.fall > 0.0:
 		target = cam_pos
 	cam_pos = cam_pos.lerp(target, 1.0 - exp(-8.0 * delta))
@@ -959,24 +964,26 @@ func _make_kart_node(k: Kart, tag: String) -> void:
 	root.add_child(body)
 	var paint := mat(k.col, 0.3, 0.35)
 	var dark := mat(Color("1a1d22"), 0.6)
-	body.add_child(mesh_inst(_box(2.5, 0.42, 1.3), paint, Vector3(0, 0.5, 0)))
-	body.add_child(mesh_inst(_box(0.9, 0.3, 1.0), paint, Vector3(1.45, 0.42, 0)))
-	body.add_child(mesh_inst(_box(0.3, 0.25, 1.9), dark, Vector3(1.95, 0.32, 0)))      # Frontflügel
-	body.add_child(mesh_inst(_box(0.35, 0.08, 1.9), paint, Vector3(-1.35, 1.1, 0)))   # Heckflügel
-	body.add_child(mesh_inst(_box(0.12, 0.45, 0.12), dark, Vector3(-1.3, 0.85, 0.5)))
-	body.add_child(mesh_inst(_box(0.12, 0.45, 0.12), dark, Vector3(-1.3, 0.85, -0.5)))
-	body.add_child(mesh_inst(_box(0.5, 0.5, 0.9), dark, Vector3(-0.75, 0.85, 0)))     # Sitzlehne
-	body.add_child(mesh_inst(_sphere(0.36), mat(Color.WHITE, 0.25), Vector3(-0.25, 1.15, 0)))  # Helm
-	body.add_child(mesh_inst(_box(0.12, 0.16, 0.44), mat(Color("1b2b3a"), 0.1, 0.6), Vector3(0.06, 1.18, 0)))  # Visier
-	var tyre := mat(Color("121212"), 0.9)
-	for wp in [Vector3(0.95, 0.38, 0.85), Vector3(0.95, 0.38, -0.85), Vector3(-0.9, 0.42, 0.9), Vector3(-0.9, 0.42, -0.9)]:
-		var w := mesh_inst(_cyl(0.42 if wp.x < 0 else 0.38, 0.42 if wp.x < 0 else 0.38, 0.4), tyre, wp)
-		w.rotation.x = PI / 2.0
-		body.add_child(w)
+	var has_car := Visuals.make_car(body, k.col)
+	if not has_car:
+		body.add_child(mesh_inst(_box(2.5, 0.42, 1.3), paint, Vector3(0, 0.5, 0)))
+		body.add_child(mesh_inst(_box(0.9, 0.3, 1.0), paint, Vector3(1.45, 0.42, 0)))
+		body.add_child(mesh_inst(_box(0.3, 0.25, 1.9), dark, Vector3(1.95, 0.32, 0)))      # Frontflügel
+		body.add_child(mesh_inst(_box(0.35, 0.08, 1.9), paint, Vector3(-1.35, 1.1, 0)))   # Heckflügel
+		body.add_child(mesh_inst(_box(0.12, 0.45, 0.12), dark, Vector3(-1.3, 0.85, 0.5)))
+		body.add_child(mesh_inst(_box(0.12, 0.45, 0.12), dark, Vector3(-1.3, 0.85, -0.5)))
+		body.add_child(mesh_inst(_box(0.5, 0.5, 0.9), dark, Vector3(-0.75, 0.85, 0)))     # Sitzlehne
+		body.add_child(mesh_inst(_sphere(0.36), mat(Color.WHITE, 0.25), Vector3(-0.25, 1.15, 0)))  # Helm
+		body.add_child(mesh_inst(_box(0.12, 0.16, 0.44), mat(Color("1b2b3a"), 0.1, 0.6), Vector3(0.06, 1.18, 0)))  # Visier
+		var tyre := mat(Color("121212"), 0.9)
+		for wp in [Vector3(0.95, 0.38, 0.85), Vector3(0.95, 0.38, -0.85), Vector3(-0.9, 0.42, 0.9), Vector3(-0.9, 0.42, -0.9)]:
+			var w := mesh_inst(_cyl(0.42 if wp.x < 0 else 0.38, 0.42 if wp.x < 0 else 0.38, 0.4), tyre, wp)
+			w.rotation.x = PI / 2.0
+			body.add_child(w)
 	var shield := mesh_inst(_sphere(2.1), mat(Color(0.5, 0.95, 0.9, 0.28), 0.1, 0.0, 0.6), Vector3(0, 0.7, 0))
 	shield.visible = false
 	root.add_child(shield)
-	var flame := mesh_inst(_cyl(0.0, 0.32, 1.2), mat(Color("ff9a2f"), 0.5, 0.0, 3.0), Vector3(-1.9, 0.55, 0))
+	var flame := mesh_inst(_cyl(0.0, 0.32, 1.2), mat(Color("ff9a2f"), 0.5, 0.0, 3.0), Vector3(-2.3 if has_car else -1.9, 0.45 if has_car else 0.55, 0))
 	flame.rotation.z = PI / 2.0
 	flame.visible = false
 	root.add_child(flame)
@@ -1092,51 +1099,24 @@ func ribbon(o_in: Callable, o_out: Callable, dh: float, colfn: Callable) -> Arra
 
 
 func _vmat(rough: float = 0.9) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = rough
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m
+	return Visuals.surface_mat(rough)
 
 
 func build_world() -> void:
-	# Licht und Himmel
-	var env := Environment.new()
-	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color("3d7fd6")
-	sm.sky_horizon_color = Color("bfe0f5")
-	sm.ground_horizon_color = Color("bfe0f5")
-	sm.ground_bottom_color = Color("2f6f2e")
-	sky.sky_material = sm
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.9
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
-	env.glow_intensity = 0.5
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -35, 0)
-	sun.light_energy = 1.2
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 140.0
-	add_child(sun)
+	# Licht, Himmel, Spiegelungen (siehe visuals.gd)
+	Visuals.setup_environment(self)
 
 	# Boden
 	var ground := PlaneMesh.new()
 	ground.size = Vector2(900, 900)
-	add_child(mesh_inst(ground, mat(Color("3f8f3c"), 1.0), Vector3(115, 0, 75)))
+	add_child(mesh_inst(ground, Visuals.grass_mat(), Vector3(115, 0, 75)))
 
 	# Kiesbett, Curbs, Asphalt
 	var kerb := func(i): return Color("d8392a") if (i / 2) % 2 == 0 else Color.WHITE
 	add_child(mesh_inst(ribbon(func(i): return -T.EDGE[i], func(i): return T.EDGE[i], 0.01, func(i): return Color("6f6f72") if T.OPEN[i] else Color("c9b88a")), _vmat()))
 	add_child(mesh_inst(ribbon(func(_i): return -Track.HW - 0.9, func(_i): return -Track.HW + 0.05, 0.02, kerb), _vmat()))
 	add_child(mesh_inst(ribbon(func(_i): return Track.HW - 0.05, func(_i): return Track.HW + 0.9, 0.02, kerb), _vmat()))
-	add_child(mesh_inst(ribbon(func(_i): return -Track.HW, func(_i): return Track.HW, 0.03, func(i): return Color("464a51") if i % 2 == 0 else Color("484c53")), _vmat(0.85)))
+	add_child(mesh_inst(ribbon(func(_i): return -Track.HW, func(_i): return Track.HW, 0.03, func(i): return Color("4b4c4f") if i % 2 == 0 else Color("4d4e51")), Visuals.asphalt_mat()))
 	add_child(mesh_inst(ribbon(func(_i): return -0.12, func(_i): return 0.12, 0.035, func(i): return Color(1, 1, 1, 1) if (i / 3) % 2 == 0 else Color("464a51")), _vmat()))
 
 	# Seitenwände unter erhöhten Abschnitten (Damm/Brücke)

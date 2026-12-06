@@ -1,0 +1,327 @@
+class_name Visuals
+extends Node
+## Grafik und Sound: Licht/Himmel, Materialien mit Struktur, Auto-Modell, Motor- und Effekt-Sounds.
+## Alles hier ist optional: fehlt ein Asset, fällt das Spiel auf die einfachen Platzhalter zurück.
+## Lizenzen der Assets: siehe ASSETS_LIZENZEN.md
+
+## Fahrzeugmodelle: Pfad, Drehung um Y (Modell-Front -> +X), Skalierung, Versatz, Art des Lacks
+const CARS := {
+	"arena": {"path": "res://assets/cars/arena_racer.glb", "rot": PI, "scale": 0.83, "offset": Vector3(0, 0.02, 0), "paint": "shader"},
+	"konzept": {"path": "res://assets/cars/concept_car.glb", "rot": PI / 2.0, "scale": 0.86, "offset": Vector3(-0.21, 0.08, 0), "paint": "materials"},
+}
+const DEFAULT_CAR := "arena"
+const PAINT_SHADER := "res://shaders/car_paint.gdshader"
+const SND_ENGINE := "res://assets/audio/engine.ogg"
+const SND_SKID := "res://assets/audio/skid.ogg"
+const SND_IMPACT := "res://assets/audio/impact.ogg"
+
+static var _tex := {}
+static var _car_scenes := {}
+
+var race: Node
+var _engines := {}      # Kart -> AudioStreamPlayer(3D)
+var _skid: AudioStreamPlayer
+var _impact_pool: Array[AudioStreamPlayer] = []
+var _impact_i := 0
+
+
+# ---------- Licht, Himmel, Nachbearbeitung ----------
+static func setup_environment(parent: Node) -> void:
+	var env := Environment.new()
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color("2a64b8")
+	sm.sky_horizon_color = Color("a9c9e6")
+	sm.sky_curve = 0.12
+	sm.ground_horizon_color = Color("a9c9e6")
+	sm.ground_bottom_color = Color("3b4a3a")
+	sm.sun_angle_max = 20.0
+	sm.sun_curve = 0.08
+	sm.energy_multiplier = 1.15
+	sky.sky_material = sm
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.75
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.05
+	env.tonemap_white = 6.0
+	# Kontaktschatten und Spiegelungen
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.6
+	env.ssr_enabled = true
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.15
+	env.ssr_fade_out = 2.0
+	# Leuchten (Boost, Funken, Boxen)
+	env.glow_enabled = true
+	env.glow_intensity = 0.7
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.1
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	# leichter Dunst in der Ferne
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = Color("b9d2ea")
+	env.fog_depth_begin = 120.0
+	env.fog_depth_end = 520.0
+	env.fog_density = 0.6
+	env.fog_sky_affect = 0.0
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.05
+	var we := WorldEnvironment.new()
+	we.environment = env
+	parent.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-38, -35, 0)
+	sun.light_color = Color("fff1dc")
+	sun.light_energy = 1.6
+	sun.light_angular_distance = 0.6
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.2
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 160.0
+	parent.add_child(sun)
+
+
+# ---------- prozedurale Texturen (keine Dateien nötig) ----------
+static func _noise_tex(key: String, freq: float, octaves: int, normal: bool, bump: float = 4.0, ramp: Gradient = null) -> NoiseTexture2D:
+	if _tex.has(key):
+		return _tex[key]
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = freq
+	n.fractal_octaves = octaves
+	n.seed = key.hash()
+	var t := NoiseTexture2D.new()
+	t.width = 512
+	t.height = 512
+	t.seamless = true
+	t.noise = n
+	t.generate_mipmaps = true
+	if normal:
+		t.as_normal_map = true
+		t.bump_strength = bump
+	if ramp:
+		t.color_ramp = ramp
+	_tex[key] = t
+	return t
+
+
+static func _ramp(a: Color, b: Color) -> Gradient:
+	var g := Gradient.new()
+	g.set_color(0, a)
+	g.set_color(1, b)
+	return g
+
+
+## Material für die Streckenbänder (Asphalt, Kies, Curbs, Wände): Vertexfarbe + feine Struktur
+static func surface_mat(rough: float = 0.9, grain: float = 0.25) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_texture = _noise_tex("grain", 0.06, 5, false, 0.0, _ramp(Color(0.8, 0.8, 0.8), Color(1.12, 1.12, 1.12)))
+	m.normal_enabled = true
+	m.normal_texture = _noise_tex("grain_n", 0.09, 4, true, 6.0)
+	m.normal_scale = grain
+	m.roughness = rough
+	m.roughness_texture = _noise_tex("rough", 0.03, 3, false)
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3(0.35, 0.35, 0.35)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+## Asphalt: dunkler, feine Körnung, leicht glänzend (Sonne spiegelt sich)
+static func asphalt_mat() -> StandardMaterial3D:
+	var m := surface_mat(0.7, 0.18)
+	m.uv1_scale = Vector3(0.6, 0.6, 0.6)
+	m.detail_enabled = true
+	m.detail_mask = _noise_tex("patch", 0.012, 2, false)
+	m.detail_albedo = _noise_tex("patch_a", 0.02, 3, false, 0.0, _ramp(Color(0.78, 0.78, 0.78), Color(1.0, 1.0, 1.0)))
+	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
+	return m
+
+
+static func grass_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _noise_tex("grass", 0.025, 5, false, 0.0, _ramp(Color("2f6a2a"), Color("5f9a3a")))
+	m.normal_enabled = true
+	m.normal_texture = _noise_tex("grass_n", 0.12, 4, true, 8.0)
+	m.normal_scale = 0.6
+	m.roughness = 0.95
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3(0.08, 0.08, 0.08)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+# ---------- Fahrzeug ----------
+## Setzt das Auto-Modell in `body` (Fahrtrichtung +X). Gibt false zurück, wenn kein Modell da ist.
+static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR) -> bool:
+	if not CARS.has(car_id):
+		car_id = DEFAULT_CAR
+	var def: Dictionary = CARS[car_id]
+	if not _car_scenes.has(car_id):
+		if not ResourceLoader.exists(def.path):
+			return false
+		_car_scenes[car_id] = load(def.path)
+	var car: Node3D = _car_scenes[car_id].instantiate()
+	car.rotation.y = def.rot
+	car.scale = Vector3.ONE * def.scale
+	car.position = def.offset
+	body.add_child(car)
+	if def.paint == "shader":
+		_paint_shader(car, col)
+		return true
+	var paints := {}
+	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if mi.name.begins_with("Interior") or mi.name in ["Engine", "License Plate"]:
+			mi.visible = mi.name.begins_with("InteriorSeats") or mi.name.begins_with("InteriorSteeringWheel")
+			if not mi.visible:
+				continue
+		for s in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(s)
+			if m == null:
+				continue
+			var nm := m.resource_name
+			if nm.begins_with("Paint"):
+				if not paints.has(nm):
+					var p: StandardMaterial3D = (m as StandardMaterial3D).duplicate()
+					p.albedo_texture = null
+					p.albedo_color = col if nm.begins_with("Paint 1") else col.darkened(0.55)
+					p.metallic = 0.55
+					p.roughness = 0.28
+					p.clearcoat_enabled = true
+					p.clearcoat = 1.0
+					p.clearcoat_roughness = 0.05
+					paints[nm] = p
+				mi.set_surface_override_material(s, paints[nm])
+			elif nm == "Glass" or nm == "Mirror":
+				if not paints.has("_glass"):
+					var g := StandardMaterial3D.new()
+					g.albedo_color = Color(0.03, 0.04, 0.06, 0.82)
+					g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+					g.metallic = 0.2
+					g.roughness = 0.03
+					g.clearcoat_enabled = true
+					paints["_glass"] = g
+				mi.set_surface_override_material(s, paints["_glass"])
+			elif nm in ["Headlight", "Brakelight"]:
+				var e: StandardMaterial3D = (m as StandardMaterial3D).duplicate()
+				e.emission_enabled = true
+				e.emission = Color("fff4d6") if nm == "Headlight" else Color("ff2a1a")
+				e.emission_energy_multiplier = 2.5
+				mi.set_surface_override_material(s, e)
+	return true
+
+
+## Lack per Shader: helle Teile der Textur werden in der Fahrerfarbe lackiert
+static func _paint_shader(car: Node3D, col: Color) -> void:
+	var sh: Shader = load(PAINT_SHADER)
+	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		for s in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(s) as BaseMaterial3D
+			var m := ShaderMaterial.new()
+			m.shader = sh
+			if src:
+				m.set_shader_parameter("albedo_tex", src.albedo_texture)
+			m.set_shader_parameter("paint_color", col)
+			mi.set_surface_override_material(s, m)
+
+
+# ---------- Sound ----------
+func _init(r: Node = null) -> void:
+	race = r
+	name = "Visuals"
+
+
+func _ready() -> void:
+	if race == null:
+		return
+	var eng: AudioStream = _stream(SND_ENGINE, true)
+	if eng:
+		for k in race.karts:
+			var p: Node
+			if k == race.me:
+				var a := AudioStreamPlayer.new()
+				a.volume_db = -8.0
+				p = a
+			else:
+				var a3 := AudioStreamPlayer3D.new()
+				a3.unit_size = 6.0
+				a3.volume_db = -10.0
+				a3.max_distance = 80.0
+				a3.attenuation_filter_cutoff_hz = 6000.0
+				k.node.add_child(a3)
+				p = a3
+			p.stream = eng
+			p.bus = "Master"
+			if p.get_parent() == null:
+				add_child(p)
+			p.play(randf() * 0.5)
+			_engines[k] = p
+	var sk: AudioStream = _stream(SND_SKID, true)
+	if sk:
+		_skid = AudioStreamPlayer.new()
+		_skid.stream = sk
+		_skid.volume_db = -80.0
+		add_child(_skid)
+		_skid.play()
+	var im: AudioStream = _stream(SND_IMPACT, false)
+	if im:
+		for i in 4:
+			var a := AudioStreamPlayer.new()
+			a.stream = im
+			add_child(a)
+			_impact_pool.append(a)
+
+
+static func _stream(path: String, loop: bool) -> AudioStream:
+	if not ResourceLoader.exists(path):
+		return null
+	var s: AudioStream = load(path)
+	if s is AudioStreamOggVorbis:
+		s.loop = loop
+	return s
+
+
+func _process(delta: float) -> void:
+	if race == null:
+		return
+	for k in _engines:
+		var p = _engines[k]
+		var v := clampf(absf(k.sp) / race.MAXSP, 0.0, 1.2)
+		var target := 0.55 + v * 1.25 + (0.15 if k.boost > 0.0 else 0.0)
+		if k.fall > 0.0 or k.strand > 0.0:
+			target = 0.45
+		p.pitch_scale = lerpf(p.pitch_scale, target, 1.0 - exp(-8.0 * delta))
+	if _skid:
+		var me = race.me
+		var want := -6.0 if (me.drift or me.spin > 0.0) and absf(me.sp) > 8.0 else -60.0
+		_skid.volume_db = lerpf(_skid.volume_db, want, 1.0 - exp(-12.0 * delta))
+
+
+## Treffer-Sound: laut beim eigenen Kart, leiser bei Gegnern in der Nähe
+func impact(k, strength: float) -> void:
+	if _impact_pool.is_empty() or race == null:
+		return
+	var d: float = (k.pos - race.me.pos).length()
+	if d > 45.0:
+		return
+	var a := _impact_pool[_impact_i]
+	_impact_i = (_impact_i + 1) % _impact_pool.size()
+	a.volume_db = clampf(-4.0 + strength * 0.3, -14.0, 2.0) - d * 0.35
+	a.pitch_scale = randf_range(0.85, 1.15)
+	a.play()
