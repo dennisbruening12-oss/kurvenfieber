@@ -1,122 +1,671 @@
 extends Control
-## Hauptmenü: Modus, Runden, Start, Vollbild, Beenden. Mit Controller bedienbar.
+## Hauptmenü im Stil einer Garage: 3D-Hintergrund mit drehendem Fahrzeug, Menü links,
+## Seiten für Lokal, Online, Garage, Shop, Einstellungen. Komplett mit Controller bedienbar
+## (Steuerkreuz/Stick bewegt, Kreuz bestätigt, Kreis zurück).
 
+const INK := Color("0b1410")
+const PANEL := Color(0.05, 0.09, 0.07, 0.82)
+const PAINTS := ["f5c518", "e5482f", "2f7de5", "2fbf71", "b04be0", "ff8a1f", "19c3c9", "f2f2f2", "1c1c1c", "f25fa8"]
+
+var vp: SubViewport
+var world: Node3D
+var cam: Camera3D
+var car_pivot: Node3D
+var car_body: Node3D
+var ring_mat: StandardMaterial3D
+var t := 0.0
+var cam_near := 0.0     # 0 = Übersicht, 1 = Garage (Kamera näher)
+var cam_near_to := 0.0
+
+var pages := {}
+var page := ""
+var history: Array[String] = []
+var page_title: Label
+var crumb: Label
+var col_box: Control
+var stats_panel: PanelContainer
+var stat_bars := {}
+var veh_name: Label
+var veh_desc: Label
 var pad_l: Label
+var intro: Control
+var setup_title: Label
+var setup_track_row: Control
+var setup_bots_row: Control
+var setup_laps_row: Control
+var setup_info: Label
 
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = false
-	theme = Game.make_theme()
+	theme = _menu_theme()
+	_build_3d()
+	_build_ui()
+	_show_page("main", false)
+	if not Game.intro_shown and Game.shot <= 0.0:
+		_play_intro()
+	Game.intro_shown = true
 
-	var bg := ColorRect.new()
-	bg.color = Color("13241a")
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-	# Zielflaggen-Streifen als Deko
-	for i in 3:
-		var s := ColorRect.new()
-		s.color = [Game.YEL, Game.RED, Color("2f7de5")][i]
-		s.size = Vector2(4000, 26)
-		s.position = Vector2(-600, 760 + i * 46)
-		s.rotation = -0.18
-		s.modulate.a = 0.55
-		add_child(s)
 
-	var cc := CenterContainer.new()
-	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(cc)
-	var pc := PanelContainer.new()
-	pc.custom_minimum_size = Vector2(1100, 0)
-	cc.add_child(pc)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
-	pc.add_child(vb)
+# =====================================================================
+#  3D-Hintergrund: Garage mit Drehteller
+# =====================================================================
+func _build_3d() -> void:
+	var svc := SubViewportContainer.new()
+	svc.stretch = true
+	svc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(svc)
+	vp = SubViewport.new()
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	svc.add_child(vp)
+	world = Node3D.new()
+	vp.add_child(world)
 
-	vb.add_child(Game.label("KURVENFIEBER", 88, Game.YEL, 10))
-	vb.add_child(Game.label("Prototyp 0.3  ·  Kurze Strecke, viele Runden, Sprit und Schaden im Blick", 24, Color("cfe0d2"), 0))
-	vb.add_child(Game.label("Modus", 24, Color("9fc2a8"), 0))
-	_choice_row(vb, [["Allein", 0], ["Gegen 1 Bot", 1], ["Gegen 7 Bots", 7]], Game.bots, _set_bots)
-	vb.add_child(Game.label("Strecke", 24, Color("9fc2a8"), 0))
-	_choice_row(vb, [["Cup: alle 3", -1], [Track.LAYOUTS[0]["name"], 0], [Track.LAYOUTS[1]["name"], 1], [Track.LAYOUTS[2]["name"], 2]], Game.track_sel, _set_track)
-	vb.add_child(Game.label("Runden (lange Strecke: ca. 60 % davon)", 24, Color("9fc2a8"), 0))
-	_choice_row(vb, [["3", 3], ["6", 6], ["12", 12]], Game.laps, _set_laps)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("070d0a")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("23352c")
+	env.ambient_light_energy = 0.6
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.glow_intensity = 0.9
+	env.glow_bloom = 0.15
+	env.fog_enabled = true
+	env.fog_light_color = Color("0d1812")
+	env.fog_density = 0.035
+	env.ssr_enabled = true
+	var we := WorldEnvironment.new()
+	we.environment = env
+	world.add_child(we)
 
-	var start := Button.new()
-	start.text = "RENNEN STARTEN"
-	start.custom_minimum_size.y = 84
-	start.add_theme_font_size_override("font_size", 40)
-	start.add_theme_stylebox_override("normal", Game.sb(Game.YEL, 12, 3, Game.YEL))
-	start.add_theme_stylebox_override("hover", Game.sb(Color("ffd84a"), 12, 3, Color.WHITE))
-	start.add_theme_color_override("font_color", Color("13241a"))
-	start.add_theme_color_override("font_hover_color", Color("13241a"))
-	start.add_theme_color_override("font_focus_color", Color("13241a"))
-	start.add_theme_stylebox_override("focus", Game.sb(Color(0, 0, 0, 0), 12, 6, Color.WHITE))
-	start.pressed.connect(_start)
-	vb.add_child(start)
+	# Boden: dunkel und glänzend, damit Lichter sich spiegeln
+	var floor_m := StandardMaterial3D.new()
+	floor_m.albedo_color = Color("0e1612")
+	floor_m.metallic = 0.4
+	floor_m.roughness = 0.18
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(80, 80)
+	world.add_child(_mi(floor_mesh, floor_m, Vector3.ZERO))
 
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	var fs := Button.new()
-	fs.text = "Vollbild an/aus (F11)"
-	fs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fs.pressed.connect(Game.toggle_fullscreen)
-	row.add_child(fs)
-	var quit := Button.new()
-	quit.text = "Beenden"
-	quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	quit.pressed.connect(func(): get_tree().quit())
-	row.add_child(quit)
-	vb.add_child(row)
+	# Drehteller mit leuchtendem Ring
+	var plate_m := StandardMaterial3D.new()
+	plate_m.albedo_color = Color("1a2420")
+	plate_m.metallic = 0.7
+	plate_m.roughness = 0.3
+	var plate := CylinderMesh.new()
+	plate.top_radius = 3.4
+	plate.bottom_radius = 3.5
+	plate.height = 0.18
+	world.add_child(_mi(plate, plate_m, Vector3(0, 0.09, 0)))
+	ring_mat = StandardMaterial3D.new()
+	ring_mat.albedo_color = Game.paint
+	ring_mat.emission_enabled = true
+	ring_mat.emission = Game.paint
+	ring_mat.emission_energy_multiplier = 3.0
+	var ring := TorusMesh.new()
+	ring.inner_radius = 3.42
+	ring.outer_radius = 3.56
+	world.add_child(_mi(ring, ring_mat, Vector3(0, 0.12, 0)))
 
-	var help := Game.label("Gas: R2 · W     Bremse/Rückwärts: L2 · S     Lenken: linker Stick · A/D     Drift: L1 halten · Shift\nGadget: L3 oder Quadrat · Leertaste     Pause: Options · Esc     Menü: Kreuz bestätigt, Kreis zurück", 21, Color("cfe0d2"), 0)
-	vb.add_child(help)
+	car_pivot = Node3D.new()
+	car_pivot.position = Vector3(0, 0.18, 0)
+	world.add_child(car_pivot)
+	_refresh_car()
+
+	# Leuchtstreifen im Hintergrund
+	var strip_m := StandardMaterial3D.new()
+	strip_m.albedo_color = Color("f5c518")
+	strip_m.emission_enabled = true
+	strip_m.emission = Color("f5c518")
+	strip_m.emission_energy_multiplier = 2.2
+	for i in 7:
+		var b := BoxMesh.new()
+		b.size = Vector3(0.12, 7.0, 0.12)
+		var strip := _mi(b, strip_m, Vector3(-14.0 + i * 4.5, 3.5, -12.0 - (i % 2) * 2.0))
+		world.add_child(strip)
+	var wall_m := StandardMaterial3D.new()
+	wall_m.albedo_color = Color("101a15")
+	wall_m.roughness = 0.6
+	var wall := BoxMesh.new()
+	wall.size = Vector3(60, 14, 0.5)
+	world.add_child(_mi(wall, wall_m, Vector3(0, 7, -15)))
+
+	# Licht: Hauptspot von oben, farbige Kantenlichter
+	var key := SpotLight3D.new()
+	key.position = Vector3(2.5, 9, 4)
+	key.look_at_from_position(key.position, Vector3(0, 0.5, 0))
+	key.spot_range = 20.0
+	key.spot_angle = 32.0
+	key.light_energy = 9.0
+	key.shadow_enabled = true
+	world.add_child(key)
+	var rim_a := OmniLight3D.new()
+	rim_a.position = Vector3(-5, 2.5, -3)
+	rim_a.light_color = Color("2f7de5")
+	rim_a.light_energy = 3.5
+	rim_a.omni_range = 12.0
+	world.add_child(rim_a)
+	var rim_b := OmniLight3D.new()
+	rim_b.position = Vector3(5, 2.0, -2)
+	rim_b.light_color = Color("ff8a1f")
+	rim_b.light_energy = 3.0
+	rim_b.omni_range = 12.0
+	world.add_child(rim_b)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-35, 140, 0)
+	fill.light_energy = 0.35
+	world.add_child(fill)
+
+	cam = Camera3D.new()
+	cam.fov = 42.0
+	world.add_child(cam)
+	cam.current = true
+	_place_camera()
+
+
+func _mi(mesh: Mesh, m: Material, p: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.position = p
+	return mi
+
+
+func _refresh_car() -> void:
+	if car_body != null:
+		car_body.queue_free()
+	car_body = Node3D.new()
+	car_pivot.add_child(car_body)
+	var v: Dictionary = Vehicles.LIST[Game.vehicle]
+	if not Visuals.make_car(car_body, Game.paint, v["model"]):
+		# Platzhalter, falls kein Modell vorhanden ist
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Game.paint
+		m.metallic = 0.4
+		m.roughness = 0.3
+		var b := BoxMesh.new()
+		b.size = Vector3(2.6, 0.6, 1.4)
+		car_body.add_child(_mi(b, m, Vector3(0, 0.5, 0)))
+	car_body.scale = Vector3.ONE * 1.15
+	if ring_mat:
+		ring_mat.albedo_color = Game.paint
+		ring_mat.emission = Game.paint
+
+
+func _place_camera() -> void:
+	var k := cam_near
+	var ang := 0.55 + sin(t * 0.15) * 0.12
+	var dist := lerpf(9.5, 9.0, k)
+	var h := lerpf(2.6, 2.3, k)
+	cam.position = Vector3(sin(ang) * dist, h, cos(ang) * dist)
+	# Ziel links vom Auto, damit das Auto rechts neben dem Menü steht
+	var right := Vector3(cos(ang), 0, -sin(ang))
+	cam.look_at(Vector3(0, lerpf(0.7, -0.3, k), 0) - right * lerpf(3.0, 2.6, k), Vector3.UP)
+
+
+func _process(delta: float) -> void:
+	t += delta
+	car_pivot.rotation.y += delta * 0.35
+	cam_near = lerpf(cam_near, cam_near_to, 1.0 - exp(-3.0 * delta))
+	_place_camera()
+	var n := Game.pad_name()
+	pad_l.text = ("Controller: " + n.left(32)) if n != "" else "Kein Controller erkannt"
+	if Game.shot > 0.0 and t > Game.shot:
+		Game.shot = 0.0
+		get_viewport().get_texture().get_image().save_png(Game.shot_path)
+		get_tree().quit()
+
+
+# =====================================================================
+#  Oberfläche
+# =====================================================================
+func _menu_theme() -> Theme:
+	var th := Game.make_theme()
+	var normal := Game.sb(PANEL, 6, 0, Color.TRANSPARENT, 18.0)
+	normal.skew = Vector2(0.22, 0)
+	normal.border_width_left = 6
+	normal.border_color = Color(1, 1, 1, 0.08)
+	var focus := Game.sb(Game.YEL, 6, 0, Color.TRANSPARENT, 18.0)
+	focus.skew = Vector2(0.22, 0)
+	var hover := focus.duplicate()
+	th.set_stylebox("normal", "Button", normal)
+	th.set_stylebox("hover", "Button", hover)
+	th.set_stylebox("pressed", "Button", focus)
+	th.set_stylebox("hover_pressed", "Button", focus)
+	th.set_stylebox("focus", "Button", focus)
+	th.set_stylebox("disabled", "Button", normal)
+	th.set_color("font_color", "Button", Color.WHITE)
+	th.set_color("font_hover_color", "Button", INK)
+	th.set_color("font_pressed_color", "Button", INK)
+	th.set_color("font_hover_pressed_color", "Button", INK)
+	th.set_color("font_focus_color", "Button", INK)
+	th.set_color("font_disabled_color", "Button", Color(1, 1, 1, 0.35))
+	th.set_font_size("font_size", "Button", 34)
+	th.set_constant("outline_size", "Button", 0)
+	return th
+
+
+func _build_ui() -> void:
+	# dunkler Verlauf links, damit die Schrift lesbar bleibt
+	var shade := TextureRect.new()
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.02, 0.04, 0.03, 0.92))
+	grad.set_color(1, Color(0.02, 0.04, 0.03, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(1, 0)
+	shade.texture = gt
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	shade.custom_minimum_size = Vector2(1100, 0)
+	shade.size = Vector2(1100, 1080)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+
+	# Kopfzeile
+	var logo := Game.label("KURVENFIEBER", 64, Game.YEL, 0)
+	logo.position = Vector2(72, 40)
+	add_child(logo)
+	var sub := Game.label("Prototyp 0.4", 22, Color(1, 1, 1, 0.55), 0)
+	sub.position = Vector2(76, 118)
+	add_child(sub)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 40)
+	top.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	add_child(top)
+	top.add_child(_chip("Stufe 1"))
+	top.add_child(_chip("Credits 0"))
+	top.add_child(_chip("Rang: ungewertet"))
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 40)
+
+	# Spalte links mit Seitentitel und Einträgen
+	crumb = Game.label("", 22, Color(1, 1, 1, 0.5), 0)
+	crumb.position = Vector2(76, 196)
+	add_child(crumb)
+	page_title = Game.label("", 46, Color.WHITE, 0)
+	page_title.position = Vector2(72, 224)
+	add_child(page_title)
+	col_box = Control.new()
+	col_box.position = Vector2(72, 310)
+	col_box.size = Vector2(620, 700)
+	add_child(col_box)
+
+	# Fußzeile
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 40)
+	foot.position = Vector2(76, 1020)
+	add_child(foot)
+	foot.add_child(Game.label("Kreuz  Auswählen", 22, Color(1, 1, 1, 0.75), 0))
+	foot.add_child(Game.label("Kreis  Zurück", 22, Color(1, 1, 1, 0.75), 0))
+	foot.add_child(Game.label("F11  Vollbild", 22, Color(1, 1, 1, 0.75), 0))
 	pad_l = Game.label("", 22, Game.YEL, 0)
-	vb.add_child(pad_l)
+	foot.add_child(pad_l)
 
-	start.grab_focus()
-	pc.modulate.a = 0.0
-	pc.scale = Vector2(0.96, 0.96)
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(pc, "modulate:a", 1.0, 0.5)
-	tw.tween_property(pc, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_build_pages()
+	_build_stats_panel()
 
 
-func _choice_row(parent: Control, opts: Array, cur: int, setter: Callable) -> void:
+func _chip(txt: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := Game.sb(PANEL, 6, 0, Color.TRANSPARENT, 12.0)
+	s.skew = Vector2(0.22, 0)
+	p.add_theme_stylebox_override("panel", s)
+	p.add_child(Game.label(txt, 24, Color.WHITE, 0))
+	return p
+
+
+func _page(id: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.size = Vector2(620, 700)
+	v.visible = false
+	col_box.add_child(v)
+	pages[id] = v
+	return v
+
+
+func _entry(parent: Control, txt: String, cb: Callable, tag: String = "") -> Button:
+	var b := Button.new()
+	b.text = "  " + txt + ("    " + tag if tag != "" else "")
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(560, 74)
+	b.pressed.connect(cb)
+	b.focus_entered.connect(_on_focus.bind(b))
+	b.focus_exited.connect(_on_unfocus.bind(b))
+	b.mouse_entered.connect(b.grab_focus)
+	parent.add_child(b)
+	return b
+
+
+func _soon(parent: Control, txt: String) -> Button:
+	var b := _entry(parent, txt, func(): _toast(txt + " kommt bald."), "BALD")
+	b.add_theme_color_override("font_color", Color(1, 1, 1, 0.45))
+	return b
+
+
+func _on_focus(b: Button) -> void:
+	var tw := create_tween()
+	tw.tween_property(b, "position:x", 18.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if page == "garage" and b.has_meta("veh"):
+		_pick_vehicle(b.get_meta("veh"))
+
+
+func _on_unfocus(b: Button) -> void:
+	var tw := create_tween()
+	tw.tween_property(b, "position:x", 0.0, 0.12)
+
+
+func _build_pages() -> void:
+	var m := _page("main")
+	_entry(m, "LOKALES SPIEL", func(): _show_page("local"))
+	_entry(m, "ONLINE", func(): _show_page("online"))
+	_entry(m, "GARAGE", func(): _show_page("garage"))
+	_soon(m, "SHOP")
+	_entry(m, "EINSTELLUNGEN", func(): _show_page("settings"))
+	_entry(m, "BEENDEN", func(): get_tree().quit())
+
+	var l := _page("local")
+	_soon(l, "STORY")
+	_entry(l, "CUP", func(): _open_setup("cup"))
+	_entry(l, "EINZELRENNEN", func(): _open_setup("single"))
+	_entry(l, "ZEITRENNEN", func(): _open_setup("time"))
+
+	var o := _page("online")
+	_soon(o, "CASUAL · EINZELRENNEN")
+	_soon(o, "CASUAL · CUP")
+	_soon(o, "RANKED")
+	_soon(o, "RANKED-TURNIER")
+	o.add_child(Game.label("Online kommt in einer späteren Version.\nRanked mit Rang und Punkteschnitt, Turnier mit K.-o.-System.", 22, Color(1, 1, 1, 0.6), 0))
+
+	var g := _page("garage")
+	for i in Vehicles.LIST.size():
+		var v: Dictionary = Vehicles.LIST[i]
+		var b := _entry(g, v["name"].to_upper(), _confirm_vehicle.bind(i), "MOTORRAD" if v["type"] == "motorrad" else "")
+		b.custom_minimum_size.y = 62
+		b.add_theme_font_size_override("font_size", 28)
+		b.set_meta("veh", i)
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 8)
+	g.add_child(prow)
+	for c in PAINTS:
+		var sw := Button.new()
+		sw.custom_minimum_size = Vector2(48, 48)
+		var st := Game.sb(Color(c), 24, 3, Color(1, 1, 1, 0.25), 0.0)
+		var stf := Game.sb(Color(c), 24, 5, Color.WHITE, 0.0)
+		sw.add_theme_stylebox_override("normal", st)
+		sw.add_theme_stylebox_override("hover", stf)
+		sw.add_theme_stylebox_override("focus", stf)
+		sw.add_theme_stylebox_override("pressed", stf)
+		sw.pressed.connect(_pick_paint.bind(Color(c)))
+		sw.focus_entered.connect(_pick_paint.bind(Color(c)))
+		prow.add_child(sw)
+
+	var s := _page("settings")
+	_entry(s, "VOLLBILD AN/AUS", Game.toggle_fullscreen)
+	_soon(s, "AUDIO")
+	_soon(s, "TASTENBELEGUNG")
+
+	var su := _page("setup")
+	setup_title = Game.label("", 30, Game.YEL, 0)
+	su.add_child(setup_title)
+	setup_track_row = _choice_row(su, "Strecke", [[Track.LAYOUTS[0]["name"], 0], [Track.LAYOUTS[1]["name"], 1], [Track.LAYOUTS[2]["name"], 2]], Game.track_sel, _set_track)
+	setup_bots_row = _choice_row(su, "Gegner", [["Keine", 0], ["1 Bot", 1], ["7 Bots", 7]], Game.bots, _set_bots)
+	setup_laps_row = _choice_row(su, "Runden", [["3", 3], ["6", 6], ["12", 12]], Game.laps, _set_laps)
+	setup_info = Game.label("", 22, Color(1, 1, 1, 0.65), 0)
+	setup_info.autowrap_mode = TextServer.AUTOWRAP_WORD
+	setup_info.custom_minimum_size = Vector2(600, 0)
+	su.add_child(setup_info)
+	var go := _entry(su, "LOS GEHT'S", _start)
+	go.add_theme_color_override("font_color", Game.YEL)
+
+
+func _choice_row(parent: Control, title: String, opts: Array, cur: int, setter: Callable) -> Control:
+	var box := VBoxContainer.new()
+	box.add_child(Game.label(title, 22, Color(1, 1, 1, 0.6), 0))
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
+	hb.add_theme_constant_override("separation", 10)
 	var grp := ButtonGroup.new()
 	for o in opts:
 		var b := Button.new()
 		b.text = o[0]
 		b.toggle_mode = true
 		b.button_group = grp
+		b.custom_minimum_size = Vector2(0, 58)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size.y = 64
+		b.add_theme_font_size_override("font_size", 24)
+		var sel := Game.sb(Game.RED, 6, 0, Color.TRANSPARENT, 12.0)
+		sel.skew = Vector2(0.22, 0)
+		b.add_theme_stylebox_override("pressed", sel)
+		b.add_theme_color_override("font_pressed_color", Color.WHITE)
+		var foc := Game.sb(PANEL, 6, 4, Game.YEL, 12.0)
+		foc.skew = Vector2(0.22, 0)
+		b.add_theme_stylebox_override("focus", foc)
 		b.button_pressed = (o[1] == cur)
 		b.pressed.connect(setter.bind(o[1]))
 		hb.add_child(b)
-	parent.add_child(hb)
+	box.add_child(hb)
+	parent.add_child(box)
+	return box
+
+
+func _set_track(v: int) -> void:
+	Game.track_sel = v
+	_update_setup_info()
 
 
 func _set_bots(v: int) -> void:
 	Game.bots = v
 
 
-func _set_track(v: int) -> void:
-	Game.track_sel = v
-
-
 func _set_laps(v: int) -> void:
 	Game.laps = v
+
+
+func _build_stats_panel() -> void:
+	stats_panel = PanelContainer.new()
+	stats_panel.add_theme_stylebox_override("panel", Game.sb(PANEL, 10, 0, Color.TRANSPARENT, 24.0))
+	stats_panel.position = Vector2(1320, 660)
+	stats_panel.custom_minimum_size = Vector2(560, 0)
+	add_child(stats_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	stats_panel.add_child(v)
+	veh_name = Game.label("", 38, Game.YEL, 0)
+	v.add_child(veh_name)
+	veh_desc = Game.label("", 20, Color(1, 1, 1, 0.7), 0)
+	veh_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
+	veh_desc.custom_minimum_size = Vector2(510, 0)
+	v.add_child(veh_desc)
+	for key in [["acc", "Beschleunigung"], ["top", "Höchsttempo"], ["handling", "Handling"], ["weight", "Gewicht"], ["fuel", "Sparsamkeit"]]:
+		var row := HBoxContainer.new()
+		var lab := Game.label(key[1], 22, Color.WHITE, 0)
+		lab.custom_minimum_size = Vector2(190, 0)
+		row.add_child(lab)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(300, 16)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.show_percentage = false
+		bar.max_value = 100.0
+		bar.add_theme_stylebox_override("background", Game.sb(Color(1, 1, 1, 0.1), 3, 0, Color.TRANSPARENT, 0.0))
+		bar.add_theme_stylebox_override("fill", Game.sb(Game.YEL, 3, 0, Color.TRANSPARENT, 0.0))
+		row.add_child(bar)
+		v.add_child(row)
+		stat_bars[key[0]] = bar
+	v.add_child(Game.label("Upgrades und Skins: bald in der Garage", 20, Color(1, 1, 1, 0.5), 0))
+	stats_panel.visible = false
+
+
+func _pick_vehicle(i: int) -> void:
+	var v: Dictionary = Vehicles.LIST[i]
+	veh_name.text = v["name"] + ("  · Motorrad (Modell folgt)" if v["type"] == "motorrad" else "")
+	veh_desc.text = v["desc"]
+	for key in stat_bars:
+		var val: float = v[key]
+		if key == "fuel":
+			val = 2.0 - val   # kleiner Verbrauch = mehr Sparsamkeit
+		var tw := create_tween()
+		tw.tween_property(stat_bars[key], "value", clampf((val - 0.6) / 0.7 * 100.0, 5.0, 100.0), 0.25)
+	if Game.vehicle != i:
+		Game.vehicle = i
+		_refresh_car()
+
+
+func _confirm_vehicle(i: int) -> void:
+	_pick_vehicle(i)
+	Game.save_settings()
+	_toast(Vehicles.LIST[i]["name"] + " ausgewählt")
+
+
+func _pick_paint(c: Color) -> void:
+	Game.paint = c
+	_refresh_car()
+	Game.save_settings()
+
+
+# ---------- Seitenwechsel ----------
+func _show_page(id: String, push: bool = true) -> void:
+	if push and page != "":
+		history.append(page)
+	page = id
+	for k in pages:
+		pages[k].visible = k == id
+	var titles := {"main": "HAUPTMENÜ", "local": "LOKALES SPIEL", "online": "ONLINE", "garage": "GARAGE", "settings": "EINSTELLUNGEN", "setup": "RENNEN EINSTELLEN"}
+	page_title.text = titles.get(id, "")
+	var parts := PackedStringArray()
+	for h in history:
+		parts.append(titles.get(h, ""))
+	crumb.text = " / ".join(parts)
+	cam_near_to = 1.0 if id == "garage" else 0.0
+	stats_panel.visible = id == "garage"
+	if id == "garage":
+		_pick_vehicle(Game.vehicle)
+	var p: Control = pages[id]
+	p.modulate.a = 0.0
+	p.position.x = -40.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(p, "modulate:a", 1.0, 0.22)
+	tw.tween_property(p, "position:x", 0.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_focus_first(p, id == "garage")
+
+
+func _focus_first(p: Control, garage: bool) -> void:
+	for b in p.find_children("*", "Button", true, false):
+		if not b.visible:
+			continue
+		if garage and (not b.has_meta("veh") or b.get_meta("veh") != Game.vehicle):
+			continue
+		b.grab_focus.call_deferred()
+		return
+
+
+func _back() -> void:
+	if history.is_empty():
+		return
+	var prev: String = history.pop_back()
+	_show_page(prev, false)
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if intro != null and (e is InputEventKey or e is InputEventJoypadButton) and e.is_pressed():
+		_end_intro()
+		get_viewport().set_input_as_handled()
+		return
+	if e.is_action_pressed("ui_cancel"):
+		_back()
+		get_viewport().set_input_as_handled()
+
+
+func _open_setup(m: String) -> void:
+	Game.mode = m
+	var names := {"cup": "Cup: drei Rennen, kurz, lang, kurz", "single": "Einzelrennen", "time": "Zeitrennen: allein gegen die Uhr, 3 Runden, keine Gadgets"}
+	setup_title.text = names[m]
+	setup_track_row.visible = m != "cup"
+	setup_bots_row.visible = m != "time"
+	setup_laps_row.visible = m != "time"
+	_update_setup_info()
+	_show_page("setup")
+
+
+func _update_setup_info() -> void:
+	if Game.mode == "cup":
+		setup_info.text = "%s, %s, %s. Punkte pro Platz 10, 8, 6, 5, 4, 3, 2, 1. Auf der langen Strecke ca. 60 %% der Runden." % [Track.LAYOUTS[0]["name"], Track.LAYOUTS[1]["name"], Track.LAYOUTS[2]["name"]]
+	elif Game.mode == "time":
+		var bt: float = Game.best_times.get(Game.track_sel, -1.0)
+		setup_info.text = "Bestzeit auf dieser Strecke: " + (_fmt(bt) if bt >= 0.0 else "noch keine")
+	else:
+		setup_info.text = Track.LAYOUTS[Game.track_sel]["name"] + " · " + Track.LAYOUTS[Game.track_sel]["kind"]
+
+
+func _fmt(x: float) -> String:
+	return "%d:%05.2f" % [int(x / 60.0), fmod(x, 60.0)]
 
 
 func _start() -> void:
 	Game.save_settings()
 	Game.start_cup()
-	get_tree().change_scene_to_file("res://scenes/race.tscn")
+	var fade := ColorRect.new()
+	fade.color = Color(0, 0, 0, 0)
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(fade)
+	var tw := create_tween()
+	tw.tween_property(fade, "color:a", 1.0, 0.35)
+	tw.tween_callback(func(): get_tree().change_scene_to_file("res://scenes/race.tscn"))
 
 
-func _process(_d: float) -> void:
-	var n := Game.pad_name()
-	pad_l.text = ("Controller verbunden: " + n) if n != "" else "Kein Controller erkannt. Einstecken, dann geht es sofort los."
+func _toast(msg: String) -> void:
+	var l := Game.label(msg, 28, INK, 0)
+	var p := PanelContainer.new()
+	var s := Game.sb(Game.YEL, 6, 0, Color.TRANSPARENT, 14.0)
+	s.skew = Vector2(0.22, 0)
+	p.add_theme_stylebox_override("panel", s)
+	p.add_child(l)
+	p.position = Vector2(72, 940)
+	add_child(p)
+	var tw := create_tween()
+	tw.tween_interval(1.4)
+	tw.tween_property(p, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(p.queue_free)
+
+
+# ---------- Intro ----------
+func _play_intro() -> void:
+	intro = ColorRect.new()
+	(intro as ColorRect).color = Color.BLACK
+	intro.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(intro)
+	var title := Game.label("KURVENFIEBER", 140, Game.YEL, 0)
+	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.pivot_offset = Vector2(960, 540)
+	title.scale = Vector2(0.7, 0.7)
+	title.modulate.a = 0.0
+	intro.add_child(title)
+	var bar := ColorRect.new()
+	bar.color = Game.RED
+	bar.position = Vector2(960, 640)
+	bar.size = Vector2(0, 8)
+	intro.add_child(bar)
+	var tw := create_tween()
+	tw.tween_property(title, "modulate:a", 1.0, 0.5)
+	tw.parallel().tween_property(title, "scale", Vector2.ONE, 0.9).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(bar, "size:x", 640.0, 0.9).set_delay(0.2)
+	tw.parallel().tween_property(bar, "position:x", 640.0, 0.9).set_delay(0.2)
+	tw.tween_interval(0.9)
+	tw.tween_callback(_end_intro)
+
+
+func _end_intro() -> void:
+	if intro == null:
+		return
+	var i := intro
+	intro = null
+	var tw := create_tween()
+	tw.tween_property(i, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(i.queue_free)

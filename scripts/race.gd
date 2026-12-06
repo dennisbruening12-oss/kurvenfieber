@@ -129,6 +129,7 @@ var fr := 1.0
 var laps := 12
 var track_id := 0
 var awarded := false
+var record := false
 var me: Kart
 var autopilot := false
 var box_s := 0.0
@@ -142,7 +143,7 @@ var rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	if Game.is_cup() and Game.cup_points.size() != Game.bots + 1:
+	if Game.is_cup() and Game.cup_points.size() != Game.race_bots() + 1:
 		Game.start_cup()
 	track_id = Game.current_track()
 	T = Track.new(track_id)
@@ -150,7 +151,7 @@ func _ready() -> void:
 	autopilot = Game.autopilot
 	box_s = T.SS[T.nearest(T.box_spot)[0]]
 	build_world()
-	for i in Game.bots + 1:
+	for i in Game.race_bots() + 1:
 		karts.append(make_kart(i))
 	me = karts[0]
 	var laps_per_tank := maxf(2.0, laps * 0.42)
@@ -241,7 +242,7 @@ func step(dt: float) -> void:
 					k.boost = maxf(k.boost, 1.0)
 					k.pad_cd = 0.6
 					say(k, "Boost-Panel!", 0.8)
-		if k.item == "" and not k.done and k.strand <= 0.0 and k.fall <= 0.0:
+		if k.item == "" and not k.done and k.strand <= 0.0 and k.fall <= 0.0 and not Game.is_time_trial():
 			for b in boxes:
 				if b.cd <= 0.0 and k.pos.distance_to(b.pos) < 2.4:
 					b.cd = 3.0
@@ -612,6 +613,12 @@ func lap_done(k: Kart) -> void:
 		k.item = ""
 		if k == me:
 			res_t = 2.5
+			if Game.is_time_trial():
+				var prev: float = Game.best_times.get(track_id, -1.0)
+				record = prev < 0.0 or k.ftime < prev
+				if record:
+					Game.best_times[track_id] = k.ftime
+					Game.save_settings()
 			say(k, "Ziel!" + (" +15 s: Pflichtstopp fehlt" if k.penalty > 0.0 else ""), 3.0)
 	elif k.lap == laps:
 		say(k, "Letzte Runde! Box geschlossen", 2.2)
@@ -891,7 +898,7 @@ func _process(delta: float) -> void:
 		k.smoke_n.emitting = k.dmg > 45.0 or k.strand > 0.0
 		k.node.visible = k.ghost <= 0.0 or fmod(tt * 8.0, 1.0) < 0.6
 	for b in boxes:
-		b.node.visible = b.cd <= 0.0
+		b.node.visible = b.cd <= 0.0 and not Game.is_time_trial()
 		b.node.rotation = Vector3(0.4, tt * 1.5, 0.3)
 		b.node.position.y = b.y + 1.0 + sin(tt * 2.0 + b.pos.x) * 0.15
 	for sh in shots:
@@ -961,7 +968,7 @@ func make_kart(i: int) -> Kart:
 	k.i = i
 	k.ai = i > 0 or autopilot
 	k.nick = NAMES[i]
-	k.col = COLORS[i]
+	k.col = Game.paint if i == 0 else COLORS[i]
 	var s := T.L - 6.0 - floorf(i / 2.0) * 4.8
 	var j := T.idx_at(s)
 	var a := T.TA[j]
@@ -985,7 +992,7 @@ func _make_kart_node(k: Kart, tag: String) -> void:
 	root.add_child(body)
 	var paint := mat(k.col, 0.3, 0.35)
 	var dark := mat(Color("1a1d22"), 0.6)
-	var has_car := Visuals.make_car(body, k.col)
+	var has_car := Visuals.make_car(body, k.col, Vehicles.LIST[k.veh]["model"])
 	if not has_car:
 		body.add_child(mesh_inst(_box(2.5, 0.42, 1.3), paint, Vector3(0, 0.5, 0)))
 		body.add_child(mesh_inst(_box(0.9, 0.3, 1.0), paint, Vector3(1.45, 0.42, 0)))
