@@ -23,3 +23,12 @@ Steam verlangt beim Einreichen eine Angabe, welche Inhalte mit KI erzeugt wurden
 Nutzungsrechte der idea.ai-Ergebnisse vor dem Release in den idea.ai-Nutzungsbedingungen prüfen (kommerzielle Nutzung).
 | `assets/textures/rock.png`, `grass.png`, `asphalt.png`, `gravel.png` | Kachelbare Texturen für Fels, Almwiese, Asphalt, Kiesbett | idea.ai: Seedream 5.0 Flash | 2026-12-06 |
 | `assets/scenery/rock_1.glb` | Großer Felsbrocken | idea.ai: Entwurfsbild Seedream 5.0 Flash, 3D mit Idol Max Turbo | 2026-12-06 |
+
+
+## Gekaufte Modelle (CGTrader Premium-Abo, Royalty Free License, Dezember 2026)
+Nur im privaten Repo verwenden, nicht weitergeben (Lizenz: https://www.cgtrader.com/pages/terms-and-conditions#royalty-free-license).
+
+| Datei | Quelle | Autor |
+|---|---|---|
+| assets/cars/shc/car_a01..a10.glb | Generic 10 car pack (https://www.cgtrader.com/3d-models/car/sport-car/generic-10-car-pack-cd15dcd5-64c2-438f-8cb5-333e35065cce), umgewandelt: Rumpf + 4 Räder, auf 70.000 Dreiecke reduziert | denniswoo1993 |
+| assets/cars/shc/car_b01..b05.glb | Generic 5 car pack (https://www.cgtrader.com/3d-models/car/sport-car/generic-5-car-pack), umgewandelt wie oben | denniswoo1993 |
