@@ -1,0 +1,155 @@
+extends Node
+## Globale Einstellungen, Eingabebelegung, Theme. Läuft als Autoload "Game".
+
+const YEL := Color("f5c518")
+const RED := Color("e5482f")
+const GRN := Color("2fbf71")
+const SAVE_PATH := "user://settings.cfg"
+
+var bots := 1          # 0 = allein, 1 = gegen 1 Bot, 7 = gegen 7 Bots (max. 8 Karts)
+var laps := 12
+var autopilot := false # nur für automatische Tests: Spieler-Kart fährt per KI
+var autotest := 0.0    # nur für automatische Tests: Sekunden Simulation ohne Bild
+var shot := 0.0        # nur für automatische Tests: nach x Sekunden Bildschirmfoto speichern
+var shot_path := "user://shot.png"
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_setup_input()
+	load_settings()
+	for a in OS.get_cmdline_user_args():
+		if a == "--autopilot":
+			autopilot = true
+		elif a.begins_with("--autotest="):
+			autotest = a.split("=")[1].to_float()
+		elif a.begins_with("--shot="):
+			shot = a.split("=")[1].to_float()
+		elif a.begins_with("--shotpath="):
+			shot_path = a.split("=")[1]
+		elif a.begins_with("--bots="):
+			bots = a.split("=")[1].to_int()
+		elif a.begins_with("--laps="):
+			laps = a.split("=")[1].to_int()
+
+
+# ---------- Eingabe: Tastatur + Gamepad (Xbox, PS4/PS5 über SDL-Belegung) ----------
+func _setup_input() -> void:
+	_act("gas", [_key(KEY_W), _key(KEY_UP), _jb(JOY_BUTTON_A), _ja(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.1)
+	_act("brake", [_key(KEY_S), _key(KEY_DOWN), _jb(JOY_BUTTON_B), _ja(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.1)
+	_act("steer_left", [_key(KEY_A), _key(KEY_LEFT), _jb(JOY_BUTTON_DPAD_LEFT), _ja(JOY_AXIS_LEFT_X, -1.0)], 0.15)
+	_act("steer_right", [_key(KEY_D), _key(KEY_RIGHT), _jb(JOY_BUTTON_DPAD_RIGHT), _ja(JOY_AXIS_LEFT_X, 1.0)], 0.15)
+	_act("item", [_key(KEY_SPACE), _key(KEY_E), _jb(JOY_BUTTON_X), _jb(JOY_BUTTON_RIGHT_SHOULDER)], 0.5)
+	_act("pause", [_key(KEY_ESCAPE), _key(KEY_P), _jb(JOY_BUTTON_START)], 0.5)
+	var alt_enter := _key(KEY_ENTER)
+	alt_enter.alt_pressed = true
+	_act("toggle_fullscreen", [_key(KEY_F11), alt_enter], 0.5)
+
+
+func _act(action: String, events: Array, dz: float) -> void:
+	if InputMap.has_action(action):
+		InputMap.erase_action(action)
+	InputMap.add_action(action, dz)
+	for e in events:
+		InputMap.action_add_event(action, e)
+
+
+func _key(k: Key) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	return e
+
+
+func _jb(b: JoyButton) -> InputEventJoypadButton:
+	var e := InputEventJoypadButton.new()
+	e.button_index = b
+	return e
+
+
+func _ja(a: JoyAxis, v: float) -> InputEventJoypadMotion:
+	var e := InputEventJoypadMotion.new()
+	e.axis = a
+	e.axis_value = v
+	return e
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_fullscreen"):
+		toggle_fullscreen()
+
+
+func toggle_fullscreen() -> void:
+	var m := DisplayServer.window_get_mode()
+	if m == DisplayServer.WINDOW_MODE_FULLSCREEN or m == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+func pad_name() -> String:
+	var pads := Input.get_connected_joypads()
+	if pads.is_empty():
+		return ""
+	return Input.get_joy_name(pads[0])
+
+
+func rumble(weak: float, strong: float, dur: float) -> void:
+	for d in Input.get_connected_joypads():
+		Input.start_joy_vibration(d, weak, strong, dur)
+
+
+# ---------- Einstellungen speichern ----------
+func save_settings() -> void:
+	var c := ConfigFile.new()
+	c.set_value("race", "bots", bots)
+	c.set_value("race", "laps", laps)
+	c.save(SAVE_PATH)
+
+
+func load_settings() -> void:
+	var c := ConfigFile.new()
+	if c.load(SAVE_PATH) == OK:
+		var b: int = c.get_value("race", "bots", 1)
+		var l: int = c.get_value("race", "laps", 12)
+		if b in [0, 1, 7]:
+			bots = b
+		if l in [3, 6, 12]:
+			laps = l
+
+
+# ---------- Gemeinsames Aussehen der Menüs ----------
+func sb(c: Color, r: int = 12, border: int = 0, bc: Color = Color.TRANSPARENT, margin: float = 14.0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = c
+	s.set_corner_radius_all(r)
+	if border > 0:
+		s.set_border_width_all(border)
+		s.border_color = bc
+	s.set_content_margin_all(margin)
+	return s
+
+
+func make_theme() -> Theme:
+	var th := Theme.new()
+	th.set_font_size("font_size", "Button", 30)
+	th.set_stylebox("normal", "Button", sb(Color("24382b"), 12, 3, Color("3e5d48")))
+	th.set_stylebox("hover", "Button", sb(Color("2e4a37"), 12, 3, YEL))
+	th.set_stylebox("pressed", "Button", sb(RED, 12, 3, RED))
+	th.set_stylebox("hover_pressed", "Button", sb(RED, 12, 3, YEL))
+	th.set_stylebox("focus", "Button", sb(Color(0, 0, 0, 0), 12, 5, YEL))
+	for n in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		th.set_color(n, "Button", Color.WHITE)
+	th.set_stylebox("panel", "PanelContainer", sb(Color(0.086, 0.15, 0.11, 0.95), 18, 4, YEL, 28.0))
+	th.set_font_size("font_size", "Label", 26)
+	return th
+
+
+func label(txt: String, size: int, col: Color = Color.WHITE, outline: int = 6) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	if outline > 0:
+		l.add_theme_constant_override("outline_size", outline)
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	return l

@@ -1,0 +1,312 @@
+class_name Hud
+extends CanvasLayer
+## Anzeige im Rennen: Runde, Platz, Zeit, Sprit, Schaden, Gadget, Minikarte, Pause, Ergebnis.
+
+var race  # race.gd
+var lap_l: Label
+var pos_l: Label
+var time_l: Label
+var best_l: Label
+var stop_l: Label
+var item_l: Label
+var item_p: PanelContainer
+var fuel_bar: ProgressBar
+var dmg_bar: ProgressBar
+var fuel_v: Label
+var dmg_v: Label
+var speed_l: Label
+var msg_l: Label
+var count_l: Label
+var hint_l: Label
+var hint_p: PanelContainer
+var mini: MiniMap
+var pause_p: Control
+var res_p: Control
+var res_grid: GridContainer
+var res_title: Label
+var pause_first: Button
+var res_first: Button
+
+const DARK := Color(0.04, 0.08, 0.055, 0.78)
+
+
+class MiniMap extends Control:
+	var race
+	func _draw() -> void:
+		if race == null:
+			return
+		var tr = race.T
+		var sc := size.x / 240.0
+		var off := Vector2(-15, -5) * sc
+		var pts := PackedVector2Array()
+		for i in range(0, tr.N, 4):
+			pts.append(tr.P[i] * sc + off)
+		pts.append(pts[0])
+		draw_polyline(pts, Color(0.62, 0.66, 0.7), 6.0, true)
+		var y := (Track.PY0 + 3.5) * sc + off.y
+		draw_line(Vector2(Track.PX0 * sc + off.x, y), Vector2(Track.PX1 * sc + off.x, y), Game.YEL, 3.0)
+		for k in race.karts:
+			if k != race.me:
+				draw_circle(k.pos * sc + off, 6.0, k.col)
+		draw_circle(race.me.pos * sc + off, 9.0, Color.WHITE)
+		draw_circle(race.me.pos * sc + off, 6.5, race.me.col)
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = Game.make_theme()
+	add_child(root)
+
+	# oben links: Runde, Platz, Zeit
+	var tl := _panel(root)
+	var v := VBoxContainer.new()
+	tl.add_child(v)
+	lap_l = Game.label("", 46, Game.YEL)
+	pos_l = Game.label("", 30)
+	time_l = Game.label("", 26)
+	best_l = Game.label("", 26)
+	stop_l = Game.label("", 24)
+	for l in [lap_l, pos_l, time_l, best_l, stop_l]:
+		v.add_child(l)
+	tl.position = Vector2(28, 28)
+
+	# oben rechts: Gadget
+	item_p = _panel(root)
+	item_p.custom_minimum_size = Vector2(260, 110)
+	item_l = Game.label("", 32, Color("7ff0e6"))
+	item_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	item_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	item_p.add_child(item_l)
+	item_p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	item_p.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 28)
+
+	# unten links: Sprit und Schaden, Tempo
+	var bl := _panel(root)
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 14)
+	bl.add_child(g)
+	fuel_bar = _bar(Game.GRN)
+	dmg_bar = _bar(Game.RED)
+	fuel_v = Game.label("", 24)
+	dmg_v = Game.label("", 24)
+	g.add_child(Game.label("Sprit", 26))
+	g.add_child(fuel_bar)
+	g.add_child(fuel_v)
+	g.add_child(Game.label("Schaden", 26))
+	g.add_child(dmg_bar)
+	g.add_child(dmg_v)
+	bl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 28)
+
+	var sp := _panel(root)
+	speed_l = Game.label("0", 64)
+	speed_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var sv := VBoxContainer.new()
+	sv.add_child(speed_l)
+	var kmh := Game.label("km/h", 22)
+	kmh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sv.add_child(kmh)
+	sp.add_child(sv)
+	sp.custom_minimum_size = Vector2(170, 0)
+	sp.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 28)
+	sp.position.x = 600
+
+	# unten rechts: Minikarte
+	var mp := _panel(root)
+	mini = MiniMap.new()
+	mini.race = race
+	mini.custom_minimum_size = Vector2(300, 190)
+	mp.add_child(mini)
+	mp.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 28)
+
+	# Mitte: Meldungen, Countdown, Hinweis
+	msg_l = Game.label("", 46, Color.WHITE, 10)
+	msg_l.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	msg_l.offset_top = 210
+	msg_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(msg_l)
+	count_l = Game.label("", 220, Game.YEL, 18)
+	count_l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	count_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	count_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	root.add_child(count_l)
+	hint_p = PanelContainer.new()
+	hint_p.add_theme_stylebox_override("panel", Game.sb(Game.YEL, 12, 0, Color.TRANSPARENT, 12.0))
+	hint_l = Game.label("", 30, Color("13241a"), 0)
+	hint_p.add_child(hint_l)
+	root.add_child(hint_p)
+	hint_p.visible = false
+
+	# Pause
+	pause_p = _overlay(root)
+	var pv := _menu_box(pause_p, "Pause")
+	pause_first = _btn(pv, "Weiter", resume)
+	_btn(pv, "Neu starten", restart)
+	_btn(pv, "Vollbild an/aus", Game.toggle_fullscreen)
+	_btn(pv, "Zum Hauptmenü", to_menu)
+
+	# Ergebnis
+	res_p = _overlay(root)
+	var rv := _menu_box(res_p, "Ergebnis")
+	res_title = rv.get_child(0)
+	res_grid = GridContainer.new()
+	res_grid.columns = 4
+	res_grid.add_theme_constant_override("h_separation", 40)
+	rv.add_child(res_grid)
+	res_first = _btn(rv, "Nochmal", restart)
+	_btn(rv, "Zum Hauptmenü", to_menu)
+
+
+func _panel(parent: Control) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Game.sb(DARK, 14, 0, Color.TRANSPARENT, 16.0))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(p)
+	return p
+
+
+func _bar(c: Color) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.custom_minimum_size = Vector2(300, 26)
+	b.show_percentage = false
+	b.max_value = 100.0
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.add_theme_stylebox_override("background", Game.sb(Color("2b3b30"), 6, 0, Color.TRANSPARENT, 0.0))
+	b.add_theme_stylebox_override("fill", Game.sb(c, 6, 0, Color.TRANSPARENT, 0.0))
+	return b
+
+
+func _overlay(parent: Control) -> Control:
+	var o := ColorRect.new()
+	o.color = Color(0.03, 0.06, 0.04, 0.6)
+	o.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.visible = false
+	parent.add_child(o)
+	return o
+
+
+func _menu_box(o: Control, title: String) -> VBoxContainer:
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.add_child(cc)
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size = Vector2(620, 0)
+	cc.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	pc.add_child(v)
+	v.add_child(Game.label(title, 56, Game.YEL, 8))
+	return v
+
+
+func _btn(parent: Control, txt: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.custom_minimum_size.y = 64
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("pause"):
+		if pause_p.visible:
+			resume()
+		elif race.state == "count" or race.state == "race":
+			pause_p.visible = true
+			get_tree().paused = true
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			pause_first.grab_focus()
+		get_viewport().set_input_as_handled()
+	elif e.is_action_pressed("ui_cancel") and pause_p.visible:
+		resume()
+		get_viewport().set_input_as_handled()
+
+
+func resume() -> void:
+	pause_p.visible = false
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+
+
+func restart() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func to_menu() -> void:
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+
+func show_results() -> void:
+	var me = race.me
+	var ord: Array = race.rank_order()
+	for c in res_grid.get_children():
+		c.queue_free()
+	for h in ["Platz", "Fahrer", "Zeit", "Beste Runde"]:
+		res_grid.add_child(Game.label(h, 24, Color("9fc2a8"), 0))
+	for i in ord.size():
+		var k = ord[i]
+		var col := Game.YEL if k == me else Color.WHITE
+		res_grid.add_child(Game.label(str(i + 1), 28, col, 0))
+		res_grid.add_child(Game.label(k.nick, 28, col, 0))
+		var tm: String = race.fmt(k.ftime) + (" (+15 s)" if k.penalty > 0.0 else "") if k.done else "Runde %d" % clampi(k.lap, 1, race.laps)
+		res_grid.add_child(Game.label(tm, 28, col, 0))
+		res_grid.add_child(Game.label(race.fmt(k.best), 28, col, 0))
+	var place: int = ord.find(me) + 1
+	res_title.text = ("Platz %d von %d" % [place, ord.size()]) if ord.size() > 1 else "Zeit: " + race.fmt(me.ftime)
+	res_p.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	res_first.grab_focus()
+
+
+func _process(_d: float) -> void:
+	if race == null or race.me == null:
+		return
+	var me = race.me
+	var laps: int = race.laps
+	lap_l.text = "Runde %d/%d" % [clampi(me.lap, 1, laps), laps]
+	pos_l.visible = race.karts.size() > 1
+	pos_l.text = "Platz %d von %d" % [race.rank_order().find(me) + 1, race.karts.size()]
+	time_l.text = "Zeit  " + race.fmt(race.t)
+	best_l.text = "Beste  " + race.fmt(me.best)
+	stop_l.text = "Pflichtstopp: erledigt" if me.stops > 0 else "Pflichtstopp: offen"
+	stop_l.add_theme_color_override("font_color", Game.GRN if me.stops > 0 else Color("ffb3a6"))
+	item_l.text = race.ITEM_NAMES.get(me.item, "–") if me.item != "" else "kein Gadget"
+	item_l.modulate.a = 1.0 if me.item != "" else 0.45
+	var blink := fmod(race.t * 3.0, 1.0) < 0.5
+	fuel_bar.value = me.fuel
+	dmg_bar.value = me.dmg
+	fuel_v.text = "%d%%" % roundi(me.fuel)
+	dmg_v.text = "%d%%" % roundi(me.dmg)
+	fuel_bar.modulate = Color(1.6, 1.6, 1.6) if me.fuel < 25.0 and blink else Color.WHITE
+	dmg_bar.modulate = Color(1.6, 1.6, 1.6) if me.dmg > 70.0 and blink else Color.WHITE
+	speed_l.text = str(roundi(absf(me.sp) * 3.6))
+	msg_l.text = me.msg if me.msg_t > 0.0 else ""
+	if me.strand > 0.0:
+		msg_l.text = "Tank leer! Neustart in der Box in %d s" % ceili(me.strand)
+	if race.state == "count":
+		var n := ceili(race.count)
+		count_l.text = "" if n > 3 else str(n)
+	elif race.t < 0.8 and race.state == "race":
+		count_l.text = "LOS!"
+	else:
+		count_l.text = ""
+	var hint := ""
+	if me.lap >= laps and not me.done:
+		hint = "Letzte Runde: Box geschlossen"
+	elif me.fuel < 25.0:
+		hint = "Sprit knapp: Box anfahren"
+	elif me.dmg > 70.0:
+		hint = "Schwer beschädigt: Box anfahren"
+	elif me.stops == 0 and laps >= 2 and me.lap == laps - 1:
+		hint = "Pflichtstopp noch offen: diese Runde in die Box"
+	hint_p.visible = hint != "" and not me.done
+	hint_l.text = hint
+	hint_p.reset_size()
+	hint_p.position = Vector2((hint_p.get_parent().size.x - hint_p.size.x) / 2.0, hint_p.get_parent().size.y - hint_p.size.y - 150.0)
+	mini.queue_redraw()

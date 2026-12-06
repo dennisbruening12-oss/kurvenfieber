@@ -1,0 +1,1037 @@
+extends Node3D
+## Rennen: Simulation (fester 120-Hz-Takt, deterministisch, getrennt von der Darstellung)
+## plus 3D-Aufbau der Strecke. Eingaben kommen als Dictionary {st, th, br, use}:
+## heute von Tastatur/Controller oder KI, später auch übers Netzwerk.
+
+const R := 1.4            # Kart-Radius (Kollision)
+const MAXSP := 36.0       # m/s (~130 km/h)
+const ACC := 31.5
+const BRK := 57.0
+const PITLIM := 12.75     # Tempolimit Boxengasse (~46 km/h)
+const OFFSP := 14.25      # Tempo im Kiesbett
+const STRAND_TIME := 5.0  # Strafe bei leerem Tank
+const MISSED_STOP_PENALTY := 15.0
+const COLORS := [Color("f5c518"), Color("e5482f"), Color("2f7de5"), Color("2fbf71"), Color("b04be0"), Color("ff8a1f"), Color("19c3c9"), Color("f25fa8")]
+const NAMES := ["Du", "Funke", "Kolben", "Rost", "Turbine", "Nebel", "Schotter", "Flitz"]
+const ITEM_NAMES := {"rakete": "Funkenrakete", "oel": "Ölfleck", "turbo": "Turbo", "schild": "Schild"}
+
+
+class Kart:
+	var i := 0
+	var ai := false
+	var nick := ""
+	var col := Color.WHITE
+	var pos := Vector2.ZERO
+	var py := 0.0
+	var a := 0.0
+	var vel := Vector2.ZERO
+	var sp := 0.0
+	var fuel := 100.0
+	var dmg := 0.0
+	var lap := 0
+	var s := 0.0
+	var ti := 0
+	var cp := true
+	var item := ""
+	var item_t := 0.0
+	var shield := 0.0
+	var boost := 0.0
+	var spin := 0.0
+	var spin_dir := 1.0
+	var off := false
+	var in_pit := false
+	var hold := false
+	var pit_t := 0.0
+	var serviced := false
+	var stops := 0
+	var strands := 0
+	var skip_time := false
+	var strand := 0.0
+	var ghost := 0.0
+	var done := false
+	var place := 0
+	var ftime := 0.0
+	var penalty := 0.0
+	var lap_start := 0.0
+	var best := -1.0
+	var last := -1.0
+	var lane := 0.0
+	var skill := 0.93
+	var mode := "race"
+	var wp := 0
+	var stuck := 0.0
+	var rev := 0.0
+	var msg := ""
+	var msg_t := 0.0
+	var prev_use := false
+	var node: Node3D
+	var shield_n: Node3D
+	var flame_n: Node3D
+	var smoke_n: CPUParticles3D
+	var body_n: Node3D
+
+
+class Shot:
+	var pos := Vector2.ZERO
+	var vel := Vector2.ZERO
+	var t := 1.6
+	var ti := 0
+	var o: Kart
+	var node: Node3D
+
+
+class Oil:
+	var pos := Vector2.ZERO
+	var t := 25.0
+	var node: Node3D
+
+
+class IBox:
+	var pos := Vector2.ZERO
+	var cd := 0.0
+	var node: Node3D
+
+
+var T: Track
+var karts: Array[Kart] = []
+var shots: Array[Shot] = []
+var oils: Array[Oil] = []
+var boxes: Array[IBox] = []
+var state := "count"   # count, race, done
+var count := 3.5
+var t := 0.0
+var fin := 0
+var res_t := 0.0
+var fr := 1.0
+var laps := 12
+var me: Kart
+var autopilot := false
+var box_s := 0.0
+var cam: Camera3D
+var cam_yaw := 0.0
+var cam_pos := Vector3.ZERO
+var hud: Hud
+var pit_block: Node3D
+var rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	T = Track.new()
+	laps = Game.laps
+	autopilot = Game.autopilot
+	box_s = T.SS[T.nearest(T.box_spot)[0]]
+	build_world()
+	for i in Game.bots + 1:
+		karts.append(make_kart(i))
+	me = karts[0]
+	var laps_per_tank := maxf(2.0, laps * 0.42)
+	fr = 100.0 / (laps_per_tank * T.L / (MAXSP * 0.82))
+	if "--fueltest" in OS.get_cmdline_user_args():
+		fr *= 2.2  # nur Test: Tank leert sich schnell, prüft Liegenbleiben + Respawn
+	cam = Camera3D.new()
+	cam.far = 800.0
+	cam.fov = 70.0
+	add_child(cam)
+	cam.current = true
+	cam_yaw = me.a
+	cam_pos = Vector3(me.pos.x, 0, me.pos.y) - Vector3(cos(me.a), 0, sin(me.a)) * 6.5 + Vector3.UP * 2.8
+	hud = Hud.new()
+	hud.race = self
+	add_child(hud)
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	if Game.autotest > 0.0:
+		_autotest.call_deferred()
+
+
+func _autotest() -> void:
+	set_physics_process(false)
+	var steps := int(Game.autotest * 120.0)
+	var n := 0
+	while n < steps and state != "done":
+		step(1.0 / 120.0)
+		n += 1
+	print("AUTOTEST t=%.1f s, Status=%s, Streckenlaenge=%.0f m" % [t, state, T.L])
+	for k in rank_order():
+		print("%-9s Runde %2d fertig=%s Zeit=%s beste=%s Stopps=%d Liegenbl=%d Sprit=%3.0f Schaden=%3.0f Strafe=%.0f" % [k.nick, k.lap, k.done, fmt(k.ftime), fmt(k.best), k.stops, k.strands, k.fuel, k.dmg, k.penalty])
+	get_tree().quit()
+
+
+func _physics_process(delta: float) -> void:
+	if state == "count" or state == "race":
+		step(delta)
+
+
+# =====================================================================
+#  Simulation
+# =====================================================================
+func step(dt: float) -> void:
+	if state == "count":
+		count -= dt
+		if count <= 0.0:
+			state = "race"
+			t = 0.0
+	var go := state == "race"
+	if go:
+		t += dt
+	for k in karts:
+		var inp := {"st": 0.0, "th": 0.0, "br": 0.0, "use": false}
+		if go and k.strand <= 0.0:
+			if k.ai or k.done:
+				inp = ai_in(k, dt)
+			else:
+				inp = player_in()
+		if k == me and not k.ai and not k.done:
+			if inp["use"] and not k.prev_use:
+				use_item(k)
+			k.prev_use = inp["use"]
+		elif inp["use"]:
+			use_item(k)
+		physics(k, inp, dt)
+	collide()
+	for k in karts:
+		track_upd(k, dt)
+		if k.msg_t > 0.0:
+			k.msg_t -= dt
+		if k.ghost > 0.0:
+			k.ghost -= dt
+		if k.item == "" and not k.done and k.strand <= 0.0:
+			for b in boxes:
+				if b.cd <= 0.0 and k.pos.distance_to(b.pos) < 2.4:
+					b.cd = 3.0
+					k.item = roll_item(k)
+					k.item_t = 0.0
+					burst(b.pos, 1.0, Color("7ff0e6"), 14)
+					break
+	for b in boxes:
+		if b.cd > 0.0:
+			b.cd -= dt
+	_update_shots(dt)
+	for o in oils:
+		o.t -= dt
+		for k in karts:
+			if o.t > 0.0 and k.ghost <= 0.0 and k.spin <= 0.0 and k.pos.distance_to(o.pos) < 2.0:
+				hit(k, 4.0, 0.7)
+				o.t = 0.0
+	for idx in range(oils.size() - 1, -1, -1):
+		if oils[idx].t <= 0.0:
+			oils[idx].node.queue_free()
+			oils.remove_at(idx)
+	if res_t > 0.0:
+		res_t -= dt
+		if res_t <= 0.0:
+			state = "done"
+			hud.show_results()
+
+
+func player_in() -> Dictionary:
+	var st := Input.get_axis("steer_left", "steer_right")
+	st = signf(st) * pow(absf(st), 1.4)
+	return {"st": st, "th": Input.get_action_strength("gas"), "br": Input.get_action_strength("brake"), "use": Input.is_action_pressed("item")}
+
+
+func physics(k: Kart, inp: Dictionary, dt: float) -> void:
+	if k.strand > 0.0:
+		k.strand -= dt
+		k.sp = 0.0
+		k.vel = Vector2.ZERO
+		if k.strand <= 0.0:
+			respawn_in_box(k)
+		return
+	if k.hold:
+		k.sp = 0.0
+		k.vel = Vector2.ZERO
+		return
+	var th: float = inp["th"]
+	var br: float = inp["br"]
+	var st: float = inp["st"]
+	if k.fuel <= 0.0:
+		th = 0.0  # Motor aus: ausrollen
+	var mx := MAXSP * (1.0 - 0.4 * k.dmg / 100.0)
+	if k.off:
+		mx = minf(mx, OFFSP)
+	if k.boost > 0.0:
+		mx *= 1.35
+		k.boost -= dt
+	if k.in_pit:
+		mx = minf(mx, PITLIM)
+	var acc := ACC * (2.0 if k.boost > 0.0 else 1.0)
+	if k.spin > 0.0:
+		k.spin -= dt
+		k.a += 9.0 * dt * k.spin_dir
+		k.sp *= exp(-2.4 * dt)
+	else:
+		if th > 0.0 and k.sp < mx:
+			k.sp = minf(mx, k.sp + acc * th * dt * (1.0 - 0.55 * maxf(0.0, k.sp) / mx))
+		if k.sp > mx:
+			k.sp = maxf(mx, k.sp - 39.0 * dt)
+		if br > 0.0:
+			if k.sp > 0.0:
+				k.sp = maxf(0.0, k.sp - BRK * br * dt)
+			else:
+				k.sp = maxf(-9.75, k.sp - 19.5 * br * dt)
+		if th == 0.0 and br == 0.0:
+			k.sp -= signf(k.sp) * minf(absf(k.sp), (5.25 + absf(k.sp) * 0.4) * dt)
+		var f := clampf(absf(k.sp) / 9.0, 0.0, 1.0)
+		var tr := 2.9 * (1.0 - 0.3 * minf(1.0, absf(k.sp) / MAXSP))
+		k.a += st * tr * f * (-1.0 if k.sp < 0.0 else 1.0) * dt
+	var dir := Vector2(cos(k.a), sin(k.a))
+	var g := minf(1.0, (1.5 if k.spin > 0.0 else (5.0 if k.off else 9.0)) * dt)
+	k.vel += (dir * k.sp - k.vel) * g
+	k.py = k.pos.y
+	k.pos += k.vel * dt
+	if state == "race" and not k.done:
+		k.fuel = maxf(0.0, k.fuel - fr * (0.25 + 0.75 * th) * dt)
+		if k.fuel <= 0.0 and absf(k.sp) < 0.8:
+			k.strand = STRAND_TIME
+			say(k, "Tank leer! 5 Sekunden Strafe", 2.0)
+			if k == me:
+				Game.rumble(0.3, 0.6, 0.4)
+	if k.shield > 0.0:
+		k.shield -= dt
+
+
+func respawn_in_box(k: Kart) -> void:
+	# Zurück in die Box, langsam einblenden, Sprit voll. Zählt nicht als Pflichtstopp, kein Boost.
+	k.strands += 1
+	if k.s < box_s:
+		k.lap -= 1   # Linie rückwärts überquert
+		k.skip_time = true
+	k.cp = true
+	k.pos = T.box_spot
+	k.py = k.pos.y
+	k.a = 0.0
+	k.vel = Vector2.ZERO
+	k.sp = 0.0
+	k.fuel = 100.0
+	k.ti = T.nearest(k.pos)[0]
+	k.s = box_s
+	k.ghost = 2.0
+	k.serviced = true
+	k.in_pit = true
+	k.mode = "pit"
+	k.wp = 2
+	say(k, "Neu in der Box: vollgetankt", 1.6)
+
+
+func wall_hit(k: Kart, vn: float) -> void:
+	k.sp *= 0.72
+	var d := maxf(0.0, vn - 10.5) * 0.4
+	if d > 0.0:
+		hit(k, d, 0.0)
+		burst(k.pos, 0.6, Color("ffd27a"), 8)
+
+
+func hit(k: Kart, d: float, spin: float) -> void:
+	if k.shield > 0.0:
+		k.shield = 0.0
+		say(k, "Schild hat gehalten!")
+		return
+	k.dmg = minf(100.0, k.dmg + d)
+	if spin > 0.0:
+		k.spin = spin
+		k.spin_dir = -1.0 if rng.randf() < 0.5 else 1.0
+	if k == me:
+		Game.rumble(0.5, 0.9, 0.25)
+		say(k, "Treffer! Schaden +%d" % roundi(d))
+
+
+func say(k: Kart, m: String, dur: float = 1.6) -> void:
+	if k == me:
+		k.msg = m
+		k.msg_t = dur
+
+
+func track_upd(k: Kart, dt: float) -> void:
+	var nr := T.nearest(k.pos, k.ti)
+	var i: int = nr[0]
+	var d: float = nr[1]
+	k.ti = i
+	var p := T.P[i]
+	var pit_r := T.in_pit_rect(k.pos)
+	k.off = d > Track.HW and not pit_r
+	if d > Track.WALL and not pit_r:
+		var n := (k.pos - p) / d
+		k.pos = p + n * Track.WALL
+		var vn := k.vel.dot(n)
+		if vn > 0.0:
+			k.vel -= n * vn * 1.3
+			wall_hit(k, vn)
+	# Trennwand Boxengasse (letzte Runde: Einfahrt zu)
+	var closed := k.lap >= laps and not k.done
+	var xa := Track.PX0 - 2.0 if closed else Track.PD0
+	var wy := Track.PY0
+	if k.pos.x > xa and k.pos.x < Track.PD1:
+		if k.py <= wy and k.pos.y > wy - R:
+			k.pos.y = wy - R
+			if k.vel.y > 0.0:
+				wall_hit(k, k.vel.y)
+				k.vel.y *= -0.3
+		elif k.py > wy and k.pos.y < wy + R:
+			k.pos.y = wy + R
+			if k.vel.y < 0.0:
+				wall_hit(k, -k.vel.y)
+				k.vel.y *= -0.3
+	if pit_r and k.pos.y > Track.PY1 - R and k.pos.x > Track.PX0 and k.pos.x < Track.PX1:
+		k.pos.y = Track.PY1 - R
+		if k.vel.y > 0.0:
+			wall_hit(k, k.vel.y)
+			k.vel.y *= -0.3
+	# Boxenstopp
+	var was := k.in_pit
+	k.in_pit = pit_r and k.pos.y > Track.PY0
+	if k.in_pit:
+		var in_box := k.pos.x > Track.PB0 and k.pos.x < Track.PB1
+		if in_box and k.lap >= laps and not k.done:
+			say(k, "Letzte Runde: Box geschlossen", 0.5)
+		elif in_box and not k.serviced and state == "race" and k.lap >= 1 and not k.done and (k.hold or absf(k.sp) < 2.6):
+			if not k.hold:
+				k.hold = true
+				k.pit_t = 0.0
+			k.pit_t += dt
+			k.fuel = minf(100.0, k.fuel + 55.0 * dt)
+			k.dmg = maxf(0.0, k.dmg - 60.0 * dt)
+			say(k, "Service läuft …", 0.3)
+			if k.pit_t > 0.5 and k.fuel >= 100.0 and k.dmg <= 0.0:
+				k.hold = false
+				k.serviced = true
+				k.stops += 1
+				k.pit_t = -1.0
+				say(k, "Fertig! Raus mit Boost")
+		elif in_box and not k.serviced and k.lap >= 1 and not k.done:
+			say(k, "Anhalten zum Tanken", 0.3)
+	if was and not k.in_pit:
+		k.hold = false
+		if k.serviced:
+			if k.pit_t < 0.0:
+				k.boost = 1.5
+				say(k, "Boost!", 1.0)
+			k.serviced = false
+			k.pit_t = 0.0
+	# Runden
+	var ta := T.TA[i]
+	var along := (k.pos - p).dot(Vector2(cos(ta), sin(ta)))
+	var s := fposmod(T.SS[i] + along, T.L)
+	var ps := k.s
+	k.s = s
+	if ps > T.L * 0.75 and s < T.L * 0.25:
+		if k.cp:
+			k.lap += 1
+			k.cp = false
+			lap_done(k)
+	elif ps < T.L * 0.25 and s > T.L * 0.75:
+		k.lap -= 1
+		k.cp = true
+	if s > T.L * 0.4 and s < T.L * 0.6:
+		k.cp = true
+
+
+func lap_done(k: Kart) -> void:
+	if k.lap >= 2 and not k.skip_time:
+		k.last = t - k.lap_start
+		if k.best < 0.0 or k.last < k.best:
+			k.best = k.last
+	k.skip_time = false
+	k.lap_start = t
+	if k.lap > laps and not k.done:
+		k.done = true
+		fin += 1
+		k.place = fin
+		k.penalty = MISSED_STOP_PENALTY if k.stops == 0 else 0.0
+		k.ftime = t + k.penalty
+		k.item = ""
+		if k == me:
+			res_t = 2.5
+			say(k, "Ziel!" + (" +15 s: Pflichtstopp fehlt" if k.penalty > 0.0 else ""), 3.0)
+	elif k.lap == laps:
+		say(k, "Letzte Runde! Box geschlossen", 2.2)
+	elif k.lap > 1:
+		say(k, "Runde %d  ·  %s" % [k.lap, fmt(k.last)], 1.4)
+
+
+func collide() -> void:
+	for ai in karts.size():
+		for bi in range(ai + 1, karts.size()):
+			var A := karts[ai]
+			var B := karts[bi]
+			if A.ghost > 0.0 or B.ghost > 0.0 or A.strand > 0.0 or B.strand > 0.0:
+				continue
+			var dv := B.pos - A.pos
+			var d := dv.length()
+			if d < 2.0 * R and d > 0.0:
+				var n := dv / d
+				var ov := (2.0 * R - d) / 2.0
+				if not A.hold:
+					A.pos -= n * ov
+				if not B.hold:
+					B.pos += n * ov
+				var rv := (B.vel - A.vel).dot(n)
+				if rv < 0.0:
+					var im := -1.3 * rv / 2.0
+					A.vel -= n * im
+					B.vel += n * im
+					A.sp = A.vel.dot(Vector2(cos(A.a), sin(A.a)))
+					B.sp = B.vel.dot(Vector2(cos(B.a), sin(B.a)))
+					var dm := maxf(0.0, -rv - 5.25) * 0.67
+					if dm > 0.0:
+						hit(A, dm, 0.0)
+						hit(B, dm, 0.0)
+						burst(A.pos + n * R, 0.7, Color("ffd27a"), 10)
+
+
+# ---------- Gadgets ----------
+func rank_order() -> Array[Kart]:
+	var arr: Array[Kart] = karts.duplicate()
+	arr.sort_custom(func(a: Kart, b: Kart) -> bool:
+		if a.done and b.done:
+			return a.ftime < b.ftime
+		if a.done != b.done:
+			return a.done
+		return a.lap * T.L + a.s > b.lap * T.L + b.s)
+	return arr
+
+
+func roll_item(k: Kart) -> String:
+	var ord := rank_order()
+	var n := ord.size()
+	var f := float(ord.find(k)) / float(n - 1) if n > 1 else 0.5
+	var w := {"rakete": 1.0 + 3.0 * f, "oel": 4.0 - 3.0 * f, "turbo": 1.0 + 3.0 * f, "schild": 3.0 - 2.0 * f}
+	var sum := 0.0
+	for key in w:
+		sum += w[key]
+	var r := rng.randf() * sum
+	for key in w:
+		r -= w[key]
+		if r <= 0.0:
+			return key
+	return "turbo"
+
+
+func use_item(k: Kart) -> void:
+	if k.item == "":
+		return
+	var dir := Vector2(cos(k.a), sin(k.a))
+	match k.item:
+		"rakete":
+			var sh := Shot.new()
+			sh.pos = k.pos + dir * 2.4
+			sh.vel = dir * 67.5 + k.vel * 0.3
+			sh.o = k
+			sh.ti = k.ti
+			sh.node = make_shot_node()
+			add_child(sh.node)
+			shots.append(sh)
+		"oel":
+			var o := Oil.new()
+			o.pos = k.pos - dir * 2.8
+			o.node = mesh_inst(_cyl(1.8, 1.8, 0.03), mat(Color("0d0d12"), 0.1, 0.4), Vector3(o.pos.x, 0.06, o.pos.y))
+			add_child(o.node)
+			oils.append(o)
+		"turbo":
+			k.boost = maxf(k.boost, 1.3)
+			say(k, "Turbo!", 1.0)
+		"schild":
+			k.shield = 6.0
+			say(k, "Schild aktiv", 1.0)
+	k.item = ""
+
+
+func _update_shots(dt: float) -> void:
+	for sh in shots:
+		sh.t -= dt
+		var va := sh.vel.angle()
+		var tg: Kart = null
+		var td := 32.0
+		for k in karts:
+			if k != sh.o and k.ghost <= 0.0:
+				var d := k.pos.distance_to(sh.pos)
+				if d < td and absf(ad((k.pos - sh.pos).angle(), va)) < 0.6:
+					td = d
+					tg = k
+		if tg != null:
+			var na := va + clampf(ad((tg.pos - sh.pos).angle(), va), -2.2 * dt, 2.2 * dt)
+			sh.vel = Vector2.from_angle(na) * sh.vel.length()
+		sh.pos += sh.vel * dt
+		var nr := T.nearest(sh.pos, sh.ti)
+		sh.ti = nr[0]
+		if nr[1] > Track.WALL + 0.5:
+			sh.t = 0.0
+			burst(sh.pos, 0.8, Color("ff7a2f"), 12)
+		for k in karts:
+			if k != sh.o and sh.t > 0.0 and k.ghost <= 0.0 and k.pos.distance_to(sh.pos) < 2.0:
+				hit(k, 18.0, 0.9)
+				sh.t = 0.0
+				burst(sh.pos, 0.8, Color("ff7a2f"), 20)
+	for idx in range(shots.size() - 1, -1, -1):
+		if shots[idx].t <= 0.0:
+			shots[idx].node.queue_free()
+			shots.remove_at(idx)
+
+
+# ---------- KI ----------
+func ad(a: float, b: float) -> float:
+	return wrapf(a - b, -PI, PI)
+
+
+func ai_in(k: Kart, dt: float) -> Dictionary:
+	var o := {"st": 0.0, "th": 0.0, "br": 0.0, "use": false}
+	var needs_stop := k.stops == 0 and laps >= 2 and k.lap >= laps - 1
+	if k.mode == "race" and not k.done and k.lap >= 1 and k.lap < laps and (k.fuel < 30.0 or k.dmg > 55.0 or needs_stop):
+		var ds := T.L - k.s
+		if ds > 52.0 and ds < 72.0:
+			k.mode = "pit"
+			k.wp = 0
+	var tgt: Vector2
+	var tsp := 0.0
+	var curv := 0.0
+	if k.mode == "pit":
+		tgt = T.pit_wp[k.wp]
+		var d := k.pos.distance_to(tgt)
+		if k.wp == 1:
+			tsp = minf(PITLIM, d * 1.125)
+			if d < 2.8:
+				tsp = 0.0
+			if k.serviced:
+				k.wp = 2
+		else:
+			tsp = PITLIM
+			if d < 4.5:
+				k.wp += 1
+				if k.wp >= T.pit_wp.size():
+					k.mode = "race"
+					k.wp = 0
+		if k.wp == 0 and k.lap >= laps:
+			k.mode = "race"
+	else:
+		var look := 9.0 + absf(k.sp) * 0.373
+		var j := T.idx_at(k.s + look)
+		var a := T.TA[j]
+		tgt = T.P[j] + Vector2(-sin(a), cos(a)) * k.lane
+		curv = absf(ad(T.TA[T.idx_at(k.s + look + 23.0)], T.TA[k.ti]))
+		tsp = MAXSP * k.skill * (1.0 - minf(0.55, curv * 0.5))
+		if k.done:
+			tsp *= 0.6
+		if rng.randf() < dt * 0.3:
+			k.lane = clampf(k.lane + rng.randf_range(-2.0, 2.0), -3.5, 3.5)
+	var da := ad((tgt - k.pos).angle(), k.a)
+	o["st"] = clampf(da * 2.6, -1.0, 1.0)
+	if k.sp < tsp:
+		o["th"] = 1.0
+	elif k.sp > tsp + 2.25:
+		o["br"] = 1.0
+	# festgefahren? kurz zurücksetzen
+	if state == "race" and not k.hold and k.sp < 1.9 and tsp > 3.0:
+		k.stuck += dt
+	else:
+		k.stuck = 0.0
+	if k.stuck > 1.5:
+		k.rev = 0.9
+		k.stuck = 0.0
+	if k.rev > 0.0:
+		k.rev -= dt
+		o["th"] = 0.0
+		o["br"] = 1.0
+		o["st"] = -o["st"]
+	if k.item != "" and not k.done:
+		k.item_t += dt
+		match k.item:
+			"schild":
+				o["use"] = k.item_t > 0.6
+			"turbo":
+				o["use"] = k.item_t > 1.0 and curv < 0.25 and k.mode == "race"
+			"rakete":
+				for q in karts:
+					if q != k and q.pos.distance_to(k.pos) < 45.0 and absf(ad((q.pos - k.pos).angle(), k.a)) < 0.22:
+						o["use"] = true
+				if k.item_t > 9.0:
+					o["use"] = true
+			"oel":
+				for q in karts:
+					if q != k and q.pos.distance_to(k.pos) < 23.0 and absf(ad((q.pos - k.pos).angle(), k.a)) > 2.4:
+						o["use"] = true
+				if k.item_t > 7.0:
+					o["use"] = true
+	return o
+
+
+static func fmt(x: float) -> String:
+	if x < 0.0:
+		return "–"
+	return "%d:%05.2f" % [int(x / 60.0), fmod(x, 60.0)]
+
+
+# =====================================================================
+#  Darstellung
+# =====================================================================
+func _process(delta: float) -> void:
+	if Game.shot > 0.0 and t >= Game.shot:
+		Game.shot = 0.0
+		get_viewport().get_texture().get_image().save_png(Game.shot_path)
+		get_tree().quit()
+	var tt := Time.get_ticks_msec() / 1000.0
+	for k in karts:
+		k.node.position = Vector3(k.pos.x, 0.0, k.pos.y)
+		k.node.rotation.y = -k.a
+		k.body_n.rotation.x = lerpf(k.body_n.rotation.x, clampf(-k.vel.dot(Vector2(-sin(k.a), cos(k.a))) * 0.02, -0.12, 0.12), 0.2)
+		k.shield_n.visible = k.shield > 0.0
+		k.flame_n.visible = k.boost > 0.0
+		k.flame_n.scale = Vector3.ONE * (0.8 + randf() * 0.5)
+		k.smoke_n.emitting = k.dmg > 45.0 or k.strand > 0.0
+		k.node.visible = k.ghost <= 0.0 or fmod(tt * 8.0, 1.0) < 0.6
+	for b in boxes:
+		b.node.visible = b.cd <= 0.0
+		b.node.rotation = Vector3(0.4, tt * 1.5, 0.3)
+		b.node.position.y = 1.0 + sin(tt * 2.0 + b.pos.x) * 0.15
+	for sh in shots:
+		sh.node.position = Vector3(sh.pos.x, 0.7, sh.pos.y)
+	pit_block.visible = me.lap >= laps and not me.done
+	# Verfolgerkamera
+	if me.spin <= 0.0 and me.strand <= 0.0:
+		var yaw_target := me.a if me.sp >= -1.0 else me.a
+		cam_yaw = lerp_angle(cam_yaw, yaw_target, 1.0 - exp(-5.0 * delta))
+	var fwd := Vector3(cos(cam_yaw), 0, sin(cam_yaw))
+	var kp := Vector3(me.pos.x, 0, me.pos.y)
+	var target := kp - fwd * 6.5 + Vector3.UP * 2.8
+	cam_pos = cam_pos.lerp(target, 1.0 - exp(-8.0 * delta))
+	cam.global_position = cam_pos
+	cam.look_at(kp + fwd * 3.0 + Vector3.UP * 0.8)
+	var want_fov := 68.0 + absf(me.sp) / MAXSP * 10.0 + (8.0 if me.boost > 0.0 else 0.0)
+	cam.fov = lerpf(cam.fov, want_fov, 1.0 - exp(-4.0 * delta))
+
+
+func mat(c: Color, rough: float = 0.8, metal: float = 0.0, emis: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	m.metallic = metal
+	if emis > 0.0:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = emis
+	if c.a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+
+func mesh_inst(mesh: Mesh, m: Material, p: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.position = p
+	return mi
+
+
+func _box(x: float, y: float, z: float) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = Vector3(x, y, z)
+	return b
+
+
+func _cyl(top: float, bottom: float, h: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = top
+	c.bottom_radius = bottom
+	c.height = h
+	return c
+
+
+func _sphere(r: float) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	return s
+
+
+func make_kart(i: int) -> Kart:
+	var k := Kart.new()
+	k.i = i
+	k.ai = i > 0 or autopilot
+	k.nick = NAMES[i]
+	k.col = COLORS[i]
+	var s := T.L - 6.0 - floorf(i / 2.0) * 4.8
+	var j := T.idx_at(s)
+	var a := T.TA[j]
+	var off := 3.0 if i % 2 == 1 else -3.0
+	k.pos = T.P[j] + Vector2(-sin(a), cos(a)) * off
+	k.py = k.pos.y
+	k.a = a
+	k.s = s
+	k.ti = j
+	k.lane = rng.randf_range(-2.6, 2.6)
+	k.skill = rng.randf_range(0.9, 0.97)
+	_make_kart_node(k, "" if i == 0 else k.nick)
+	return k
+
+
+func _make_kart_node(k: Kart, tag: String) -> void:
+	var root := Node3D.new()
+	var body := Node3D.new()
+	root.add_child(body)
+	var paint := mat(k.col, 0.3, 0.35)
+	var dark := mat(Color("1a1d22"), 0.6)
+	body.add_child(mesh_inst(_box(2.5, 0.42, 1.3), paint, Vector3(0, 0.5, 0)))
+	body.add_child(mesh_inst(_box(0.9, 0.3, 1.0), paint, Vector3(1.45, 0.42, 0)))
+	body.add_child(mesh_inst(_box(0.3, 0.25, 1.9), dark, Vector3(1.95, 0.32, 0)))      # Frontflügel
+	body.add_child(mesh_inst(_box(0.35, 0.08, 1.9), paint, Vector3(-1.35, 1.1, 0)))   # Heckflügel
+	body.add_child(mesh_inst(_box(0.12, 0.45, 0.12), dark, Vector3(-1.3, 0.85, 0.5)))
+	body.add_child(mesh_inst(_box(0.12, 0.45, 0.12), dark, Vector3(-1.3, 0.85, -0.5)))
+	body.add_child(mesh_inst(_box(0.5, 0.5, 0.9), dark, Vector3(-0.75, 0.85, 0)))     # Sitzlehne
+	body.add_child(mesh_inst(_sphere(0.36), mat(Color.WHITE, 0.25), Vector3(-0.25, 1.15, 0)))  # Helm
+	body.add_child(mesh_inst(_box(0.12, 0.16, 0.44), mat(Color("1b2b3a"), 0.1, 0.6), Vector3(0.06, 1.18, 0)))  # Visier
+	var tyre := mat(Color("121212"), 0.9)
+	for wp in [Vector3(0.95, 0.38, 0.85), Vector3(0.95, 0.38, -0.85), Vector3(-0.9, 0.42, 0.9), Vector3(-0.9, 0.42, -0.9)]:
+		var w := mesh_inst(_cyl(0.42 if wp.x < 0 else 0.38, 0.42 if wp.x < 0 else 0.38, 0.4), tyre, wp)
+		w.rotation.x = PI / 2.0
+		body.add_child(w)
+	var shield := mesh_inst(_sphere(2.1), mat(Color(0.5, 0.95, 0.9, 0.28), 0.1, 0.0, 0.6), Vector3(0, 0.7, 0))
+	shield.visible = false
+	root.add_child(shield)
+	var flame := mesh_inst(_cyl(0.0, 0.32, 1.2), mat(Color("ff9a2f"), 0.5, 0.0, 3.0), Vector3(-1.9, 0.55, 0))
+	flame.rotation.z = PI / 2.0
+	flame.visible = false
+	root.add_child(flame)
+	var smoke := CPUParticles3D.new()
+	smoke.position = Vector3(-1.0, 0.9, 0)
+	smoke.emitting = false
+	smoke.amount = 24
+	smoke.lifetime = 1.2
+	smoke.mesh = _sphere(0.25)
+	smoke.material_override = mat(Color(0.25, 0.25, 0.25, 0.55))
+	smoke.direction = Vector3(-1, 1, 0)
+	smoke.spread = 25.0
+	smoke.initial_velocity_min = 1.0
+	smoke.initial_velocity_max = 2.5
+	smoke.gravity = Vector3(0, 1.2, 0)
+	smoke.scale_amount_min = 0.8
+	smoke.scale_amount_max = 2.0
+	smoke.local_coords = false
+	root.add_child(smoke)
+	if tag != "":
+		var l := Label3D.new()
+		l.text = tag
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.font_size = 64
+		l.pixel_size = 0.008
+		l.outline_size = 14
+		l.position = Vector3(0, 2.2, 0)
+		l.modulate = Color(1, 1, 1, 0.9)
+		root.add_child(l)
+	add_child(root)
+	k.node = root
+	k.body_n = body
+	k.shield_n = shield
+	k.flame_n = flame
+	k.smoke_n = smoke
+
+
+func make_shot_node() -> Node3D:
+	var n := Node3D.new()
+	n.add_child(mesh_inst(_sphere(0.35), mat(Color("ff7a2f"), 0.4, 0.0, 4.0)))
+	var l := OmniLight3D.new()
+	l.light_color = Color("ff9a2f")
+	l.light_energy = 2.0
+	l.omni_range = 5.0
+	n.add_child(l)
+	return n
+
+
+func burst(p: Vector2, h: float, c: Color, n: int) -> void:
+	var ps := CPUParticles3D.new()
+	ps.position = Vector3(p.x, h, p.y)
+	ps.one_shot = true
+	ps.amount = n
+	ps.lifetime = 0.6
+	ps.explosiveness = 1.0
+	ps.mesh = _sphere(0.09)
+	ps.material_override = mat(c, 0.5, 0.0, 3.0)
+	ps.direction = Vector3.UP
+	ps.spread = 180.0
+	ps.initial_velocity_min = 3.0
+	ps.initial_velocity_max = 8.0
+	ps.gravity = Vector3(0, -12, 0)
+	ps.emitting = true
+	add_child(ps)
+	get_tree().create_timer(1.5, false).timeout.connect(ps.queue_free)
+
+
+# ---------- Strecke in 3D aufbauen ----------
+func _pt(i: int, off: float, h: float) -> Vector3:
+	var n := T.normal_at(posmod(i, T.N))
+	var p := T.P[posmod(i, T.N)] + n * off
+	return Vector3(p.x, h, p.y)
+
+
+func ribbon(o_in: float, o_out: float, h: float, colfn: Callable) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	for i in T.N:
+		var c: Color = colfn.call(i)
+		st.set_color(c)
+		var a := _pt(i, o_in, h)
+		var b := _pt(i, o_out, h)
+		var c2 := _pt(i + 1, o_in, h)
+		var d := _pt(i + 1, o_out, h)
+		st.add_vertex(a)
+		st.add_vertex(c2)
+		st.add_vertex(b)
+		st.add_vertex(b)
+		st.add_vertex(c2)
+		st.add_vertex(d)
+	return st.commit()
+
+
+func _vmat(rough: float = 0.9) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = rough
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+func build_world() -> void:
+	# Licht und Himmel
+	var env := Environment.new()
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color("3d7fd6")
+	sm.sky_horizon_color = Color("bfe0f5")
+	sm.ground_horizon_color = Color("bfe0f5")
+	sm.ground_bottom_color = Color("2f6f2e")
+	sky.sky_material = sm
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.9
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.glow_enabled = true
+	env.glow_intensity = 0.5
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52, -35, 0)
+	sun.light_energy = 1.2
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 140.0
+	add_child(sun)
+
+	# Boden
+	var ground := PlaneMesh.new()
+	ground.size = Vector2(900, 900)
+	add_child(mesh_inst(ground, mat(Color("3f8f3c"), 1.0), Vector3(115, 0, 75)))
+
+	# Kiesbett, Curbs, Asphalt
+	add_child(mesh_inst(ribbon(-Track.WALL, Track.WALL, 0.01, func(_i): return Color("c9b88a")), _vmat()))
+	add_child(mesh_inst(ribbon(-Track.HW - 0.9, -Track.HW + 0.05, 0.02, func(i): return Color("d8392a") if (i / 2) % 2 == 0 else Color.WHITE), _vmat()))
+	add_child(mesh_inst(ribbon(Track.HW - 0.05, Track.HW + 0.9, 0.02, func(i): return Color("d8392a") if (i / 2) % 2 == 0 else Color.WHITE), _vmat()))
+	add_child(mesh_inst(ribbon(-Track.HW, Track.HW, 0.03, func(i): return Color("464a51") if i % 2 == 0 else Color("484c53")), _vmat(0.85)))
+	add_child(mesh_inst(ribbon(-0.12, 0.12, 0.035, func(i): return Color(1, 1, 1, 1) if (i / 3) % 2 == 0 else Color("464a51")), _vmat()))
+
+	# Reifenstapel links und rechts (nicht dort, wo die Boxengasse liegt)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-1.0, 1.0]:
+		for i in T.N:
+			var a := _pt(i, side * (Track.WALL + 0.4), 0.0)
+			var b := _pt(i + 1, side * (Track.WALL + 0.4), 0.0)
+			if side > 0.0 and a.x > Track.PX0 - 1.5 and a.x < Track.PX1 + 1.5 and a.z > Track.PY0 - 2.0:
+				continue
+			st.set_color(Color("d8392a") if (i / 3) % 2 == 0 else Color("eeeeee"))
+			var up := Vector3.UP * 0.9
+			st.set_normal(Vector3(-T.normal_at(i).x, 0, -T.normal_at(i).y) * side)
+			st.add_vertex(a)
+			st.add_vertex(b)
+			st.add_vertex(a + up)
+			st.add_vertex(b)
+			st.add_vertex(b + up)
+			st.add_vertex(a + up)
+	add_child(mesh_inst(st.commit(), _vmat(0.7)))
+
+	# Boxengasse
+	var pw := Track.PX1 - Track.PX0
+	var ph := Track.PY1 - Track.PY0
+	var pcx := (Track.PX0 + Track.PX1) / 2.0
+	add_child(mesh_inst(_box(pw, 0.06, ph), mat(Color("3c4046"), 0.85), Vector3(pcx, 0.005, Track.PY0 + ph / 2.0)))
+	add_child(mesh_inst(_box(Track.PB1 - Track.PB0, 0.02, ph - 1.4), mat(Color(0.96, 0.77, 0.09, 0.55), 0.6, 0.0, 0.4), Vector3((Track.PB0 + Track.PB1) / 2.0, 0.045, Track.PY0 + ph / 2.0)))
+	var box_l := Label3D.new()
+	box_l.text = "BOX"
+	box_l.font_size = 200
+	box_l.pixel_size = 0.012
+	box_l.rotation_degrees = Vector3(-90, 0, 0)
+	box_l.modulate = Color("f5c518")
+	box_l.position = Vector3((Track.PB0 + Track.PB1) / 2.0, 0.07, Track.PY0 + ph / 2.0)
+	add_child(box_l)
+	add_child(mesh_inst(_box(Track.PD1 - Track.PD0, 0.8, 0.4), mat(Color("e9e9e9"), 0.6), Vector3((Track.PD0 + Track.PD1) / 2.0, 0.4, Track.PY0)))
+	add_child(mesh_inst(_box(pw + 3.0, 1.2, 0.5), mat(Color("dcd5c2"), 0.8), Vector3(pcx, 0.6, Track.PY1 + 0.25)))
+	var gx := Track.PX0 + 6.0
+	var gi := 1
+	while gx < Track.PX1 - 6.0:
+		add_child(mesh_inst(_box(8.5, 4.0, 6.0), mat(Color("2a2e33"), 0.7), Vector3(gx + 4.25, 2.0, Track.PY1 + 3.6)))
+		add_child(mesh_inst(_box(8.5, 0.6, 6.2), mat(COLORS[gi % 8], 0.4), Vector3(gx + 4.25, 4.2, Track.PY1 + 3.6)))
+		gx += 9.5
+		gi += 1
+	pit_block = Node3D.new()
+	for bx in range(int(Track.PX0 - 2.0), int(Track.PD0), 2):
+		pit_block.add_child(mesh_inst(_box(1.9, 0.9, 0.5), mat(Color("e5482f") if bx % 4 == 0 else Color.WHITE, 0.6), Vector3(bx + 1.0, 0.45, Track.PY0)))
+	pit_block.visible = false
+	add_child(pit_block)
+
+	# Start/Ziel (Schachbrett)
+	var img := Image.create(2, 22, false, Image.FORMAT_RGB8)
+	for y in 22:
+		for x in 2:
+			img.set_pixel(x, y, Color.WHITE if (x + y) % 2 == 0 else Color("111111"))
+	var cm := StandardMaterial3D.new()
+	cm.albedo_texture = ImageTexture.create_from_image(img)
+	cm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(2.0, Track.PY1 - (130.0 - Track.HW))
+	add_child(mesh_inst(plane, cm, Vector3(Track.START_X, 0.05, ((130.0 - Track.HW) + Track.PY1) / 2.0)))
+	# Startportal
+	var gantry := mat(Color("2a2e33"), 0.5, 0.5)
+	add_child(mesh_inst(_box(0.6, 6.0, 0.6), gantry, Vector3(Track.START_X, 3.0, 130.0 - Track.WALL - 0.8)))
+	add_child(mesh_inst(_box(0.6, 6.0, 0.6), gantry, Vector3(Track.START_X, 3.0, Track.PY0 + 0.2)))
+	add_child(mesh_inst(_box(1.0, 1.4, Track.PY0 - (130.0 - Track.WALL) + 1.4), mat(Color("f5c518"), 0.5), Vector3(Track.START_X, 6.4, (Track.PY0 + 130.0 - Track.WALL) / 2.0)))
+
+	# Tribüne
+	for r in 5:
+		add_child(mesh_inst(_box(50.0, 1.0 + r, 1.6), mat(Color("55606a").lightened(r * 0.04), 0.8), Vector3(120, (1.0 + r) / 2.0, 115.5 - r * 1.6)))
+	add_child(mesh_inst(_box(52.0, 0.3, 9.0), mat(Color("e5482f"), 0.5), Vector3(120, 7.0, 112.5)))
+
+	# Bäume
+	var trng := RandomNumberGenerator.new()
+	trng.seed = 7
+	var trunk := mat(Color("6b4a2f"), 0.9)
+	var leaves := [mat(Color("24622a"), 0.9), mat(Color("2f7a33"), 0.9), mat(Color("3a8a2f"), 0.9)]
+	for n in 220:
+		var p := Vector2(trng.randf_range(-40, 270), trng.randf_range(-40, 200))
+		if T.nearest(p)[1] < Track.WALL + 4.0:
+			continue
+		if p.x > 90 and p.x < 150 and p.y > 105 and p.y < 120:
+			continue
+		if p.x > Track.PX0 - 4 and p.x < Track.PX1 + 4 and p.y > Track.PY0:
+			continue
+		var h := trng.randf_range(3.0, 6.0)
+		add_child(mesh_inst(_cyl(0.25, 0.35, h * 0.5), trunk, Vector3(p.x, h * 0.25, p.y)))
+		add_child(mesh_inst(_cyl(0.0, h * 0.4, h), leaves[n % 3], Vector3(p.x, h * 0.5 + h * 0.4, p.y)))
+
+	# Überraschungsboxen: drei Reihen à vier
+	var bm := mat(Color(0.1, 0.76, 0.79, 0.85), 0.2, 0.0, 1.2)
+	for f in [0.2, 0.5, 0.77]:
+		var i := T.idx_at(f * T.L)
+		var a := T.TA[i]
+		for o in [-4.5, -1.5, 1.5, 4.5]:
+			var b := IBox.new()
+			b.pos = T.P[i] + Vector2(-sin(a), cos(a)) * o
+			b.node = Node3D.new()
+			b.node.position = Vector3(b.pos.x, 1.0, b.pos.y)
+			b.node.add_child(mesh_inst(_box(1.1, 1.1, 1.1), bm))
+			var q := Label3D.new()
+			q.text = "!"
+			q.font_size = 96
+			q.pixel_size = 0.01
+			q.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			q.no_depth_test = false
+			b.node.add_child(q)
+			add_child(b.node)
+			boxes.append(b)
