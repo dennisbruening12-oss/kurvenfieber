@@ -71,6 +71,8 @@ func _test_shot(pg: String) -> void:
 		_open_setup(pg)
 	elif pg == "garage":
 		_show_page("garage")
+	elif pg == "bike":
+		_open_tuning(6)
 	elif pg == "tuning":
 		Game.credits = maxi(Game.credits, 1500)
 		_open_tuning(1)
@@ -609,7 +611,7 @@ func _build_stats_panel() -> void:
 
 func _pick_vehicle(i: int) -> void:
 	var v: Dictionary = Vehicles.stats(i, Game.veh_upgrades(i))
-	veh_name.text = v["name"] + ("  · Motorrad (Modell folgt)" if v["type"] == "motorrad" else "")
+	veh_name.text = v["name"] + ("  · Motorrad" if v["type"] == "motorrad" else "")
 	veh_desc.text = v["desc"]
 	for key in stat_bars:
 		var val: float = v[key]
