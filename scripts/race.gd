@@ -2352,7 +2352,7 @@ func build_world() -> void:
 			if gift_scene != null:
 				b.node.add_child(gift_scene.instantiate())
 				b.own_spin = true
-				b.node.position.y = b.y + 1.0   # Modell ist um seine Mitte gebaut: schwebt über der Fahrbahn
+				b.node.position.y = b.y   # Modell hebt sich selbst 1 m über die Fahrbahn (pickup_model.gd)
 			else:
 				b.node.add_child(mesh_inst(_box(1.1, 1.1, 1.1), bm))
 				var q := Label3D.new()
