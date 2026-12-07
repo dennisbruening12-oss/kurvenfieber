@@ -79,7 +79,9 @@ void fragment() {
 	}
 	vec3 sand = sand_col * mix(0.9, 1.08, n2);
 	if (use_sand_tex) {
-		sand = texture(sand_tex, wpos.xz * 0.1).rgb * mix(0.92, 1.06, n1);
+		// Textur nur als Körnung, Farbe bleibt Sand (die Vorlage ist moosig)
+		float sl = dot(texture(sand_tex, wpos.xz * 0.1).rgb, vec3(0.3, 0.59, 0.11));
+		sand = sand_col * clamp(0.6 + sl * 1.6, 0.72, 1.2) * mix(0.94, 1.05, n1);
 	}
 	vec3 paved = paved_col * mix(0.85, 1.08, n2);
 	if (use_paved_tex) {

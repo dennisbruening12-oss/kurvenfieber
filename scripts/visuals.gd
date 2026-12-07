@@ -38,46 +38,59 @@ var _impact_pool: Array[AudioStreamPlayer] = []
 var _impact_i := 0
 
 
-# ---------- Grafik-Qualität (für das Video-Menü) ----------
-## Stufe 0 niedrig, 1 mittel, 2 hoch, 3 ultra. Einzelwerte in opts überschreiben die Stufe.
-## Menü: Visuals.quality = n; Visuals.opts["ssao"] = false; ... dann Visuals.apply_global(get_viewport()).
-## Gilt für das nächste Rennen vollständig, Viewport-Werte (Kantenglättung, Auflösung) sofort.
-const PRESETS := [
-	{"shadow_dist": 90.0, "shadow_size": 2048, "soft": 1, "ssao": false, "ssil": false, "ssr": false, "volfog": false, "glow": true, "aa": "fxaa", "scale": 0.85, "grass": 0.0, "sky_rad": 128, "lod": 4.0, "tree_dist": 160.0},
-	{"shadow_dist": 140.0, "shadow_size": 4096, "soft": 2, "ssao": true, "ssil": false, "ssr": false, "volfog": false, "glow": true, "aa": "msaa2", "scale": 1.0, "grass": 0.5, "sky_rad": 256, "lod": 2.0, "tree_dist": 220.0},
-	{"shadow_dist": 200.0, "shadow_size": 4096, "soft": 3, "ssao": true, "ssil": true, "ssr": true, "volfog": true, "glow": true, "aa": "taa", "scale": 1.0, "grass": 1.0, "sky_rad": 256, "lod": 1.0, "tree_dist": 260.0},
-	{"shadow_dist": 300.0, "shadow_size": 8192, "soft": 4, "ssao": true, "ssil": true, "ssr": true, "volfog": true, "glow": true, "aa": "taa_msaa", "scale": 1.0, "grass": 1.6, "sky_rad": 512, "lod": 0.5, "tree_dist": 320.0},
-]
-const QUALITY_NAMES := ["Niedrig", "Mittel", "Hoch", "Ultra"]
-static var quality := 2
-static var opts := {}
+# ---------- Grafik-Qualität (aus Game.gfx, Video-Menü des Prototyp-Threads) ----------
+## Game setzt Fenster, VSync, Kantenglättung, Auflösung und Schatten-Atlas selbst.
+## Visuals liest daraus: Qualitätsstufe, shadows (Schattendistanz), ssao, ssr, glow, gi (indirektes Licht), fog (Volumennebel), view (Sichtweite).
+const QUALITY_IDX := {"niedrig": 0, "mittel": 1, "hoch": 2, "ultra": 3}
+
+
+static func _gfx() -> Dictionary:
+	var g = Engine.get_main_loop().root.get_node_or_null("Game") if Engine.get_main_loop() is SceneTree else null
+	return g.gfx if g != null else {}
+
+
+static func level() -> int:
+	return QUALITY_IDX.get(String(_gfx().get("quality", "hoch")), 2)
 
 
 static func q(key: String):
-	if opts.has(key):
-		return opts[key]
-	return PRESETS[clampi(quality, 0, PRESETS.size() - 1)][key]
+	var g := _gfx()
+	var lv := level()
+	var view: float = float(g.get("view", 1.0))
+	match key:
+		"shadow_dist": return [80.0, 140.0, 200.0, 300.0][clampi(int(g.get("shadows", 2)), 0, 3)]
+		"ssao": return bool(g.get("ssao", true))
+		"ssr": return bool(g.get("ssr", true))
+		"glow": return bool(g.get("glow", true))
+		"ssil": return bool(g.get("gi", false)) or lv >= 3
+		"volfog": return bool(g.get("fog", true))
+		"grass": return [0.0, 0.6, 1.0, 1.5][lv]
+		"grass_r": return [0.0, 26.0, 38.0, 52.0][lv] * clampf(view, 0.7, 1.5)
+		"sky_rad": return [128, 256, 256, 512][lv]
+		"view": return view
+	return null
 
 
-## Globale Render-Einstellungen + Viewport (Kantenglättung, Auflösungsskalierung, Detailstufen)
-static func apply_global(vp: Viewport) -> void:
-	RenderingServer.directional_shadow_atlas_set_size(int(q("shadow_size")), true)
-	RenderingServer.directional_soft_shadow_filter_set_quality(int(q("soft")))
-	RenderingServer.positional_soft_shadow_filter_set_quality(int(q("soft")))
-	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH if quality >= 2 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
-	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4, 50.0, 300.0)
-	RenderingServer.environment_set_volumetric_fog_volume_size(96 if quality >= 3 else 64, 64)
-	if vp == null:
-		return
-	var aa: String = q("aa")
-	vp.msaa_3d = Viewport.MSAA_4X if aa == "msaa4" else (Viewport.MSAA_2X if aa in ["msaa2", "taa_msaa"] else Viewport.MSAA_DISABLED)
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == "fxaa" else Viewport.SCREEN_SPACE_AA_DISABLED
-	vp.use_taa = aa in ["taa", "taa_msaa"]
-	var sc: float = q("scale")
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if sc < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = sc
-	vp.mesh_lod_threshold = float(q("lod"))
-	vp.positional_shadow_atlas_size = 4096 if quality >= 2 else 2048
+## Render-Qualität der Bildschirmeffekte (Rest stellt Game.apply_video ein)
+static func apply_global(_vp: Viewport = null) -> void:
+	var lv := level()
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH if lv >= 2 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_HIGH if lv >= 3 else RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4, 50.0, 300.0)
+	RenderingServer.environment_set_volumetric_fog_volume_size(96 if lv >= 3 else 64, 64)
+
+
+## Live-Änderung aus dem Menü (auch im Rennen): Umgebung und Sonne nachziehen
+static var sun_ref: DirectionalLight3D
+static func refresh_env() -> void:
+	apply_global()
+	if env_ref != null:
+		env_ref.ssao_enabled = q("ssao")
+		env_ref.ssil_enabled = q("ssil")
+		env_ref.ssr_enabled = q("ssr")
+		env_ref.glow_enabled = q("glow")
+		env_ref.volumetric_fog_enabled = q("volfog") and env_ref.volumetric_fog_density > 0.0
+	if sun_ref != null and is_instance_valid(sun_ref):
+		sun_ref.directional_shadow_max_distance = q("shadow_dist")
 
 
 # ---------- Licht, Himmel, Nachbearbeitung ----------
@@ -112,7 +125,7 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 		pm.set_shader_parameter("below", hor_c)
 		sky.sky_material = pm
 	sky.radiance_size = {128: Sky.RADIANCE_SIZE_128, 256: Sky.RADIANCE_SIZE_256, 512: Sky.RADIANCE_SIZE_512}.get(int(q("sky_rad")), Sky.RADIANCE_SIZE_256)
-	sky.process_mode = Sky.PROCESS_MODE_QUALITY if quality >= 2 else Sky.PROCESS_MODE_AUTOMATIC
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY if level() >= 2 else Sky.PROCESS_MODE_AUTOMATIC
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -158,19 +171,19 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 	if hdri:
 		env.fog_sky_affect = 0.0
 		env.fog_aerial_perspective = 0.6
-	env.fog_depth_begin = 120.0
-	env.fog_depth_end = 520.0
+	env.fog_depth_begin = 120.0 * float(q("view"))
+	env.fog_depth_end = 520.0 * float(q("view"))
 	env.fog_density = 0.6
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.08
 	env.adjustment_contrast = 1.06
 	# Volumetrischer Nebel: Lichtstrahlen der Sonne, Lichtkegel der Laternen
-	if q("volfog"):
+	if true:
 		var night: bool = layout.get("night", false)
 		var rain: bool = layout.get("weather", "klar") == "regen"
-		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = 0.012 if rain else (0.006 if night else 0.0035)
+		env.volumetric_fog_enabled = q("volfog")
+		env.volumetric_fog_density = 0.008 if rain else (0.006 if night else 0.0035)
 		env.volumetric_fog_albedo = hor_c.lerp(Color.WHITE, 0.5)
 		env.volumetric_fog_anisotropy = 0.6
 		env.volumetric_fog_length = 160.0
@@ -183,8 +196,7 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
-	if parent.is_inside_tree():
-		apply_global(parent.get_viewport())
+	apply_global()
 	var sun := DirectionalLight3D.new()
 	var sun_deg: float = layout.get("sun", -38.0)
 	sun.rotation_degrees = Vector3(sun_deg, -35, 0)
@@ -201,10 +213,11 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 	sun.directional_shadow_split_1 = 0.06
 	sun.directional_shadow_split_2 = 0.18
 	sun.directional_shadow_split_3 = 0.45
-	sun.directional_shadow_blend_splits = quality >= 2
+	sun.directional_shadow_blend_splits = level() >= 2
 	sun.directional_shadow_fade_start = 0.85
 	sun.light_volumetric_fog_energy = 1.4
 	parent.add_child(sun)
+	sun_ref = sun
 
 
 # ---------- prozedurale Texturen (keine Dateien nötig) ----------
@@ -509,7 +522,10 @@ func _init(r: Node = null) -> void:
 func _ready() -> void:
 	if race == null:
 		return
-	apply_global(get_viewport())
+	apply_global()
+	var game := get_node_or_null("/root/Game")
+	if game != null and game.has_signal("gfx_changed"):
+		game.gfx_changed.connect(Visuals.refresh_env)
 	_weather_fx()
 	_start_music()
 	var eng: AudioStream = _stream(SND_ENGINE, true)
@@ -529,7 +545,7 @@ func _ready() -> void:
 				k.node.add_child(a3)
 				p = a3
 			p.stream = eng
-			p.bus = "Master"
+			p.bus = bus("Effekte")
 			if p.get_parent() == null:
 				add_child(p)
 			p.play(randf() * 0.5)
@@ -539,6 +555,7 @@ func _ready() -> void:
 		_skid = AudioStreamPlayer.new()
 		_skid.stream = sk
 		_skid.volume_db = -80.0
+		_skid.bus = bus("Effekte")
 		add_child(_skid)
 		_skid.play()
 	var im: AudioStream = _stream(SND_IMPACT, false)
@@ -546,8 +563,14 @@ func _ready() -> void:
 		for i in 4:
 			var a := AudioStreamPlayer.new()
 			a.stream = im
+			a.bus = bus("Effekte")
 			add_child(a)
 			_impact_pool.append(a)
+
+
+## Audio-Bus aus den Einstellungen (Musik, Effekte, Sprecher), sonst Master
+static func bus(n: String) -> StringName:
+	return StringName(n) if AudioServer.get_bus_index(n) >= 0 else &"Master"
 
 
 ## Streckenmusik: res://assets/music/<biome>.ogg (Schleife), fehlt sie, bleibt es still.
@@ -563,6 +586,7 @@ func _start_music() -> void:
 	_music = AudioStreamPlayer.new()
 	_music.stream = st
 	_music.volume_db = MUSIC_DB
+	_music.bus = bus("Musik")
 	add_child(_music)
 	_music.play()
 
@@ -667,7 +691,11 @@ func _weather_fx() -> void:
 		return
 	for g in ["road", "road_soft", "kerbs", "road_lines", "road_edge"]:
 		for n in race.get_tree().get_nodes_in_group(g):
-			if n is GeometryInstance3D and n.material_override is BaseMaterial3D:
+			if n is GeometryInstance3D and n.material_override is ShaderMaterial:
+				var smw: ShaderMaterial = n.material_override.duplicate()
+				smw.set_shader_parameter("wet", 0.55)
+				n.material_override = smw
+			elif n is GeometryInstance3D and n.material_override is BaseMaterial3D:
 				var m: BaseMaterial3D = n.material_override.duplicate()
 				m.roughness = 0.12 if g != "road_edge" else 0.45
 				m.albedo_color = m.albedo_color.darkened(0.3)

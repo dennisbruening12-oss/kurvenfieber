@@ -61,6 +61,7 @@ static func start_menu_music(tree: SceneTree) -> void:
 	p.name = "MenuMusic"
 	p.stream = st
 	p.volume_db = -8.0
+	p.bus = Visuals.bus("Musik")
 	tree.root.add_child.call_deferred(p)
 	p.autoplay = true
 

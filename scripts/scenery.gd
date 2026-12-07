@@ -25,7 +25,7 @@ const TEX := {
 const BIOMES := {
 	"alpin": {"rock": Color(1.0, 1.0, 1.0), "grass": "", "height": 1.0, "snow": 78.0, "terrace": 0.0, "trees": 0.55, "ridge": 0.0045, "flat": 20.0, "ramp": 80.0, "forest": "pine", "rocks": 1.0},
 	"wald": {"rock": Color(0.95, 0.95, 0.9), "grass": "4c7a36", "height": 0.62, "snow": 999.0, "terrace": 0.0, "trees": 0.95, "ridge": 0.004, "flat": 18.0, "ramp": 70.0, "forest": "mixed", "rocks": 0.3, "floor": 0.3},
-	"canyon": {"rock": Color(1.25, 0.72, 0.5), "grass": "a08c52", "height": 0.85, "snow": 999.0, "terrace": 9.0, "trees": 0.06, "ridge": 0.006, "strata": 1.0, "flat": 20.0, "ramp": 80.0, "forest": "pine", "rocks": 1.0},
+	"canyon": {"rock": Color(1.25, 0.72, 0.5), "grass": "8c5e40", "height": 0.85, "snow": 999.0, "terrace": 9.0, "trees": 0.06, "ridge": 0.006, "strata": 1.0, "flat": 20.0, "ramp": 80.0, "forest": "pine", "rocks": 1.0},
 	"hochgebirge": {"rock": Color(0.92, 0.95, 1.0), "grass": "4f7a45", "height": 1.7, "snow": 52.0, "terrace": 0.0, "trees": 0.35, "ridge": 0.0035, "flat": 20.0, "ramp": 80.0, "forest": "pine", "rocks": 1.0},
 	"kueste": {"rock": Color(1.08, 1.0, 0.9), "grass": "7f9a4e", "height": 0.55, "snow": 999.0, "terrace": 0.0, "trees": 0.3, "ridge": 0.005, "flat": 24.0, "ramp": 70.0, "forest": "palm", "rocks": 0.6, "sea": true},
 	"hafen": {"rock": Color(1.0, 1.0, 1.0), "grass": "6f8a50", "height": 0.18, "snow": 999.0, "terrace": 0.0, "trees": 0.03, "ridge": 0.003, "flat": 150.0, "ramp": 120.0, "forest": "maple", "rocks": 0.0, "sea": true, "ground": "paved", "paved_r": 70.0},
@@ -113,7 +113,22 @@ func _run() -> void:
 
 # ---------- Meer: auf welcher Seite liegt es? ----------
 func _side_type(pth: Track, i: int, side: float) -> String:
+	if pit_zone(pth, i, side):
+		return "boxenmauer"   # dort liegt die Boxengasse: keine Felswand, kein Abhang
 	return pth.BL[i] if side < 0.0 else pth.BR[i]
+
+
+## Liegt Punkt i der Hauptlinie auf der Seite der Boxengasse (inkl. Ein-/Ausfahrt)?
+static func pit_zone(pth: Track, i: int, side: float) -> bool:
+	if pth.pit == null or pth.is_pit or signf(side) != signf(pth.pit_side):
+		return false
+	var pd = pth.layout.get("pit")
+	if not (pd is Dictionary):
+		return false
+	var a: float = float(pd["from"])
+	var b: float = float(pd["to"])
+	var f: float = pth.SS[i] / pth.L
+	return fposmod(f - a + 0.004, 1.0) <= fposmod(b - a, 1.0) + 0.008
 
 
 func _sea_side() -> void:
@@ -273,7 +288,9 @@ func _heights() -> void:
 			var ridge := noise.get_noise_2d(wx, wz) * 0.5 + 0.5
 			var mountain := (18.0 + ridge * ridge * 95.0 + minf(d, 400.0) * 0.12) * hm
 			if terr > 0.0:
-				mountain = floorf(mountain / terr) * terr + smoothstep(0.0, 1.0, fposmod(mountain, terr) / terr) * terr * 0.35
+				# Gesteinsstufen, aber ohne ganz flache Simse (die wirkten bei feinem Raster wie Scherben)
+				var stepped := floorf(mountain / terr) * terr + smoothstep(0.0, 1.0, fposmod(mountain, terr) / terr) * terr
+				mountain = lerpf(mountain, stepped, 0.5)
 			mountain += detail.get_noise_2d(wx, wz) * 4.0 * clampf(hm * 1.5, 0.3, 1.0)
 			var fz := flat
 			var rp := ramp
@@ -456,6 +473,8 @@ func _terrain_mat() -> ShaderMaterial:
 	sm.set_shader_parameter("rock_tint", biome.rock)
 	sm.set_shader_parameter("snow_h", biome.snow)
 	sm.set_shader_parameter("strata", biome.get("strata", 0.0))
+	if bname == "canyon":
+		sm.set_shader_parameter("sand_col", Color(0.74, 0.47, 0.32))   # roter Wüstensand statt hellem Strand
 	var el = parent.get("env_layout")
 	if (el is Dictionary and el.get("night", false)) or T.layout.get("night", false):
 		sm.set_shader_parameter("grass_col", Color(gc).darkened(0.2))

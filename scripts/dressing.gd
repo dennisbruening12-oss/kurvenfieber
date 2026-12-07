@@ -44,6 +44,7 @@ func _run() -> void:
 	if bname == "kueste":
 		_palms()
 	_flush()
+	Edges.build(race, T, S)
 	Grass.build(race, T, S, placed)
 
 
