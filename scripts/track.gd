@@ -176,6 +176,12 @@ func _make_pit(pd: Dictionary) -> void:
 		var mid := u > pit.join and u < pit.L - pit.join
 		var inner := (PIT_HW + 0.4) if mid else 0.0
 		var outer := PIT_HW + 1.2 if mid else WALL
+		# Ausfahrt: Leitplanke bis zur Fahrbahn, damit man nicht vorher abkürzt
+		var gx := _exit_guard(pit.L - u)
+		if not mid and u > pit.L * 0.5 and gx > 0.0:
+			mid = true
+			inner = gx
+			outer = PIT_HW + 1.2
 		if pit_side > 0.0:
 			pit.WL[i] = inner
 			pit.WR[i] = outer
@@ -194,21 +200,41 @@ func _make_pit(pd: Dictionary) -> void:
 	box_spot = pit.point_at(pit_box_s)
 	# Hauptlinie: Trennwand zur Boxengasse im Mittelteil
 	var j0 := idx_at(a + pit.join)
-	var j1 := idx_at(b - pit.join)
+	var j1 := idx_at(b - 3.0)
 	var i := j0
 	var guard := 0
 	while i != j1 and guard < N:
+		var wv: float = BOUNDS["boxenmauer"][0]
+		var to_end := fposmod(b - SS[i], L)
+		if to_end < pit.join:
+			var gx := _exit_guard(to_end)
+			if gx <= 0.0:
+				i = (i + 1) % N
+				guard += 1
+				continue
+			wv = _exit_off(to_end) - gx
 		if pit_side > 0.0:
-			WR[i] = BOUNDS["boxenmauer"][0]
+			WR[i] = wv
 			FR[i] = 0.0
 			BR[i] = "boxenmauer"
 		else:
-			WL[i] = BOUNDS["boxenmauer"][0]
+			WL[i] = wv
 			FL[i] = 0.0
 			BL[i] = "boxenmauer"
 		i = (i + 1) % N
 		guard += 1
 
+
+# Versatz der Gasse kurz vor ihrem Ende (d = Meter bis zum Ende)
+static func _exit_off(d: float) -> float:
+	return PIT_OFF * _ramp(d / PIT_RAMP)
+
+# Abstand Gassenmitte -> Trennplanke an der Ausfahrt (0 = offen)
+static func _exit_guard(d: float) -> float:
+	var off := _exit_off(d)
+	var main_w := maxf(off - PIT_HW - 0.4, HW + 0.2)
+	var x := off - main_w
+	return x if x >= 1.2 else 0.0
 
 static func _ramp(x: float) -> float:
 	x = clampf(x, 0.0, 1.0)

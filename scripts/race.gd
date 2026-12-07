@@ -107,6 +107,7 @@ class Kart:
 	var slow := 0.0       # Nagelband: platte Reifen
 	var magnet := 0.0     # Magnet zieht zum Vordermann
 	var fog := 0.0        # steckt in der Nebelwand
+	var rev_hold := 0.0   # so lange steht der Fahrer schon auf der Bremse (Rückwärtsgang)
 	var trap_go := false  # KI: fährt gerade auf einen Fallen-Pfosten zu
 	var trap_aim := false
 	var trap_for := -1.0
@@ -191,6 +192,9 @@ var autopilot := false
 var box_s := 0.0
 var cam: Camera3D
 var cam_yaw := 0.0
+var cam_look := 0.0      # Umschau-Winkel (rechter Stick)
+const CAM_BACK := 6.3    # Abstand der Verfolgerkamera (vorher 8,6: Auto wirkte zu klein)
+const CAM_UP := 2.35
 var cam_pos := Vector3.ZERO
 var hud: Hud
 var sfx: Visuals
@@ -236,7 +240,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	cam_yaw = me.a
-	cam_pos = Vector3(me.pos.x, 0, me.pos.y) - Vector3(cos(me.a), 0, sin(me.a)) * 8.6 + Vector3.UP * 3.4
+	cam_pos = Vector3(me.pos.x, 0, me.pos.y) - Vector3(cos(me.a), 0, sin(me.a)) * CAM_BACK + Vector3.UP * CAM_UP
 	sfx = Visuals.new(self)
 	add_child(sfx)
 	hud = Hud.new()
@@ -291,7 +295,7 @@ func _warp() -> void:
 		step(1.0 / 120.0)
 		n += 1
 	cam_yaw = me.a
-	cam_pos = Vector3(me.pos.x, me.y, me.pos.y) - Vector3(cos(me.a), 0, sin(me.a)) * 8.6 + Vector3.UP * 3.4
+	cam_pos = Vector3(me.pos.x, me.y, me.pos.y) - Vector3(cos(me.a), 0, sin(me.a)) * CAM_BACK + Vector3.UP * CAM_UP
 	set_physics_process(false)   # Bild einfrieren, Foto im nächsten Frame
 
 
@@ -676,8 +680,14 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		if br > 0.0:
 			if k.sp > 0.0:
 				k.sp = maxf(0.0, k.sp - BRK * br * dt)
+				k.rev_hold = 0.0
 			else:
-				k.sp = maxf(-9.75, k.sp - 19.5 * br * dt)
+				# erst nach kurzem Halten im Stand langsam rückwärts
+				k.rev_hold += dt
+				if k.rev_hold > 0.35:
+					k.sp = maxf(-8.5, k.sp - 12.0 * br * dt)
+		else:
+			k.rev_hold = 0.0
 		if th == 0.0 and br == 0.0:
 			k.sp -= signf(k.sp) * minf(absf(k.sp), (5.25 + absf(k.sp) * 0.4) * dt)
 		var f := clampf(absf(k.sp) / 9.0, 0.0, 1.0)
@@ -767,15 +777,16 @@ func _vertical(k: Kart, dt: float) -> void:
 		return
 	var v := (gnd - k.hy) / dt
 	# Boden fällt schneller weg, als die Schwerkraft das Auto nach unten zieht (Schanzenkante, Kuppe): abheben
-	if k.gv - v > 3.0 and k.gv > 1.2 and absf(k.sp) > 8.0:
+	if k.gv - v > 3.0 and k.gv > 1.2 and absf(k.sp) > 8.0 and k.gv < absf(k.sp) * 0.5:
 		k.hop = true
-		k.hv = k.gv
+		k.hv = minf(k.gv, 9.0)   # nie höher als eine Schanze hergibt
 		k.air_t = 0.0
 		k.jumps += 1
 		k.drift = false
 		k.hy += k.hv * dt
 		return
-	k.gv = v if absf(v) < 60.0 else 0.0
+	# Sprünge im Boden (Pfadwechsel, Brücken, Rampenkante) zählen nicht als Steiggeschwindigkeit
+	k.gv = v if absf(v) < minf(14.0, absf(k.sp) * 0.5 + 1.0) else 0.0
 	k.hy = gnd
 
 
@@ -814,7 +825,7 @@ func _kart_ahead(k: Kart, maxd: float) -> Kart:
 
 
 func respawn_in_box(k: Kart) -> void:
-	# Zurück in die Box, langsam einblenden, Sprit voll. Zählt nicht als Pflichtstopp, kein Boost.
+	# Zurück in die Box: vollgetankt, repariert, zählt als Pflichtstopp. Kein Boost.
 	k.strands += 1
 	var pit := T.pit
 	if box_s > T.L * 0.5:
@@ -838,6 +849,8 @@ func respawn_in_box(k: Kart) -> void:
 	k.sp = 0.0
 	k.fuel = 100.0
 	k.fuel_line = -1.0
+	k.dmg = 0.0
+	k.stops += 1
 	k.s = box_s
 	k.ghost = 2.0
 	k.serviced = true
@@ -846,7 +859,7 @@ func respawn_in_box(k: Kart) -> void:
 	k.mode = "pit"
 	k.route = pit
 	_ground(k)
-	say(k, "Neu in der Box: vollgetankt", 1.6)
+	say(k, "Neu in der Box: vollgetankt und repariert", 1.6)
 
 
 func respawn_on_track(k: Kart) -> void:
@@ -1173,9 +1186,21 @@ func collide() -> void:
 					A.sp = A.vel.dot(Vector2(cos(A.a), sin(A.a)))
 					B.sp = B.vel.dot(Vector2(cos(B.a), sin(B.a)))
 					var dm := maxf(0.0, -rv - 5.25) * 0.67
+					# Heck gerammt: das vordere Auto dreht sich weg (wie beim echten Rempler)
+					var fa := Vector2(cos(A.a), sin(A.a))
+					var fb := Vector2(cos(B.a), sin(B.a))
+					if -rv > 6.0 and n.dot(fb) > 0.6 and B.spin <= 0.0:
+						hit(B, dm * 0.5, 0.55)
+						say(B, "Von hinten gerammt!", 1.0)
+						dm = 0.0
+					elif -rv > 6.0 and (-n).dot(fa) > 0.6 and A.spin <= 0.0:
+						hit(A, dm * 0.5, 0.55)
+						say(A, "Von hinten gerammt!", 1.0)
+						dm = 0.0
 					if dm > 0.0:
 						hit(A, dm, 0.0)
 						hit(B, dm, 0.0)
+					if -rv > 5.25:
 						burst((A.pos + B.pos) * 0.5, 0.7, Color("ffd27a"), 10)
 
 
@@ -1639,14 +1664,27 @@ func _process(delta: float) -> void:
 	# Verfolgerkamera
 	if me.spin <= 0.0 and me.strand <= 0.0 and me.fall <= 0.0:
 		cam_yaw = lerp_angle(cam_yaw, me.ra if me.sp >= -1.0 else me.ra, 1.0 - exp(-5.0 * delta))
-	var fwd := Vector3(cos(cam_yaw), 0, sin(cam_yaw))
+	# Umschauen mit dem rechten Stick (ganz zur Seite = nach hinten), federt beim Loslassen zurück
+	var rx := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
+	var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
+	var look_t := 0.0
+	if Vector2(rx, ry).length() > 0.25:
+		look_t = clampf(rx, -1.0, 1.0) * PI * 0.97 if absf(rx) > 0.2 else 0.0
+		if ry > 0.6 and absf(rx) < 0.5:
+			look_t = PI   # Stick nach unten: direkt nach hinten
+	if Input.is_action_pressed("look_back"):
+		look_t = PI
+	cam_look = lerp_angle(cam_look, look_t, 1.0 - exp(-(12.0 if look_t != 0.0 else 9.0) * delta))
+	var fwd := Vector3(cos(cam_yaw + cam_look), 0, sin(cam_yaw + cam_look))
 	var kp := Vector3(me.rpos.x, me.y if me.fall <= 0.0 else maxf(me.y, me.path.H[me.ti] + 2.0), me.rpos.y)
-	var target := kp - fwd * 8.6 + Vector3.UP * 3.4
+	var target := kp - fwd * CAM_BACK + Vector3.UP * CAM_UP
 	if me.fall > 0.0:
 		target = cam_pos
-	cam_pos = cam_pos.lerp(target, 1.0 - exp(-8.0 * delta))
+	cam_pos = cam_pos.lerp(target, 1.0 - exp(-(10.0 if absf(cam_look) > 0.05 else 8.0) * delta))
+	if absf(cam_look) > 0.3:
+		cam_pos = target   # beim Umschauen ohne Nachziehen
 	cam.global_position = cam_pos
-	cam.look_at(kp + fwd * 3.0 + Vector3.UP * 0.8)
+	cam.look_at(kp + fwd * 3.0 + Vector3.UP * 1.0)
 	var want_fov := 68.0 + absf(me.sp) / MAXSP * 10.0 + (8.0 if me.boost > 0.0 else 0.0)
 	cam.fov = lerpf(cam.fov, want_fov, 1.0 - exp(-4.0 * delta))
 
@@ -1664,7 +1702,7 @@ func _preview_cam(delta: float) -> void:
 	var fwd := Vector3(cos(me.a), 0, sin(me.a))
 	var kp := Vector3(me.pos.x, me.y, me.pos.y)
 	cam_yaw = me.a
-	cam_pos = kp - fwd * 8.6 + Vector3.UP * 3.4
+	cam_pos = kp - fwd * CAM_BACK + Vector3.UP * CAM_UP
 	var skip := Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("item")
 	if preview.update(cam, minf(delta, 1.0 / 30.0), cam_pos, kp + fwd * 3.0 + Vector3.UP * 0.8) or (skip and preview.t > 0.4):
 		state = "count"
@@ -2113,7 +2151,7 @@ func build_world() -> void:
 			if gift_scene != null:
 				b.node.add_child(gift_scene.instantiate())
 				b.own_spin = true
-				b.node.position.y = b.y
+				b.node.position.y = b.y + 1.0   # Modell ist um seine Mitte gebaut: schwebt über der Fahrbahn
 			else:
 				b.node.add_child(mesh_inst(_box(1.1, 1.1, 1.1), bm))
 				var q := Label3D.new()

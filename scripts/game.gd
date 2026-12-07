@@ -114,9 +114,69 @@ func _setup_input() -> void:
 	# Menüs: Kreuz/A bestätigt, Kreis/B zurück (zusätzlich zu Enter/Esc)
 	InputMap.action_add_event("ui_accept", _jb(JOY_BUTTON_A))
 	InputMap.action_add_event("ui_cancel", _jb(JOY_BUTTON_B))
+	# Linker Stick: eigene Menü-Navigation (ein Schritt pro Ausschlag, langsame Wiederholung)
+	for a in ["ui_up", "ui_down", "ui_left", "ui_right"]:
+		for ev in InputMap.action_get_events(a):
+			if ev is InputEventJoypadMotion:
+				InputMap.action_erase_event(a, ev)
 	var alt_enter := _key(KEY_ENTER)
 	alt_enter.alt_pressed = true
 	_act("toggle_fullscreen", [_key(KEY_F11), alt_enter], 0.5)
+
+
+var _nav_dir := ""
+var _nav_t := 0.0
+const NAV_ON := 0.55
+const NAV_OFF := 0.3
+
+
+func _process(dt: float) -> void:
+	_stick_nav(dt)
+
+
+func _stick_nav(dt: float) -> void:
+	if get_viewport().gui_get_focus_owner() == null:
+		_nav_dir = ""
+		return
+	var x := 0.0
+	var y := 0.0
+	for d in Input.get_connected_joypads():
+		var jx := Input.get_joy_axis(d, JOY_AXIS_LEFT_X)
+		var jy := Input.get_joy_axis(d, JOY_AXIS_LEFT_Y)
+		if absf(jx) > absf(x):
+			x = jx
+		if absf(jy) > absf(y):
+			y = jy
+	var dir := ""
+	var lim := NAV_OFF if _nav_dir != "" else NAV_ON
+	if maxf(absf(x), absf(y)) >= lim:
+		if absf(y) >= absf(x):
+			dir = "ui_down" if y > 0.0 else "ui_up"
+		else:
+			dir = "ui_right" if x > 0.0 else "ui_left"
+	if dir == "":
+		_nav_dir = ""
+		return
+	if dir != _nav_dir:
+		_nav_dir = dir
+		_nav_t = 0.45
+		_nav_send(dir)
+		return
+	_nav_t -= dt
+	if _nav_t <= 0.0:
+		_nav_t = 0.16
+		_nav_send(dir)
+
+
+func _nav_send(a: String) -> void:
+	var ev := InputEventAction.new()
+	ev.action = a
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	var up := InputEventAction.new()
+	up.action = a
+	up.pressed = false
+	Input.parse_input_event(up)
 
 
 func _act(action: String, events: Array, dz: float) -> void:
@@ -402,7 +462,7 @@ func save_settings() -> void:
 	c.set_value("race", "cup", cup_sel)
 	c.set_value("race", "weather", weather)
 	c.set_value("garage", "credits", credits)
-	c.set_value("settings", "binds_v2", binds)
+	c.set_value("settings", "binds_v3", binds)
 	c.set_value("settings", "vol", vol)
 	c.set_value("settings", "gfx", gfx)
 	c.set_value("garage", "upgrades", upgrades)
@@ -430,7 +490,7 @@ func load_settings() -> void:
 		cup_best = c.get_value("story", "cup_best", {})
 		cup_sel = clampi(c.get_value("race", "cup", 0), 0, CUP_NAMES.size() - 1)
 		credits = maxi(0, c.get_value("garage", "credits", START_CREDITS))
-		binds = Controls.complete(c.get_value("settings", "binds_v2", Controls.defaults()))
+		binds = Controls.complete(c.get_value("settings", "binds_v3", Controls.defaults()))  # v3: Drift Viereck/L1, Gadget L3/Kreis (07.12.)
 		var vl: Dictionary = c.get_value("settings", "vol", {})
 		for k in vol:
 			vol[k] = clampf(float(vl.get(k, vol[k])), 0.0, 1.0)
