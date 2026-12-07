@@ -1,53 +1,87 @@
 class_name Scenery
 extends RefCounted
-## Landschaft um die Strecke: Berge (Gelände mit Gras, Fels, Schnee), Tunnel, Felsen, Nadelbäume.
-## Wird pro Strecke aus der Mittellinie erzeugt, nichts davon beeinflusst die Fahrphysik.
+## Landschaft um die Strecke: Gelände (Berge, Hügel, Stadtboden, Strand, Meer), Tunnel, Seen,
+## Felsen und Bäume. Gilt für alle Pfade (Hauptlinie, Abzweigungen, Boxengasse).
+## Nichts davon beeinflusst die Fahrphysik. Stadt-, Hafen- und Autobahn-Ausstattung baut dressing.gd.
 
 const CELL := 5.0          # Rasterweite des Geländes (m)
 const MARGIN := 420.0      # so weit reicht das Gelände über die Strecke hinaus
-const CORRIDOR := 13.0     # bis hierhin (ab Mittellinie) bleibt das Gelände offen (Fahrbahn, Kiesbett)
-const FLAT := 20.0         # bis hierhin flach, danach steigen die Berge an
-const RAMP := 80.0         # über diese Strecke wachsen die Berge auf volle Höhe
+const CORRIDOR := 13.0     # bis hierhin (ab Mittellinie) bleibt das Gelände unter der Fahrbahn
+const REACH := 115.0       # Reichweite des Abstandsfeldes
 const TUN_W := 11.8        # halbe Tunnelbreite
 const TUN_H := 8.5         # Tunnelhöhe in der Mitte
+const SEA_Y := -1.6        # Meeresspiegel (Küste, Hafen)
+const SEA_BED := -11.0
 const ROCK_PATH := "res://assets/scenery/rock_1.glb"
-const TEX_ROCK := "res://assets/textures/rock.png"
-const TEX_GRASS := "res://assets/textures/grass.png"
-
-
-## Gebirgsarten: Farben, Höhe, Schneegrenze, Terrassen (Canyon), Baumdichte
-const BIOMES := {
-	"alpin": {"rock": Color(1.0, 1.0, 1.0), "grass": "", "height": 1.0, "snow": 78.0, "terrace": 0.0, "trees": 0.55, "ridge": 0.0045},
-	"canyon": {"rock": Color(1.25, 0.72, 0.5), "grass": "a08c52", "height": 0.85, "snow": 999.0, "terrace": 9.0, "trees": 0.06, "ridge": 0.006, "strata": 1.0},
-	"hochgebirge": {"rock": Color(0.92, 0.95, 1.0), "grass": "4f7a45", "height": 1.7, "snow": 52.0, "terrace": 0.0, "trees": 0.35, "ridge": 0.0035},
+const TEX := {
+	"rock": "res://assets/textures/rock.png", "grass": "res://assets/textures/grass.png",
+	"paved": "res://assets/textures/concrete.jpg", "cobble": "res://assets/textures/cobble.jpg",
+	"sand": "res://assets/textures/sand.jpg", "forest": "res://assets/textures/forest_floor.jpg",
 }
+
+## Landschaftsarten
+## height: Berghöhe, flat/ramp: ab wann und wie schnell das Gelände ansteigt, ridge: Größe der Bergzüge,
+## ground: Boden nahe der Straße (grass/paved/cobble), forest: Baumart, trees: Dichte, rocks: Felsdichte
+const BIOMES := {
+	"alpin": {"rock": Color(1.0, 1.0, 1.0), "grass": "", "height": 1.0, "snow": 78.0, "terrace": 0.0, "trees": 0.55, "ridge": 0.0045, "flat": 20.0, "ramp": 80.0, "forest": "pine", "rocks": 1.0},
+	"wald": {"rock": Color(0.95, 0.95, 0.9), "grass": "4c7a36", "height": 0.62, "snow": 999.0, "terrace": 0.0, "trees": 0.95, "ridge": 0.004, "flat": 18.0, "ramp": 70.0, "forest": "mixed", "rocks": 0.3, "floor": 0.3},
+	"canyon": {"rock": Color(1.25, 0.72, 0.5), "grass": "a08c52", "height": 0.85, "snow": 999.0, "terrace": 9.0, "trees": 0.06, "ridge": 0.006, "strata": 1.0, "flat": 20.0, "ramp": 80.0, "forest": "pine", "rocks": 1.0},
+	"hochgebirge": {"rock": Color(0.92, 0.95, 1.0), "grass": "4f7a45", "height": 1.7, "snow": 52.0, "terrace": 0.0, "trees": 0.35, "ridge": 0.0035, "flat": 20.0, "ramp": 80.0, "forest": "pine", "rocks": 1.0},
+	"kueste": {"rock": Color(1.08, 1.0, 0.9), "grass": "7f9a4e", "height": 0.55, "snow": 999.0, "terrace": 0.0, "trees": 0.3, "ridge": 0.005, "flat": 24.0, "ramp": 70.0, "forest": "palm", "rocks": 0.6, "sea": true},
+	"hafen": {"rock": Color(1.0, 1.0, 1.0), "grass": "6f8a50", "height": 0.18, "snow": 999.0, "terrace": 0.0, "trees": 0.03, "ridge": 0.003, "flat": 150.0, "ramp": 120.0, "forest": "maple", "rocks": 0.0, "sea": true, "ground": "paved", "paved_r": 70.0},
+	"autobahn": {"rock": Color(1.0, 1.0, 1.0), "grass": "5f8f42", "height": 0.32, "snow": 999.0, "terrace": 0.0, "trees": 0.35, "ridge": 0.003, "flat": 45.0, "ramp": 110.0, "forest": "mixed", "rocks": 0.15, "fields": 1.0},
+	"altstadt": {"rock": Color(1.0, 0.97, 0.92), "grass": "5a8a45", "height": 0.22, "snow": 999.0, "terrace": 0.0, "trees": 0.25, "ridge": 0.004, "flat": 90.0, "ramp": 120.0, "forest": "maple", "rocks": 0.0, "ground": "cobble", "paved_r": 34.0, "city": true},
+	"stadt_nacht": {"rock": Color(0.9, 0.9, 0.95), "grass": "3e5a3a", "height": 0.2, "snow": 999.0, "terrace": 0.0, "trees": 0.08, "ridge": 0.003, "flat": 140.0, "ramp": 150.0, "forest": "maple", "rocks": 0.0, "ground": "paved", "paved_r": 40.0, "city": true},
+	"hauptstadt": {"rock": Color(1.0, 1.0, 1.0), "grass": "54884a", "height": 0.25, "snow": 999.0, "terrace": 0.0, "trees": 0.15, "ridge": 0.003, "flat": 130.0, "ramp": 150.0, "forest": "maple", "rocks": 0.0, "ground": "paved", "paved_r": 38.0, "city": true},
+}
+
+const F_TUNNEL := 1
+const F_GAP := 2
+const F_BRIDGE := 4
+const F_SEA := 8
+const F_OPEN := 16
+const F_FELS := 32
+const F_FLAT := 64
+const F_STRAND := 128
 
 var T: Track
 var biome: Dictionary
-var water := PackedFloat32Array()   # pro Streckenpunkt: Wasserspiegel oder NAN
-var gap := PackedByteArray()        # pro Streckenpunkt: 1 = Kanonen-Sprung (Schlucht)
+var bname := "alpin"
 var parent: Node3D
+var all_paths: Array[Track] = []
 var nx := 0
 var nz := 0
 var x0 := 0.0
 var z0 := 0.0
 var hgt := PackedFloat32Array()
 var dist := PackedFloat32Array()
-var near := PackedInt32Array()
-var tunnel := PackedByteArray()   # pro Streckenpunkt: 1 = im Tunnel
+var nh := PackedFloat32Array()     # Höhe des nächsten Fahrbahnpunkts
+var nlow := PackedFloat32Array()   # tiefste Fahrbahn in der Nähe (unter Brücken)
+var nflag := PackedInt32Array()
+var nwat := PackedFloat32Array()   # Wasserspiegel des nächsten Punkts (See) oder NAN
+var mask := PackedColorArray()     # Bodenarten: r gepflastert, g Sand, b Waldboden/Acker
 var noise := FastNoiseLite.new()
+var parcels := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
+var sea := false
+var sea_c := Vector2.ZERO
+var sea_dir := Vector2.ZERO
+var avg_h := 0.0
 
 
-static func build(p: Node3D, track: Track) -> void:
+static func build(p: Node3D, track: Track) -> Scenery:
 	var s := Scenery.new()
 	s.T = track
 	s.parent = p
 	s._run()
+	return s
 
 
 func _run() -> void:
-	biome = BIOMES.get(T.layout.get("biome", "alpin"), BIOMES["alpin"])
+	bname = T.layout.get("biome", "alpin")
+	biome = BIOMES.get(bname, BIOMES["alpin"])
+	all_paths = T.paths()
+	sea = biome.get("sea", false)
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
 	noise.fractal_octaves = 5
@@ -57,132 +91,258 @@ func _run() -> void:
 	detail.frequency = 0.03
 	detail.fractal_octaves = 3
 	detail.seed = T.title.hash() + 7
-	_mark_tunnels()
-	_mark_ranges()
+	parcels.noise_type = FastNoiseLite.TYPE_CELLULAR
+	parcels.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+	parcels.frequency = 0.011
+	parcels.domain_warp_enabled = true
+	parcels.domain_warp_amplitude = 25.0
+	parcels.seed = T.title.hash() + 3
+	for h in T.H:
+		avg_h += h
+	avg_h /= maxf(1.0, T.N)
+	if sea:
+		_sea_side()
 	_distance_field()
 	_heights()
 	_terrain_mesh()
-	_tunnels()
+	for pth in all_paths:
+		_tunnels(pth)
 	_water()
 	_rocks_and_trees()
 
 
-# ---------- Tunnelabschnitte ----------
-func _mark_tunnels() -> void:
-	tunnel.resize(T.N)
-	tunnel.fill(0)
-	for r in _tunnel_ranges():
-		for i in _range_ids(r[0], r[1]):
-			tunnel[i] = 1
+# ---------- Meer: auf welcher Seite liegt es? ----------
+func _side_type(pth: Track, i: int, side: float) -> String:
+	return pth.BL[i] if side < 0.0 else pth.BR[i]
 
 
-func _tunnel_ranges() -> Array:
-	return T.layout.get("tunnels", [])
-
-
-## Streckenpunkte zwischen zwei Rundenanteilen (mit Umlauf über die Ziellinie)
-func _range_ids(f0: float, f1: float) -> Array[int]:
-	var ids: Array[int] = []
-	var a := T.idx_at(f0 * T.L)
-	var b := T.idx_at(f1 * T.L)
-	var i := a
-	while i != b:
-		ids.append(i)
-		i = (i + 1) % T.N
-	ids.append(b)
-	return ids
-
-
-func _mark_ranges() -> void:
-	water.resize(T.N)
-	water.fill(NAN)
-	gap.resize(T.N)
-	gap.fill(0)
-	for r in T.layout.get("water", []):
-		for i in _range_ids(r[0], r[1]):
-			water[i] = r[2]
-	for r in T.layout.get("cannons", []):
-		for i in _range_ids(r[0], r[1]):
-			gap[i] = 1
+func _sea_side() -> void:
+	# Mittel aller Randpunkte mit Strand/offener Kante/Wasser -> Richtung zum Meer
+	var acc := Vector2.ZERO
+	var cen := Vector2.ZERO
+	var n := 0
+	for i in range(0, T.N, 2):
+		for side: float in [-1.0, 1.0]:
+			var bt := _side_type(T, i, side)
+			if bt in ["strand", "offen", "wasser"]:
+				acc += T.normal_at(i) * side
+				cen += T.P[i]
+				n += 1
+	var bb := T.bounds()
+	if n == 0:
+		sea_dir = Vector2(1, 0)
+		sea_c = Vector2(bb.end.x + 40.0, bb.get_center().y)
+		return
+	sea_dir = acc.normalized() if acc.length() > 0.01 else Vector2(1, 0)
+	sea_c = cen / n
+	# Ebene durch den äußersten Streckenpunkt in Meeresrichtung (das Meer liegt dahinter)
+	var far := -1e9
+	for p in T.P:
+		far = maxf(far, (p - sea_c).dot(sea_dir))
+	sea_c += sea_dir * (far * 0.6)
 
 
 # ---------- Abstand jedes Rasterpunkts zur Strecke ----------
 func _distance_field() -> void:
-	var mn := Vector2(1e9, 1e9)
-	var mx := Vector2(-1e9, -1e9)
-	for p in T.P:
-		mn = Vector2(minf(mn.x, p.x), minf(mn.y, p.y))
-		mx = Vector2(maxf(mx.x, p.x), maxf(mx.y, p.y))
-	x0 = floorf((mn.x - MARGIN) / CELL) * CELL
-	z0 = floorf((mn.y - MARGIN) / CELL) * CELL
-	nx = int((mx.x + MARGIN - x0) / CELL) + 1
-	nz = int((mx.y + MARGIN - z0) / CELL) + 1
-	dist.resize(nx * nz)
+	var bb := T.bounds()
+	x0 = floorf((bb.position.x - MARGIN) / CELL) * CELL
+	z0 = floorf((bb.position.y - MARGIN) / CELL) * CELL
+	nx = int((bb.end.x + MARGIN - x0) / CELL) + 1
+	nz = int((bb.end.y + MARGIN - z0) / CELL) + 1
+	var cnt := nx * nz
+	dist.resize(cnt)
 	dist.fill(1e6)
-	near.resize(nx * nz)
-	near.fill(-1)
-	var R := FLAT + RAMP + 10.0
-	var rc := int(ceilf(R / CELL))
-	for i in range(0, T.N, 2):
-		var p := T.P[i]
-		var cx := int(roundf((p.x - x0) / CELL))
-		var cz := int(roundf((p.y - z0) / CELL))
-		for dz in range(-rc, rc + 1):
-			var z := cz + dz
-			if z < 0 or z >= nz:
-				continue
-			var wz := z0 + z * CELL
-			for dx in range(-rc, rc + 1):
-				var x := cx + dx
-				if x < 0 or x >= nx:
+	nh.resize(cnt)
+	nh.fill(0.0)
+	nlow.resize(cnt)
+	nlow.fill(1e6)
+	nflag.resize(cnt)
+	nflag.fill(0)
+	nwat.resize(cnt)
+	nwat.fill(NAN)
+	var rc := int(ceilf(REACH / CELL))
+	for pth in all_paths:
+		var near_start := 30.0
+		for i in range(0, pth.N, 2):
+			var p := pth.P[i]
+			var nrm := pth.normal_at(i)
+			var flat_here := pth.is_pit or (pth == T and (pth.SS[i] < near_start or pth.SS[i] > pth.L - 60.0))
+			var f0 := 0
+			if pth.TUNNEL[i]:
+				f0 |= F_TUNNEL
+			if pth.GAP[i]:
+				f0 |= F_GAP
+			if pth.BRIDGE[i]:
+				f0 |= F_BRIDGE
+			var cx := int(roundf((p.x - x0) / CELL))
+			var cz := int(roundf((p.y - z0) / CELL))
+			for dz in range(-rc, rc + 1):
+				var z := cz + dz
+				if z < 0 or z >= nz:
 					continue
-				var wx := x0 + x * CELL
-				var d := Vector2(wx - p.x, wz - p.y).length()
-				var k := z * nx + x
-				if d < dist[k]:
-					dist[k] = d
-					near[k] = i
+				var wz := z0 + z * CELL
+				for dx in range(-rc, rc + 1):
+					var x := cx + dx
+					if x < 0 or x >= nx:
+						continue
+					var wx := x0 + x * CELL
+					var v := Vector2(wx - p.x, wz - p.y)
+					var d := v.length()
+					if d > REACH:
+						continue
+					var k := z * nx + x
+					if d < CORRIDOR + 9.0:
+						nlow[k] = minf(nlow[k], pth.H[i])
+					if flat_here and d < 30.0:
+						nflag[k] |= F_FLAT
+					if d < dist[k]:
+						dist[k] = d
+						nh[k] = pth.H[i]
+						var side := 1.0 if v.dot(nrm) >= 0.0 else -1.0
+						var bt := _side_type(pth, i, side)
+						var fl := f0 | (nflag[k] & F_FLAT)
+						if bt == "offen" or bt == "wasser":
+							fl |= F_OPEN
+							if sea:
+								fl |= F_SEA
+						elif bt == "strand":
+							fl |= F_STRAND
+							if sea:
+								fl |= F_SEA
+						elif bt == "fels":
+							fl |= F_FELS
+						nflag[k] = fl
+						nwat[k] = pth.WATER_Y[i] if pth.WATER[i] else NAN
 
 
-func _flat_zone(wx: float, wz: float) -> bool:
-	# Boxengasse, Tribüne und Start-Ziel bleiben flach
-	return wx > Track.PX0 - 25.0 and wx < Track.PX1 + 25.0 and wz > 95.0 and wz < Track.PY1 + 18.0
+## Abstände über die Reichweite hinaus fortsetzen (Chamfer-Verfahren, zwei Durchläufe)
+var far := PackedFloat32Array()
+func _far_distance() -> void:
+	far = dist.duplicate()
+	var dg := CELL * 1.4142
+	for z in nz:
+		for x in nx:
+			var k := z * nx + x
+			var v := far[k]
+			if x > 0: v = minf(v, far[k - 1] + CELL)
+			if z > 0:
+				v = minf(v, far[k - nx] + CELL)
+				if x > 0: v = minf(v, far[k - nx - 1] + dg)
+				if x < nx - 1: v = minf(v, far[k - nx + 1] + dg)
+			far[k] = v
+	for z in range(nz - 1, -1, -1):
+		for x in range(nx - 1, -1, -1):
+			var k := z * nx + x
+			var v := far[k]
+			if x < nx - 1: v = minf(v, far[k + 1] + CELL)
+			if z < nz - 1:
+				v = minf(v, far[k + nx] + CELL)
+				if x < nx - 1: v = minf(v, far[k + nx + 1] + dg)
+				if x > 0: v = minf(v, far[k + nx - 1] + dg)
+			far[k] = v
 
 
 func _heights() -> void:
-	hgt.resize(nx * nz)
+	_far_distance()
+	var cnt := nx * nz
+	hgt.resize(cnt)
+	mask.resize(cnt)
 	var hm: float = biome.height
 	var terr: float = biome.terrace
+	var flat: float = biome.flat
+	var ramp: float = biome.ramp
+	var paved_r: float = biome.get("paved_r", 0.0)
+	var ground: String = biome.get("ground", "grass")
+	var city: bool = biome.get("city", false)
+	var fields: float = biome.get("fields", 0.0)
+	var floor_w: float = biome.get("floor", 0.0)
 	for z in nz:
 		for x in nx:
 			var k := z * nx + x
 			var wx := x0 + x * CELL
 			var wz := z0 + z * CELL
-			var d := dist[k]
-			var ni := near[k]
-			var ridge := noise.get_noise_2d(wx, wz) * 0.5 + 0.5        # 0..1, Grate
+			var d := far[k]
+			var has := dist[k] < 1e5
+			var fl := nflag[k]
+			var base := avg_h
+			if has:
+				base = (nlow[k] if nlow[k] < 1e5 else nh[k]) - 0.06
+				if fl & F_TUNNEL:
+					base = nh[k] - 0.06
+				base = lerpf(base, avg_h, smoothstep(REACH - 45.0, REACH, d))
+			var ridge := noise.get_noise_2d(wx, wz) * 0.5 + 0.5
 			var mountain := (18.0 + ridge * ridge * 95.0 + minf(d, 400.0) * 0.12) * hm
 			if terr > 0.0:
-				# Canyon: Tafelberge mit Stufen
 				mountain = floorf(mountain / terr) * terr + smoothstep(0.0, 1.0, fposmod(mountain, terr) / terr) * terr * 0.35
-			mountain += detail.get_noise_2d(wx, wz) * 4.0
-			var f := smoothstep(FLAT, FLAT + RAMP, d)
-			var in_tunnel := ni >= 0 and tunnel[ni] == 1
-			if in_tunnel and d < FLAT + RAMP:
+			mountain += detail.get_noise_2d(wx, wz) * 4.0 * clampf(hm * 1.5, 0.3, 1.0)
+			var fz := flat
+			var rp := ramp
+			if fl & F_FELS and d < 60.0:
+				# Felswand direkt hinter der Begrenzung
+				fz = Track.WALL + 0.5
+				rp = 26.0
+				mountain = maxf(mountain, 16.0 + ridge * 20.0)
+			var f := smoothstep(fz, fz + rp, d)
+			var in_tunnel := has and (fl & F_TUNNEL) != 0
+			if in_tunnel and d < 70.0:
 				f = 1.0
-				mountain = maxf(mountain, TUN_H + 10.0 + (d - CORRIDOR) * 0.6)
-			if _flat_zone(wx, wz) and not in_tunnel:
+				if city or hm < 0.45:
+					mountain = maxf(mountain, TUN_H + 2.5 + maxf(0.0, d - 30.0) * 0.2)
+				else:
+					mountain = maxf(mountain, TUN_H + 10.0 + (d - CORRIDOR) * 0.6)
+			if fl & F_FLAT and not in_tunnel:
 				f = 0.0
-			var h := f * mountain - 0.06
-			if ni >= 0 and not is_nan(water[ni]):
-				# Seebecken: Grund folgt der abgesenkten Fahrbahn, Ufer steigt langsam an
-				var bed: float = minf(T.H[ni], water[ni] - 2.0) - 0.4
+			var h := base + f * mountain - 0.06
+			# offene Kante (ohne Meer): Böschung fällt ab
+			if has and (fl & F_OPEN) and not (fl & F_SEA) and not in_tunnel:
+				var drop := 9.0 * smoothstep(Track.FALL - 0.5, Track.FALL + 7.0, d) * (1.0 - smoothstep(45.0, 80.0, d))
+				h -= drop
+			# See
+			if has and not is_nan(nwat[k]):
+				var wl: float = nwat[k]
+				var bed: float = minf(nh[k], wl - 2.0) - 0.4
 				var shore := smoothstep(CORRIDOR, CORRIDOR + 70.0, d)
-				h = lerpf(bed, maxf(h, water[ni] + 1.5), shore)
-			if ni >= 0 and gap[ni] == 1 and d < 60.0:
-				# Schlucht unter dem Kanonen-Sprung
+				h = lerpf(bed, maxf(h, wl + 1.5), shore)
+			# Schlucht unter einem Kanonen-Sprung
+			if has and (fl & F_GAP) and d < 60.0:
 				h = lerpf(-48.0, h, smoothstep(22.0, 60.0, d))
+			# Meer
+			var sand := 0.0
+			if sea:
+				var sw := 0.0
+				var hp := smoothstep(-25.0, 35.0, (Vector2(wx, wz) - sea_c).dot(sea_dir))
+				if has:
+					if fl & F_STRAND:
+						sw = smoothstep(Track.HW + 6.0, Track.HW + 60.0, d)
+						sand = 1.0 - smoothstep(Track.HW + 50.0, Track.HW + 75.0, d)
+					elif fl & F_SEA:
+						sw = smoothstep(Track.FALL, Track.FALL + 9.0, d)
+					sw = maxf(sw, hp * smoothstep(REACH - 40.0, REACH, d))
+				else:
+					sw = hp
+				if (fl & F_FLAT) and d < 30.0:
+					sw = 0.0
+				if sw > 0.0:
+					var bed2 := SEA_BED if not (fl & F_STRAND) else lerpf(SEA_Y + 0.4, SEA_BED, smoothstep(Track.HW + 40.0, Track.HW + 90.0, d))
+					h = lerpf(h, bed2, sw)
+				sand = maxf(sand, 1.0 - smoothstep(SEA_Y + 0.6, SEA_Y + 2.6, h))
+				if bname == "hafen":
+					sand *= 0.0
 			hgt[k] = h
+			# Bodenarten
+			var paved := 0.0
+			if ground != "grass" and has:
+				paved = 1.0 - smoothstep(paved_r - 8.0, paved_r + 4.0, d + detail.get_noise_2d(wx * 2.0, wz * 2.0) * 6.0)
+			if fl & F_FLAT and d < 26.0:
+				paved = maxf(paved, 1.0 if ground != "grass" else 0.0)
+			var soil := 0.0
+			if floor_w > 0.0:
+				soil = clampf(detail.get_noise_2d(wx * 0.7, wz * 0.7) * 2.0 + floor_w - 0.2, 0.0, 1.0) * (1.0 - paved)
+			if fields > 0.0 and d > 28.0:
+				# Felder: unregelmäßige Parzellen (Zellrauschen), etwa jede dritte ist ein Acker
+				if parcels.get_noise_2d(wx, wz) > 0.35:
+					soil = maxf(soil, 0.85 * smoothstep(28.0, 40.0, d))
+			mask[k] = Color(paved, sand, soil, 0.0)
 
 
 ## Geländehöhe an einer Weltposition (bilinear)
@@ -198,22 +358,33 @@ func height(wx: float, wz: float) -> float:
 	return lerpf(a, b, uz)
 
 
-## keine Bäume im See oder in der Schlucht
+func _cell(wx: float, wz: float) -> int:
+	var x := clampi(int(roundf((wx - x0) / CELL)), 0, nx - 1)
+	var z := clampi(int(roundf((wz - z0) / CELL)), 0, nz - 1)
+	return z * nx + x
+
+
+## keine Bäume im Wasser oder in der Schlucht
 func ni_ok(wx: float, wz: float) -> bool:
-	var x := clampi(int(roundf((wx - x0) / CELL)), 0, nx - 1)
-	var z := clampi(int(roundf((wz - z0) / CELL)), 0, nz - 1)
-	var ni := near[z * nx + x]
-	if ni < 0:
-		return true
-	if not is_nan(water[ni]) and height(wx, wz) < water[ni] + 0.5:
+	var k := _cell(wx, wz)
+	var h := height(wx, wz)
+	if not is_nan(nwat[k]) and h < nwat[k] + 0.5:
 		return false
-	return gap[ni] == 0 or dist[z * nx + x] > 60.0
+	if sea and h < SEA_Y + 0.8:
+		return false
+	return (nflag[k] & F_GAP) == 0 or dist[k] > 60.0
 
 
-func _dist_at(wx: float, wz: float) -> float:
-	var x := clampi(int(roundf((wx - x0) / CELL)), 0, nx - 1)
-	var z := clampi(int(roundf((wz - z0) / CELL)), 0, nz - 1)
-	return dist[z * nx + x]
+func dist_at(wx: float, wz: float) -> float:
+	return dist[_cell(wx, wz)]
+
+
+func flat_at(wx: float, wz: float) -> bool:
+	return (nflag[_cell(wx, wz)] & F_FLAT) != 0
+
+
+func mask_at(wx: float, wz: float) -> Color:
+	return mask[_cell(wx, wz)]
 
 
 # ---------- Geländenetz ----------
@@ -221,9 +392,10 @@ func _terrain_mesh() -> void:
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var uvs := PackedVector2Array()
-	verts.resize(nx * nz)
-	norms.resize(nx * nz)
-	uvs.resize(nx * nz)
+	var cnt := nx * nz
+	verts.resize(cnt)
+	norms.resize(cnt)
+	uvs.resize(cnt)
 	for z in nz:
 		for x in nx:
 			var k := z * nx + x
@@ -241,7 +413,7 @@ func _terrain_mesh() -> void:
 			var b := a + 1
 			var c := a + nx
 			var d := c + 1
-			# Fahrbahn-Korridor freilassen (dort liegen Strecke und Boden)
+			# Fahrbahn-Korridor freilassen, wo Gelände die Strecke verdecken würde
 			if (dist[a] < CORRIDOR or dist[b] < CORRIDOR or dist[c] < CORRIDOR or dist[d] < CORRIDOR) and maxf(maxf(hgt[a], hgt[b]), maxf(hgt[c], hgt[d])) > _road_top(a, b, c, d):
 				continue
 			idx.append_array([a, b, c, b, d, c])
@@ -250,12 +422,14 @@ func _terrain_mesh() -> void:
 	arr[Mesh.ARRAY_VERTEX] = verts
 	arr[Mesh.ARRAY_NORMAL] = norms
 	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_COLOR] = mask
 	arr[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
 	mi.material_override = _terrain_mat()
+	mi.add_to_group("terrain")
 	parent.add_child(mi)
 
 
@@ -263,9 +437,13 @@ func _terrain_mesh() -> void:
 func _road_top(a: int, b: int, c: int, d: int) -> float:
 	var top := -1e9
 	for k in [a, b, c, d]:
-		if near[k] >= 0:
-			top = maxf(top, T.H[near[k]])
+		if dist[k] < 1e5:
+			top = maxf(top, nlow[k] if nlow[k] < 1e5 else nh[k])
 	return top + 1.0
+
+
+func _tex(key: String) -> Texture2D:
+	return load(TEX[key]) if ResourceLoader.exists(TEX[key]) else null
 
 
 func _terrain_mat() -> ShaderMaterial:
@@ -277,12 +455,26 @@ func _terrain_mat() -> ShaderMaterial:
 	sm.set_shader_parameter("rock_tint", biome.rock)
 	sm.set_shader_parameter("snow_h", biome.snow)
 	sm.set_shader_parameter("strata", biome.get("strata", 0.0))
-	if ResourceLoader.exists(TEX_ROCK):
-		sm.set_shader_parameter("rock_tex", load(TEX_ROCK))
-		sm.set_shader_parameter("use_rock_tex", true)
-	if ResourceLoader.exists(TEX_GRASS):
-		sm.set_shader_parameter("grass_tex", load(TEX_GRASS))
-		sm.set_shader_parameter("use_grass_tex", true)
+	if T.layout.get("night", false):
+		sm.set_shader_parameter("grass_col", Color(gc).darkened(0.2))
+	for pair in [["rock", "rock_tex", "use_rock_tex"], ["grass", "grass_tex", "use_grass_tex"], ["sand", "sand_tex", "use_sand_tex"]]:
+		var t := _tex(pair[0])
+		if t != null:
+			sm.set_shader_parameter(pair[1], t)
+			sm.set_shader_parameter(pair[2], true)
+	var pk := "cobble" if biome.get("ground", "") == "cobble" else "paved"
+	var pt := _tex(pk)
+	if pt != null:
+		sm.set_shader_parameter("paved_tex", pt)
+		sm.set_shader_parameter("use_paved_tex", true)
+	sm.set_shader_parameter("paved_scale", 0.18 if pk == "cobble" else 0.08)
+	var ft := _tex("forest")
+	if ft != null:
+		sm.set_shader_parameter("soil_tex", ft)
+		sm.set_shader_parameter("use_soil_tex", true)
+	if biome.get("fields", 0.0) > 0.0:
+		sm.set_shader_parameter("soil_col", Color("8a7a4a"))
+		sm.set_shader_parameter("soil_rows", 1.0)
 	return sm
 
 
@@ -298,24 +490,49 @@ func _arch() -> Array[Vector2]:
 	return a
 
 
-func _tunnels() -> void:
+## zusammenhängende Tunnelabschnitte eines Pfades als Indexlisten
+func _runs(pth: Track) -> Array:
+	var out: Array = []
+	var cur: Array[int] = []
+	for i in pth.N:
+		if pth.TUNNEL[i]:
+			cur.append(i)
+		elif not cur.is_empty():
+			out.append(cur)
+			cur = []
+	if not cur.is_empty():
+		# geschlossener Kurs: Abschnitt über die Ziellinie zusammenfügen
+		if pth.closed and not out.is_empty() and out[0][0] == 0:
+			cur.append_array(out[0])
+			out[0] = cur
+		else:
+			out.append(cur)
+	return out
+
+
+func _tunnels(pth: Track) -> void:
 	var arch := _arch()
 	var concrete := Visuals.surface_mat(0.85, 0.35)
-	for r in _tunnel_ranges():
-		var ids := _range_ids(r[0], r[1])
+	var city: bool = biome.get("city", false) or biome.height < 0.45
+	for ids: Array in _runs(pth):
+		if ids.size() < 3:
+			continue
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for n in ids.size() - 1:
-			var i0 := ids[n]
-			var i1 := ids[n + 1]
+			var i0: int = ids[n]
+			var i1: int = ids[n + 1]
 			for s in arch.size() - 1:
-				var p00 := _pt(i0, arch[s])
-				var p01 := _pt(i0, arch[s + 1])
-				var p10 := _pt(i1, arch[s])
-				var p11 := _pt(i1, arch[s + 1])
+				var p00 := _ptp(pth, i0, arch[s])
+				var p01 := _ptp(pth, i0, arch[s + 1])
+				var p10 := _ptp(pth, i1, arch[s])
+				var p11 := _ptp(pth, i1, arch[s + 1])
 				var shade := 0.62 if arch[s].y < 4.4 else 0.75
 				if s == 0 or s == arch.size() - 2:
 					shade = 0.55 if (i0 / 4) % 2 == 0 else 0.6
+				if city and arch[s].y < 4.4:
+					# Stadttunnel: helle Kacheln an den Wänden
+					shade = 0.82 if (i0 / 2) % 2 == 0 else 0.78
 				st.set_color(Color(shade, shade, shade * 1.02))
 				var nrm := (p01 - p00).cross(p10 - p00).normalized()
 				st.set_normal(-nrm)
@@ -326,15 +543,15 @@ func _tunnels() -> void:
 				st.add_vertex(p10)
 				st.add_vertex(p11)
 		# Portale an beiden Enden: Betonrahmen
-		for e in [ids[0], ids[ids.size() - 1]]:
+		for e: int in [ids[0], ids[ids.size() - 1]]:
 			for s in arch.size() - 1:
 				var o0 := arch[s] * Vector2(1.25, 1.0) + Vector2(0, arch[s].y * 0.3 + (0.0 if arch[s].y < 0.1 else 1.2))
 				var o1 := arch[s + 1] * Vector2(1.25, 1.0) + Vector2(0, arch[s + 1].y * 0.3 + (0.0 if arch[s + 1].y < 0.1 else 1.2))
 				st.set_color(Color(0.78, 0.77, 0.74))
-				var q0 := _pt(e, arch[s])
-				var q1 := _pt(e, arch[s + 1])
-				var q2 := _pt(e, o0)
-				var q3 := _pt(e, o1)
+				var q0 := _ptp(pth, e, arch[s])
+				var q1 := _ptp(pth, e, arch[s + 1])
+				var q2 := _ptp(pth, e, o0)
+				var q3 := _ptp(pth, e, o1)
 				st.set_normal((q1 - q0).cross(q2 - q0).normalized())
 				st.add_vertex(q0)
 				st.add_vertex(q2)
@@ -345,6 +562,7 @@ func _tunnels() -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
 		mi.material_override = concrete
+		mi.add_to_group("tunnel")
 		parent.add_child(mi)
 		# Lichter in der Decke
 		var lamp := StandardMaterial3D.new()
@@ -355,19 +573,19 @@ func _tunnels() -> void:
 		var step := 0
 		var acc := 0.0
 		for n in range(1, ids.size()):
-			acc += T.P[ids[n]].distance_to(T.P[ids[n - 1]])
+			acc += pth.P[ids[n]].distance_to(pth.P[ids[n - 1]])
 			if acc < 7.0:
 				continue
 			acc = 0.0
 			step += 1
-			var c := _pt(ids[n], Vector2(0, TUN_H - 0.15))
+			var c := _ptp(pth, ids[n], Vector2(0, TUN_H - 0.15))
 			var bar := MeshInstance3D.new()
 			var bm := BoxMesh.new()
 			bm.size = Vector3(2.2, 0.12, 0.35)
 			bar.mesh = bm
 			bar.material_override = lamp
 			bar.position = c
-			bar.rotation.y = -T.TA[ids[n]]
+			bar.rotation.y = -pth.TA[ids[n]]
 			parent.add_child(bar)
 			if step % 3 == 0:
 				var l := OmniLight3D.new()
@@ -378,9 +596,15 @@ func _tunnels() -> void:
 				parent.add_child(l)
 
 
+func _ptp(pth: Track, i: int, o: Vector2) -> Vector3:
+	var n := pth.normal_at(i)
+	var p := pth.P[i] + n * o.x
+	return Vector3(p.x, pth.H[i] + o.y, p.y)
+
+
 # ---------- Wasser ----------
 func _water() -> void:
-	# Wasserfläche nur über den Rasterzellen, die zu einem See-Abschnitt gehören
+	# Seen: Wasserfläche nur über den Rasterzellen, die zu einem See-Abschnitt gehören
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var any := false
@@ -389,9 +613,8 @@ func _water() -> void:
 			var k := z * nx + x
 			var lvl := NAN
 			for q in [k, k + 1, k + nx, k + nx + 1]:
-				var ni := near[q]
-				if ni >= 0 and not is_nan(water[ni]) and dist[q] < CORRIDOR + 90.0:
-					lvl = water[ni]
+				if not is_nan(nwat[q]) and dist[q] < CORRIDOR + 90.0:
+					lvl = nwat[q]
 			if is_nan(lvl):
 				continue
 			if minf(minf(hgt[k], hgt[k + 1]), minf(hgt[k + nx], hgt[k + nx + 1])) > lvl:
@@ -399,32 +622,47 @@ func _water() -> void:
 			any = true
 			var wx := x0 + x * CELL
 			var wz := z0 + z * CELL
-			var e := CELL * 0.5   # leicht überlappen, damit keine Ritzen entstehen
+			var e := CELL * 0.05
 			st.set_normal(Vector3.UP)
-			st.set_uv(Vector2(wx, wz) * 0.05)
-			st.add_vertex(Vector3(wx - e * 0.1, lvl, wz - e * 0.1))
-			st.set_uv(Vector2(wx + CELL, wz) * 0.05)
-			st.add_vertex(Vector3(wx + CELL + e * 0.1, lvl, wz - e * 0.1))
-			st.set_uv(Vector2(wx, wz + CELL) * 0.05)
-			st.add_vertex(Vector3(wx - e * 0.1, lvl, wz + CELL + e * 0.1))
-			st.set_uv(Vector2(wx + CELL, wz) * 0.05)
-			st.add_vertex(Vector3(wx + CELL + e * 0.1, lvl, wz - e * 0.1))
-			st.set_uv(Vector2(wx + CELL, wz + CELL) * 0.05)
-			st.add_vertex(Vector3(wx + CELL + e * 0.1, lvl, wz + CELL + e * 0.1))
-			st.set_uv(Vector2(wx, wz + CELL) * 0.05)
-			st.add_vertex(Vector3(wx - e * 0.1, lvl, wz + CELL + e * 0.1))
-	if not any:
-		return
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = _water_mat()
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
+			for v: Vector2 in [Vector2(-e, -e), Vector2(CELL + e, -e), Vector2(-e, CELL + e), Vector2(CELL + e, -e), Vector2(CELL + e, CELL + e), Vector2(-e, CELL + e)]:
+				st.set_uv(Vector2(wx + v.x, wz + v.y) * 0.05)
+				st.add_vertex(Vector3(wx + v.x, lvl, wz + v.y))
+	if any:
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = _water_mat(false)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.add_to_group("water")
+		parent.add_child(mi)
+	if sea:
+		# Meer: eine große Fläche, das Gelände darüber verdeckt sie an Land
+		var pm := PlaneMesh.new()
+		var w := (nx - 1) * CELL + 3000.0
+		var dd := (nz - 1) * CELL + 3000.0
+		pm.size = Vector2(w, dd)
+		pm.subdivide_width = 0
+		var mi2 := MeshInstance3D.new()
+		mi2.mesh = pm
+		mi2.material_override = _water_mat(true)
+		mi2.position = Vector3(x0 + (nx - 1) * CELL * 0.5, SEA_Y, z0 + (nz - 1) * CELL * 0.5)
+		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi2.add_to_group("water")
+		parent.add_child(mi2)
 
 
-func _water_mat() -> StandardMaterial3D:
+func _water_mat(is_sea: bool) -> Material:
+	if ResourceLoader.exists("res://shaders/water.gdshader"):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/water.gdshader")
+		sm.set_shader_parameter("normal_a", Visuals._noise_tex("water_n", 0.05, 3, true, 3.0))
+		sm.set_shader_parameter("normal_b", Visuals._noise_tex("water_n2", 0.02, 4, true, 2.0))
+		sm.set_shader_parameter("deep_col", Color("0d3b52") if is_sea else Color("123f4a"))
+		sm.set_shader_parameter("shallow_col", Color("2a8f9a") if is_sea else Color("2f6f6a"))
+		sm.set_shader_parameter("uv_scale", 0.02 if is_sea else 0.04)
+		sm.set_shader_parameter("night", 1.0 if T.layout.get("night", false) else 0.0)
+		return sm
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.12, 0.38, 0.5, 0.62)
+	m.albedo_color = Color(0.1, 0.33, 0.45, 0.8) if is_sea else Color(0.12, 0.38, 0.5, 0.62)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.roughness = 0.04
 	m.metallic = 0.15
@@ -432,14 +670,8 @@ func _water_mat() -> StandardMaterial3D:
 	m.normal_enabled = true
 	m.normal_texture = Visuals._noise_tex("water_n", 0.05, 3, true, 3.0)
 	m.normal_scale = 0.35
-	m.uv1_scale = Vector3(1, 1, 1)
+	m.uv1_scale = Vector3(0.3, 0.3, 0.3) if is_sea else Vector3(1, 1, 1)
 	return m
-
-
-func _pt(i: int, o: Vector2) -> Vector3:
-	var n := T.normal_at(i)
-	var p := T.P[i] + n * o.x
-	return Vector3(p.x, T.H[i] + o.y, p.y)
 
 
 # ---------- Felsen und Bäume ----------
@@ -470,38 +702,39 @@ func _rock_mesh(seed_v: int) -> ArrayMesh:
 func _rocks_and_trees() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = T.title.hash()
+	var rocks: float = biome.get("rocks", 1.0)
 	var rock_mat := StandardMaterial3D.new()
 	rock_mat.albedo_color = Color("c9c4bc") * biome.rock
 	rock_mat.roughness = 0.92
 	rock_mat.uv1_triplanar = true
 	rock_mat.uv1_scale = Vector3(0.25, 0.25, 0.25)
-	rock_mat.albedo_texture = load(TEX_ROCK) if ResourceLoader.exists(TEX_ROCK) else Visuals._noise_tex("rockdetail", 0.08, 5, false, 0.0, Visuals._ramp(Color(0.55, 0.55, 0.55), Color(1.1, 1.1, 1.1)))
+	var rt := _tex("rock")
+	rock_mat.albedo_texture = rt if rt != null else Visuals._noise_tex("rockdetail", 0.08, 5, false, 0.0, Visuals._ramp(Color(0.55, 0.55, 0.55), Color(1.1, 1.1, 1.1)))
 	var rock_scene: PackedScene = load(ROCK_PATH) if ResourceLoader.exists(ROCK_PATH) else null
-	# Felsen: prozedurale Varianten per MultiMesh
-	var variants: Array[MultiMesh] = []
-	for vi in 4:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = _rock_mesh(11 + vi * 17)
-		variants.append(mm)
 	var rock_xf: Array = [[], [], [], []]
 	var big_rocks: Array[Transform3D] = []
-	var tree_xf: Array[Transform3D] = []
+	var trees: Array = []   # [Transform3D, Abstand]
 	var w := (nx - 1) * CELL
 	var dpt := (nz - 1) * CELL
-	for n in 6000:
+	var city: bool = biome.get("city", false)
+	var samples := 6000 if not city else 2500
+	for n in samples:
 		var wx := x0 + rng.randf() * w
 		var wz := z0 + rng.randf() * dpt
-		var d := _dist_at(wx, wz)
-		if d < Track.WALL + 4.0 or _flat_zone(wx, wz):
+		var k := _cell(wx, wz)
+		var d := far[k]
+		if d < Track.WALL + 4.0 or (nflag[k] & F_FLAT) != 0:
 			continue
+		var mk := mask[k]
+		if mk.r > 0.3:
+			continue   # gepflastert: Stadt, dort stehen Häuser
 		var h := height(wx, wz)
 		var sl := absf(height(wx + 2.0, wz) - height(wx - 2.0, wz)) / 4.0 + absf(height(wx, wz + 2.0) - height(wx, wz - 2.0)) / 4.0
 		var r := rng.randf()
-		if h < biome.snow - 18.0 and sl < 0.7 and r < biome.trees and d < 330.0 and (ni_ok(wx, wz)):
-			var s := rng.randf_range(0.8, 1.6)
-			tree_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.25), s)), Vector3(wx, h - 0.2, wz)))
-		elif (sl > 0.25 and r < 0.68) or (d < 45.0 and r < 0.8):
+		var tree_d: float = biome.trees * (0.35 if mk.b > 0.5 and biome.get("fields", 0.0) > 0.0 else 1.0)
+		if h < biome.snow - 18.0 and sl < 0.7 and r < tree_d and d < 360.0 and ni_ok(wx, wz) and mk.g < 0.5:
+			trees.append([Vector3(wx, h - 0.2, wz), rng.randf() * TAU, rng.randf_range(0.75, 1.25), d])
+		elif rocks > 0.0 and ((sl > 0.25 and r < 0.68 * rocks) or (d < 45.0 and r < 0.8 * rocks * 0.5)) and ni_ok(wx, wz):
 			var s := rng.randf_range(0.9, 3.0) * (2.0 if d > 60.0 else 1.0)
 			var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3))).scaled(Vector3.ONE * s), Vector3(wx, h - 0.45 * s, wz))
 			if rock_scene and d < 120.0 and rng.randf() < 0.12:
@@ -509,26 +742,80 @@ func _rocks_and_trees() -> void:
 			else:
 				rock_xf[n % 4].append(xf)
 	for vi in 4:
-		var mm := variants[vi]
-		mm.instance_count = rock_xf[vi].size()
-		for k in rock_xf[vi].size():
-			mm.set_instance_transform(k, rock_xf[vi][k])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
+		if rock_xf[vi].is_empty():
+			continue
+		var mmi := Props.multi(parent, _rock_mesh(11 + vi * 17), rock_xf[vi])
 		mmi.material_override = rock_mat
-		parent.add_child(mmi)
 	for xf in big_rocks:
 		var rk: Node3D = rock_scene.instantiate()
 		rk.transform = xf.scaled_local(Vector3.ONE * 2.2)
 		parent.add_child(rk)
-	_trees(tree_xf)
+	_trees(trees, rng)
 
 
-## Nadelbaum aus drei Kegeln + Stamm (ein Mesh, Vertexfarben)
+## Baumarten je Landschaft: echte Modelle aus den Bausätzen, in der Ferne einfache Kegelbäume
+func _tree_kinds() -> Array:
+	var kind: String = biome.get("forest", "pine")
+	var out: Array = []   # [Bausatz, Name, Skalierung]
+	var pines := Props.names("pine", "Pine_Sylvestris")
+	var maples := Props.names("maple", "SM_Maple_Forest") + Props.names("maple", "SM_Maple_Sapling")
+	var palms := Props.names("race", "PalmTree")
+	if kind in ["pine", "mixed"]:
+		for n in pines:
+			out.append(["pine", n, 0.55 if kind == "pine" else 0.5])
+	if kind in ["maple", "mixed"]:
+		for n in maples:
+			out.append(["maple", n, 1.3])
+			if kind == "mixed":
+				break   # Mischwald: überwiegend Kiefern
+	if kind == "palm":
+		for n in palms:
+			out.append(["race", n, 0.55])
+		for n in pines.slice(0, 2):
+			out.append(["pine", n, 0.45])
+	return out
+
+
+func _trees(items: Array, rng: RandomNumberGenerator) -> void:
+	var kinds := _tree_kinds()
+	var near_r := 260.0
+	# Ferne Bäume: einfache Kegel (billig), nahe: echte Modelle, gruppiert in 120-m-Kacheln (eigene LOD je Kachel)
+	var far_xf: Array = []
+	var chunks := {}
+	for it: Array in items:
+		var pos: Vector3 = it[0]
+		var b := Basis(Vector3.UP, it[1])
+		if kinds.is_empty() or it[3] > near_r:
+			var s: float = it[2] * 1.2
+			far_xf.append(Transform3D(b.scaled(Vector3(s, s * rng.randf_range(0.9, 1.25), s)), pos))
+			continue
+		var ki := rng.randi() % kinds.size()
+		var key := Vector3i(int(floorf(pos.x / 120.0)), int(floorf(pos.z / 120.0)), ki)
+		var sc: float = kinds[ki][2] * it[2]
+		if not chunks.has(key):
+			chunks[key] = []
+		chunks[key].append(Transform3D(b.scaled(Vector3.ONE * sc), pos))
+	for key: Vector3i in chunks:
+		var kd: Array = kinds[key.z]
+		Props.multi(parent, Props.mesh(kd[0], kd[1]), chunks[key], true, "trees")
+	if not far_xf.is_empty():
+		var mmi := Props.multi(parent, _tree_mesh(), far_xf, false, "trees")
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.roughness = 0.95
+		m.albedo_texture = Visuals._noise_tex("needles", 0.2, 3, false, 0.0, Visuals._ramp(Color(0.7, 0.75, 0.7), Color(1.15, 1.15, 1.1)))
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3(0.6, 0.6, 0.6)
+		mmi.material_override = m
+
+
+## Nadelbaum aus drei Kegeln + Stamm (ein Mesh, Vertexfarben) für die Ferne
 func _tree_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var seg := 9
+	var leaf := Color("1f4d2b") if biome.get("forest", "pine") != "maple" else Color("3d6b2a")
 	var _cone := func(y0: float, y1: float, r: float, c: Color):
 		for s in seg:
 			var a0 := s * TAU / seg
@@ -549,27 +836,7 @@ func _tree_mesh() -> ArrayMesh:
 			st.add_vertex(p0)
 			st.add_vertex(Vector3(0, y0, 0))
 	_cone.call(0.0, 2.2, 0.28, Color("5a3d26"))
-	_cone.call(1.6, 6.5, 2.4, Color("1f4d2b"))
-	_cone.call(3.6, 8.2, 1.85, Color("25593a"))
-	_cone.call(5.4, 9.8, 1.25, Color("2c6640"))
+	_cone.call(1.6, 6.5, 2.4, leaf)
+	_cone.call(3.6, 8.2, 1.85, leaf.lightened(0.06))
+	_cone.call(5.4, 9.8, 1.25, leaf.lightened(0.12))
 	return st.commit()
-
-
-func _trees(xfs: Array[Transform3D]) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = _tree_mesh()
-	mm.instance_count = xfs.size()
-	for k in xfs.size():
-		mm.set_instance_transform(k, xfs[k])
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.roughness = 0.95
-	m.albedo_texture = Visuals._noise_tex("needles", 0.2, 3, false, 0.0, Visuals._ramp(Color(0.7, 0.75, 0.7), Color(1.15, 1.15, 1.1)))
-	m.uv1_triplanar = true
-	m.uv1_scale = Vector3(0.6, 0.6, 0.6)
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.material_override = m
-	parent.add_child(mmi)

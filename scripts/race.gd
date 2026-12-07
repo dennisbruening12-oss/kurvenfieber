@@ -1612,7 +1612,9 @@ func build_world() -> void:
 		add_child(node)
 
 	# Berge, Tunnel, Felsen, Bäume (siehe scenery.gd)
-	Scenery.build(self, T)
+	var scen := Scenery.build(self, T)
+	# Häuser, Container, Leitplanken, Laternen usw. aus den Bausätzen (siehe dressing.gd)
+	Dressing.build(self, T, scen)
 
 	# Überraschungsboxen: drei Reihen à vier
 	var bm := mat(Color(0.1, 0.76, 0.79, 0.85), 0.2, 0.0, 1.2)
