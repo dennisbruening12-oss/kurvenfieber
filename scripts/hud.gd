@@ -68,11 +68,82 @@ class MiniMap extends Control:
 
 
 var water_o: ColorRect
+var hud_root: Control
+var prev_o: Control
+var prev_title: Label
+var prev_sub: Label
+var prev_fade: ColorRect
+
+
+## Einblendung beim Vorschauflug: Kinobalken, Streckenname, Kapitel, Hinweis zum Überspringen
+func _build_preview() -> void:
+	prev_o = Control.new()
+	prev_o.set_anchors_preset(Control.PRESET_FULL_RECT)
+	prev_o.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prev_o.theme = Game.make_theme()
+	add_child(prev_o)
+	prev_fade = ColorRect.new()
+	prev_fade.color = Color(0, 0, 0, 0)
+	prev_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prev_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	prev_o.add_child(prev_fade)
+	for top in [true, false]:
+		var bar := ColorRect.new()
+		bar.color = Color(0, 0, 0, 0.92)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE if top else Control.PRESET_BOTTOM_WIDE)
+		bar.custom_minimum_size = Vector2(0, 110)
+		if top:
+			bar.offset_bottom = 110
+		else:
+			bar.offset_top = -110
+		prev_o.add_child(bar)
+	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	box.position = Vector2(80, -330)
+	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	prev_o.add_child(box)
+	var cup_l := Game.label("", 26, Color(1, 1, 1, 0.85), 4)
+	box.add_child(cup_l)
+	prev_title = Game.label(race.T.title.to_upper(), 84, Game.YEL, 10)
+	box.add_child(prev_title)
+	var stripe := ColorRect.new()
+	stripe.color = Game.RED
+	stripe.custom_minimum_size = Vector2(0, 8)
+	box.add_child(stripe)
+	prev_sub = Game.label("", 26, Color.WHITE, 5)
+	prev_sub.autowrap_mode = TextServer.AUTOWRAP_WORD
+	prev_sub.custom_minimum_size = Vector2(1100, 0)
+	box.add_child(prev_sub)
+	var L: Dictionary = race.T.layout
+	var wname: String = {"tag": "Tag", "abend": "Abend", "nacht": "Nacht", "regen": "Regen"}.get(race.weather, "")
+	prev_sub.text = "%s · %.1f km · %d Runden · %s\n%s" % [str(L.get("kind", "")).capitalize(), race.T.L / 1000.0, race.laps, wname, L.get("story", "")]
+	if Game.is_cup():
+		var c: Dictionary = Game.cups()[Game.cup_sel]
+		cup_l.text = "%s · Rennen %d von %d" % [c["name"], Game.cup_idx + 1, Game.cup_tracks().size()]
+		if Game.is_story():
+			cup_l.text = c["sub"] + " · " + cup_l.text
+	elif Game.is_time_trial():
+		cup_l.text = "Zeitrennen"
+	else:
+		cup_l.text = "Einzelrennen"
+	var skip := Game.label("Kreuz / Leertaste: Überspringen", 22, Color(1, 1, 1, 0.6), 0)
+	skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	skip.position += Vector2(-420, -72)
+	prev_o.add_child(skip)
+	# Titel fährt von links herein
+	box.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_interval(0.3)
+	tw.tween_property(box, "modulate:a", 1.0, 0.4)
+	stripe.custom_minimum_size.x = 0
+	tw.parallel().tween_property(stripe, "custom_minimum_size:x", 900.0, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var root := Control.new()
+	hud_root = root
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = Game.make_theme()
@@ -391,6 +462,16 @@ func _process(_d: float) -> void:
 		add_child(water_o)
 		move_child(water_o, 0)
 	water_o.visible = race.cam_underwater()
+	if race.state == "preview":
+		if prev_o == null:
+			_build_preview()
+		hud_root.visible = false
+		prev_fade.color.a = race.preview.fade()
+		return
+	if prev_o != null:
+		prev_o.queue_free()
+		prev_o = null
+		hud_root.visible = true
 	var me = race.me
 	var laps: int = race.laps
 	lap_l.text = "Runde %d/%d" % [clampi(me.lap, 1, laps), laps]

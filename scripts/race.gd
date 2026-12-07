@@ -144,7 +144,7 @@ var karts: Array[Kart] = []
 var shots: Array[Shot] = []
 var oils: Array[Oil] = []
 var boxes: Array[IBox] = []
-var state := "count"   # count, race, done
+var state := "count"   # preview, count, race, done
 var count := 3.0
 var t := 0.0
 var fin := 0
@@ -169,7 +169,8 @@ var laps_per_tank := 2.0
 var obst: Obstacles
 var weather := "tag"     # tag, abend, nacht, regen (Game.weather_for)
 var grip_w := 1.0        # Regen: weniger Grip
-var env_layout := {}     # Layout plus Tageszeit/Wetter für Visuals.setup_environment
+var env_layout := {}
+var preview: Preview     # Layout plus Tageszeit/Wetter für Visuals.setup_environment
 
 
 func _ready() -> void:
@@ -207,8 +208,14 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	if Game.autotest > 0.0:
 		_autotest.call_deferred()
-	elif Game.shot > 0.0:
+	elif Game.shot > 0.0 and not "--preview" in OS.get_cmdline_user_args():
 		_warp()
+	else:
+		# Vorschauflug über die Strecke, dann Countdown
+		preview = Preview.new(T)
+		state = "preview"
+		if Game.shot > 0.0:
+			preview.t = Game.shot - 0.1   # nur Tests: direkt zum Foto-Zeitpunkt
 
 
 ## Nur Tests: Simulation schnell bis zum Foto-Zeitpunkt vorspulen
@@ -1196,7 +1203,7 @@ static func fmt(x: float) -> String:
 # =====================================================================
 func _process(delta: float) -> void:
 	shot_frames += 1
-	if Game.shot > 0.0 and t >= Game.shot and shot_frames > 20:
+	if Game.shot > 0.0 and (preview.t if state == "preview" else t) >= Game.shot and shot_frames > 20:
 		Game.shot = 0.0
 		get_viewport().get_texture().get_image().save_png(Game.shot_path)
 		get_tree().quit()
@@ -1234,6 +1241,9 @@ func _process(delta: float) -> void:
 	pit_block.visible = me.lap >= laps and not me.done
 	if obst != null:
 		obst.update_nodes(t)
+	if state == "preview":
+		_preview_cam(delta)
+		return
 	# Verfolgerkamera
 	if me.spin <= 0.0 and me.strand <= 0.0 and me.fall <= 0.0:
 		var yaw_target := me.a if me.sp >= -1.0 else me.a
@@ -1248,6 +1258,18 @@ func _process(delta: float) -> void:
 	cam.look_at(kp + fwd * 3.0 + Vector3.UP * 0.8)
 	var want_fov := 68.0 + absf(me.sp) / MAXSP * 10.0 + (8.0 if me.boost > 0.0 else 0.0)
 	cam.fov = lerpf(cam.fov, want_fov, 1.0 - exp(-4.0 * delta))
+
+
+func _preview_cam(delta: float) -> void:
+	var fwd := Vector3(cos(me.a), 0, sin(me.a))
+	var kp := Vector3(me.pos.x, me.y, me.pos.y)
+	cam_yaw = me.a
+	cam_pos = kp - fwd * 8.6 + Vector3.UP * 3.4
+	var skip := Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("item")
+	if preview.update(cam, minf(delta, 1.0 / 30.0), cam_pos, kp + fwd * 3.0 + Vector3.UP * 0.8) or (skip and preview.t > 0.4):
+		state = "count"
+		cam.global_position = cam_pos
+		cam.look_at(kp + fwd * 3.0 + Vector3.UP * 0.8)
 
 
 func mat(c: Color, rough: float = 0.8, metal: float = 0.0, emis: float = 0.0) -> StandardMaterial3D:
