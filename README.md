@@ -92,6 +92,14 @@ In GitHub Desktop auf *Fetch origin* bzw. *Pull origin* klicken, dann in Godot e
 
 Grafik ist bewusst Platzhalter (einfache Formen). Gute Assets kommen später.
 
+## Story-Modus „Das Fieber von Velaria“
+
+Lokales Spiel → Story: 10 Kapitel, jedes ist ein Rennen gegen 7 Bots auf einer Strecke. Vor und nach jedem Rennen läuft eine Story-Szene (Bilder, Funk, Handy-Posts, Briefe, Sprecher). Mindestens Platz 6 schaltet das nächste Kapitel frei, jedes Kapitel hat ein Bonusziel für Credits. Der Sieg beim Großen Preis (Kapitel 10) schaltet den „Komet“ frei (Sprinter im Silberlack), dazu eine Loot-Box und den Titel „Der neue Komet“.
+
+- Texte: `data/story.json` (ändern ohne Code), Logik: `scripts/story.gd`, Szene: `scenes/story.tscn` / `scripts/story_scene.gd`.
+- Sprecher-Aufnahmen (optional): `assets/voice/story/story_<kapitel>_<teil>_<nr>.mp3`, Extra-Bilder (optional): `assets/story/<name>.jpg`. Fehlt etwas, zeigt die Szene nur Text bzw. das Streckenbild.
+- Test: `godot --headless --path . res://tests/storycheck.tscn` (Daten + Belohnungen), Rennen eines Kapitels: `... res://scenes/race.tscn -- --autopilot --autotest=700 --chapter=0..9`, Szene fotografieren: `... res://scenes/story.tscn -- --chapter=1 --storyline=3 --shotpath=/tmp/x.png`.
+
 ## Automatischer Test (für Entwickler)
 
 ```

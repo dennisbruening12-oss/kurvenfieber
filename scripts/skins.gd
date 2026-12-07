@@ -80,6 +80,9 @@ const LIST := {
 	"spur_lila": {"kind": "spur", "name": "Lila Plasma", "rarity": 2, "color": "a35bff"},
 	"spur_tuerkis": {"kind": "spur", "name": "Gletscher", "rarity": 2, "color": "1fd1c1"},
 	"spur_gold": {"kind": "spur", "name": "Goldstaub", "rarity": 3, "color": "d4a92a", "color2": "fff1b0"},
+	# Story-Belohnungen (exclusive: nie in Loot-Boxen): Silberlack fürs Story-Fahrzeug, Spur für alle 10 Bonusziele
+	"lack_komet": {"kind": "lack", "name": "Silberner Komet", "rarity": 3, "color": "c9d1da", "finish": "chrom", "exclusive": true},
+	"spur_silberschweif": {"kind": "spur", "name": "Silberschweif", "rarity": 3, "color": "dfe6ee", "color2": "8fd3ff", "exclusive": true},
 }
 
 const START_OWNED := ["lack_gelb", "lack_rot", "lack_blau", "reifen_standard", "spur_standard"]
@@ -124,7 +127,7 @@ static func roll(owned: Array, rng: RandomNumberGenerator) -> Dictionary:
 	var pool := []
 	var fresh := []
 	for id in LIST:
-		if int(LIST[id]["rarity"]) == rar:
+		if int(LIST[id]["rarity"]) == rar and not LIST[id].get("exclusive", false):
 			pool.append(id)
 			if not owned.has(id):
 				fresh.append(id)

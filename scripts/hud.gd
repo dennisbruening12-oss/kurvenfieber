@@ -214,6 +214,8 @@ func _build_preview() -> void:
 		cup_l.text = "%s · Rennen %d von %d" % [c["name"], Game.cup_idx + 1, Game.cup_tracks().size()]
 		if Game.is_story():
 			cup_l.text = c["sub"] + " · " + cup_l.text
+	elif Game.is_story():
+		cup_l.text = Story.title(Game.story_ch) + " · Ziel: mindestens Platz %d" % Story.PASS
 	elif Game.is_time_trial():
 		cup_l.text = "Zeitrennen"
 	else:
@@ -479,6 +481,12 @@ func show_results() -> void:
 			cup_title.text = "Neue Bestzeit!" if race.record else "Bestzeit: " + race.fmt(bt)
 		if not Game.is_time_trial():
 			cup_title.text = ""
+		if Game.is_story():
+			res_title.text = Story.title(Game.story_ch) + " · " + head
+			var ok := place <= Story.PASS
+			var bt := Story.bonus_text(Game.story_ch)
+			var bon := Game.story_bonus.has(Game.story_ch)
+			cup_title.text = ("Geschafft!" if ok else "Nicht weitergekommen: Platz %d oder besser nötig." % Story.PASS) + ("\nBonusziel: %s · %s" % [bt, "erfüllt" if bon else "offen"] if bt != "" else "")
 		_clear(cup_grid)
 		if ord.size() > 1 and not Game.is_time_trial():
 			res_mode = "ceremony"
@@ -661,8 +669,12 @@ func _res_primary() -> void:
 			for k in race.rank_order():
 				ord.append(k.i)
 			_run_ceremony(ord, race.T.title, func() -> void:
-				res_mode = "again"
-				res_first.text = "Nochmal")
+				if Game.is_story():
+					res_mode = "story"
+					res_first.text = "Weiter zur Story"
+				else:
+					res_mode = "again"
+					res_first.text = "Nochmal")
 		"next":
 			Game.cup_idx += 1
 			restart()
@@ -707,6 +719,10 @@ func _res_primary() -> void:
 			restart()
 		"menu":
 			to_menu()
+		"story":
+			get_tree().paused = false
+			Game.story_phase = "out"
+			get_tree().change_scene_to_file("res://scenes/story.tscn")
 		_:
 			restart()
 

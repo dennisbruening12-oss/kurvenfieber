@@ -84,6 +84,8 @@ Für die Steam-Angabe zu KI-Inhalten: Sprecher, Musik und zwei Effekte sind KI-g
 | assets/music/<biome>.mp3 | Streckenmusik, je 60 s Schleife (alpin, wald, canyon, kueste, hafen, autobahn, altstadt, stadt_nacht, hochgebirge, hauptstadt) | ElevenLabs Music |
 | assets/music/podium.mp3, menu.mp3 | Siegerehrung (45 s), Menü/Intro (60 s) | ElevenLabs Music |
 | assets/sfx/drumroll.mp3, fanfare.mp3 | Trommelwirbel, Fanfare mit Jubel | ElevenLabs Sound Effects |
+| assets/voice/story/story_*.mp3 | Story-Modus „Das Fieber von Velaria“: 27 Sätze von Stadium Stefan (Prolog, Kapitel-Intros, Ergebnisse) | ElevenLabs v3 |
+| assets/story/*.jpg | Story-Hintergründe (werkstatt, tankstelle, museum, gipfel_nacht, tankstelle_morgen), 2848×1600 | idea.ai: Seedream 4.5 |
 
 Links zu allen Dateien: tools/audio_links.tsv (Laden mit tools/audio_holen.bat).
 

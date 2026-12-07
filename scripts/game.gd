@@ -37,7 +37,17 @@ const STORY_OUT := [
 const STORY_FAIL := "Knapp daneben. Für das nächste Kapitel brauchst du einen Platz auf dem Podest. Versuch es noch einmal!"
 const POINTS := [10, 8, 6, 5, 4, 3, 2, 1]
 var cup_sel := 0          # gewählter Cup (Index in cups())
-var story_done := 0       # Anzahl freigeschalteter Kapitel über 1 hinaus (Podest im Cup schaltet den nächsten frei)
+var story_done := 0       # Anzahl freigeschalteter Cups über 1 hinaus (Podest im Cup schaltet den nächsten frei)
+# Story-Modus (scripts/story.gd, data/story.json): 10 Kapitel = 10 Einzelrennen
+var story_ch := 0         # aktuelles Kapitel (0..9)
+var story_open := 0       # höchstes freigeschaltetes Kapitel (10 = Story geschafft)
+var story_best := {}      # Kapitel -> bester Platz
+var story_bonus: Array = []   # Kapitel mit erfülltem Bonusziel
+var story_won := false    # Großer Preis gewonnen (Loot-Box nur einmal)
+var story_prolog := false # Prolog schon gesehen
+var story_last := {}      # letztes Story-Rennen {ch, place} für die Szene danach
+var story_phase := "in"   # Story-Szene: "in" vor dem Rennen, "out" danach
+var menu_return := ""     # Hauptmenü soll diese Seite öffnen (z. B. "story")
 var cup_best := {}        # Cup-Index -> bester Gesamtplatz
 var weather := "auto"     # auto, tag, abend, nacht, regen
 # ---------- Einstellungen: Steuerung, Audio, Video ----------
@@ -62,7 +72,8 @@ const UPGRADE_KEYS := [["acc", "Beschleunigung"], ["top", "Höchsttempo"], ["han
 var credits := START_CREDITS
 ## Profil (statt Garage): Name, Bild, Titel, Bannerfarbe
 var profile := {"name": "", "avatar": 0, "title": "neuling", "banner": "f5c518"}
-const TITLES := {"neuling": "Neuling", "kurvenkratzer": "Kurvenkratzer", "boxenprofi": "Boxenprofi", "drifter": "Drift-König", "champion": "Champion von Velaria"}
+const TITLES := {"neuling": "Neuling", "kurvenkratzer": "Kurvenkratzer", "boxenprofi": "Boxenprofi", "drifter": "Drift-König", "champion": "Champion von Velaria",
+	"kometenjaeger": "Kometenjäger", "fieberroute": "Fieberroute gefahren", "komet": "Der neue Komet"}
 const BANNERS := ["f5c518", "e5482f", "2fbf71", "3d8bfd", "a35bff", "ff6fae", "1fd1c1", "f08a24"]
 
 
@@ -230,6 +241,9 @@ func _ready() -> void:
 				track_sel = tv
 		elif a.begins_with("--mode="):
 			mode = a.split("=")[1]
+		elif a.begins_with("--chapter="):
+			mode = "story"
+			story_ch = clampi(a.split("=")[1].to_int(), 0, 9)
 		elif a.begins_with("--cup="):
 			cup_sel = a.split("=")[1].to_int()
 		elif a.begins_with("--weather="):
@@ -358,7 +372,7 @@ func rumble(weak: float, strong: float, dur: float) -> void:
 
 
 func is_cup() -> bool:
-	return mode == "cup" or mode == "story"
+	return mode == "cup"
 
 
 func is_story() -> bool:
@@ -394,8 +408,6 @@ func finish_cup(place: int) -> bool:
 	if place <= 3 and cup_sel + 1 > story_done and cup_sel + 1 < cups().size():
 		story_done = cup_sel + 1
 		unlocked = true
-	if mode == "story" and place <= 3 and cup_sel == 0 and unlock_vehicle(STORY_VEHICLE):
-		add_reward("veh", str(STORY_VEHICLE), "Neues Fahrzeug: " + Vehicles.LIST[STORY_VEHICLE]["name"])
 	if place == 1 and cup_sel == cups().size() - 1:
 		if unlock_title("champion"):
 			add_reward("titel", "champion", "Titel: " + TITLES["champion"])
@@ -504,6 +516,8 @@ func race_reward(place: int, field: int) -> int:
 func weather_for(track_id: int) -> String:
 	if weather != "auto":
 		return weather
+	if is_story():
+		return Story.weather(story_ch)
 	var L: Dictionary = Track.LAYOUTS[track_id]
 	if L.get("night", false):
 		return "nacht"
@@ -518,10 +532,14 @@ func is_time_trial() -> bool:
 
 ## Anzahl Gegner im aktuellen Modus
 func race_bots() -> int:
+	if is_story():
+		return 7
 	return 0 if is_time_trial() else bots
 
 
 func current_track() -> int:
+	if is_story():
+		return Story.track(story_ch)
 	if is_cup():
 		var tr: Array = cup_tracks()
 		return tr[clampi(cup_idx, 0, tr.size() - 1)]
@@ -535,12 +553,17 @@ func laps_for(track_id: int) -> int:
 		return maxi(1, base - 2)
 	if laps > 0:
 		return laps
+	if is_story():
+		return base   # Story: immer die normale Renndauer der Strecke
 	return clampi(base + laps_adj, 2, 6)
 
 
 ## Tempo-Faktor der Bots je nach Schwierigkeit
 func bot_skill() -> float:
-	return [0.92, 0.99, 1.04, 1.08][clampi(difficulty, 0, 3)]
+	var s: float = [0.92, 0.99, 1.04, 1.08][clampi(difficulty, 0, 3)]
+	if is_story():
+		s += Story.skill_offset(story_ch)   # Story: Bots werden von Kapitel zu Kapitel stärker
+	return s
 
 
 ## Fahrzeug-Upgrades der Bots je nach Schwierigkeit (Stufen auf alle Werte)
@@ -601,6 +624,12 @@ func save_settings() -> void:
 	c.set_value("records", "best_times_v2", best_times)
 	c.set_value("story", "done", story_done)
 	c.set_value("story", "cup_best", cup_best)
+	c.set_value("story", "chapter", story_ch)
+	c.set_value("story", "open", story_open)
+	c.set_value("story", "best", story_best)
+	c.set_value("story", "bonus", story_bonus)
+	c.set_value("story", "won", story_won)
+	c.set_value("story", "prolog", story_prolog)
 	c.set_value("race", "cup", cup_sel)
 	c.set_value("race", "weather", weather)
 	c.set_value("garage", "credits", credits)
@@ -636,6 +665,12 @@ func load_settings() -> void:
 		best_times = c.get_value("records", "best_times_v2", {})
 		story_done = clampi(c.get_value("story", "done", 0), 0, CUP_NAMES.size() - 1)
 		cup_best = c.get_value("story", "cup_best", {})
+		story_open = clampi(c.get_value("story", "open", 0), 0, 10)
+		story_ch = clampi(c.get_value("story", "chapter", 0), 0, mini(story_open, 9))
+		story_best = c.get_value("story", "best", {})
+		story_bonus = c.get_value("story", "bonus", [])
+		story_won = c.get_value("story", "won", false)
+		story_prolog = c.get_value("story", "prolog", false)
 		cup_sel = clampi(c.get_value("race", "cup", 0), 0, CUP_NAMES.size() - 1)
 		credits = maxi(0, c.get_value("garage", "credits", START_CREDITS))
 		binds = Controls.complete(c.get_value("settings", "binds_v3", Controls.defaults()))  # v3: Drift Viereck/L1, Gadget L3/Kreis (07.12.)
@@ -658,8 +693,6 @@ func load_settings() -> void:
 		veh_owned = c.get_value("garage", "owned", [0])
 		if not veh_owned.has(0):
 			veh_owned.append(0)
-		if story_done >= 1 and not veh_owned.has(STORY_VEHICLE):
-			veh_owned.append(STORY_VEHICLE)
 		if not veh_owned.has(vehicle):
 			vehicle = 0
 		loot_boxes = int(c.get_value("profile", "boxes", loot_boxes))
