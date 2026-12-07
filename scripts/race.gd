@@ -67,6 +67,8 @@ class Kart:
 	var serviced := false
 	var stops := 0
 	var strands := 0
+	var branches := 0     # Story-Bonusziel: so oft eine Abkürzung genommen
+	var hits_dealt := 0   # Story-Bonusziel: Gegner mit Gadgets getroffen
 	var ppos := Vector2.ZERO   # Position im vorigen Simulationsschritt (Interpolation fürs Bild)
 	var pa := 0.0
 	var rpos := Vector2.ZERO   # interpolierte Position fürs Bild
@@ -203,6 +205,7 @@ var fr := 1.0
 var laps := 12
 var track_id := 0
 var awarded := false
+var led_last := false   # Story-Bonusziel: Spieler führte zu Beginn der letzten Runde
 var record := false
 var me: Kart
 var autopilot := false
@@ -284,7 +287,9 @@ func _ready() -> void:
 			# erst laden (verdeckter Kameraflug wärmt Shader/Modelle vor), dann Vorschauflug
 			state = "loading"
 			var sub := ""
-			if Game.is_cup() or Game.is_story():
+			if Game.is_story():
+				sub = Story.title(Game.story_ch)
+			elif Game.is_cup():
 				sub = "%s · Rennen %d von %d" % [Game.CUP_NAMES[Game.cup_sel] if Game.cup_sel < Game.CUP_NAMES.size() else "Cup", Game.cup_idx + 1, Game.cup_tracks().size()]
 			else:
 				sub = "%d Runden" % laps
@@ -533,6 +538,8 @@ func step(dt: float) -> void:
 						Game.add_reward("titel", "drifter", "Titel: " + Game.TITLES["drifter"])
 					if me.stops >= 1 and myp <= 3 and Game.unlock_title("boxenprofi"):
 						Game.add_reward("titel", "boxenprofi", "Titel: " + Game.TITLES["boxenprofi"])
+					if Game.is_story():
+						Story.finish(self, order)
 					Game.save_settings()
 			hud.show_results()
 
@@ -1093,6 +1100,8 @@ func _switch_path(k: Kart) -> void:
 		if OS.get_environment("DBG") != "": print("%s wechsel %s -> %s t=%.1f s=%.0f mode=%s" % [k.nick, cur.kind, best.kind, t, k.s, k.mode])
 		if best.is_pit and not cur.is_pit:
 			k.pit_lap = k.lap
+		if best.is_branch and not best.is_pit and best != cur:
+			k.branches += 1
 		k.path = best
 		k.ti = bi
 
@@ -1319,6 +1328,8 @@ func lap_done(k: Kart) -> void:
 			say(k, "Ziel!" + (" +15 s: Pflichtstopp fehlt" if k.penalty > 0.0 else ""), 3.0)
 	elif k.lap == laps:
 		say(k, "Letzte Runde! Box geschlossen", 2.2)
+		if k == me and rank_order()[0] == me:
+			led_last = true
 	elif k.lap > 1:
 		say(k, "Runde %d  ·  %s" % [k.lap, fmt(k.last)], 1.4)
 
@@ -1568,6 +1579,7 @@ func use_item(k: Kart) -> void:
 				if q != k and d < 14.0 and q.fall <= 0.0 and q.ghost <= 0.0:
 					var away := (q.pos - k.pos) / maxf(0.1, d)
 					hit(q, 8.0, 0.5, away * (16.0 - d * 0.6))
+					k.hits_dealt += 1
 			burst(k.pos, k.y + 0.8, Color("8fd3ff"), 40)
 			say(k, "Schockwelle!", 1.0)
 	k.item_n -= 1
@@ -1612,6 +1624,8 @@ func _update_shots(dt: float) -> void:
 		for k in karts:
 			if k != sh.o and sh.t > 0.0 and k.ghost <= 0.0 and not air(k) and k.pos.distance_to(sh.pos) < 2.0:
 				hit(k, 18.0, 0.9, sh.vel.normalized() * 7.0)
+				if sh.o != null:
+					sh.o.hits_dealt += 1
 				sh.t = 0.0
 				burst(sh.pos, 0.8, Color("ff7a2f"), 20)
 	for idx in range(shots.size() - 1, -1, -1):
@@ -1696,6 +1710,8 @@ func _jagd_step(sh: Shot, dt: float) -> void:
 	sh.vel = (sh.pos - old) / maxf(dt, 0.001)
 	if sh.pos.distance_to(tg.pos) < 2.4 and not air(tg):
 		hit(tg, 20.0, 1.3, sh.vel.normalized() * 6.0)
+		if sh.o != null:
+			sh.o.hits_dealt += 1
 		say(tg, "Von der Jagdrakete erwischt!", 1.6)
 		burst(sh.pos, tg.y + 0.8, Color("ff2f6d"), 30)
 		sh.t = 0.0
@@ -2134,7 +2150,7 @@ func make_kart(i: int) -> Kart:
 	var k := Kart.new()
 	k.i = i
 	k.ai = i > 0 or autopilot
-	k.nick = NAMES[i]
+	k.nick = Story.bot_name(Game.story_ch, i, NAMES[i]) if Game.is_story() else NAMES[i]
 	k.col = Game.paint if i == 0 else COLORS[i]
 	# Startaufstellung versetzt wie in der Formel 1
 	var s := grid_s(i)
@@ -2150,6 +2166,10 @@ func make_kart(i: int) -> Kart:
 	k.lane = rng.randf_range(-2.6, 2.6)
 	k.skill = rng.randf_range(0.95, 1.0) * Game.bot_skill()
 	k.veh = Game.vehicle if i == 0 else rng.randi_range(0, Vehicles.LIST.size() - 1)
+	if Game.is_story():
+		k.skill *= Story.bot_mult(Game.story_ch, i)   # Rivale des Kapitels etwas schneller
+		if Story.bot_vehicle(Game.story_ch, i) >= 0:
+			k.veh = Story.bot_vehicle(Game.story_ch, i)
 	k.vs = Vehicles.stats(k.veh, Game.veh_upgrades(k.veh) if i == 0 else Game.bot_upgrades())
 	k.ppos = k.pos
 	k.pa = k.a

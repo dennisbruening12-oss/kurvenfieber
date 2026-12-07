@@ -1,0 +1,1045 @@
+{
+ "version": 1,
+ "pass_place": 6,
+ "prolog": [
+  {
+   "t": "bild",
+   "img": "werkstatt",
+   "text": "Hollenbach am Abend. Ein kleines Bergdorf, eine Werkstatt mit Leuchtschrift: „Kerner & Kolben“. Ein Buchstabe flackert."
+  },
+  {
+   "t": "brief",
+   "who": "Konrad Strahl",
+   "text": "Sehr geehrte Frau Kerner, Strahl Motors bietet Ihnen 40.000 Credits für Ihre Werkstatt. Sie haben bis zum Ende des Sommers Zeit. Danach eröffnen wir nebenan. Mit sportlichen Grüßen, Konrad Strahl."
+  },
+  {
+   "t": "funk",
+   "who": "Jule",
+   "text": "Du bist also der Neue, der sich auf meinen Zettel gemeldet hat. „Fahrer gesucht, Erfahrung egal.“ Ich hab „egal“ geschrieben, aber ich hab nicht gedacht, dass es SO egal ist."
+  },
+  {
+   "t": "funk",
+   "who": "Jule",
+   "text": "Der Plan ist einfach. Zehn Rennen, die Fieberroute bis nach Aurelia. Im Großen Preis gibt’s 50.000 Credits. Damit zahlen wir Strahl aus, und die Werkstatt bleibt."
+  },
+  {
+   "t": "post",
+   "who": "Ferdi",
+   "text": "Neuer Fahrer bei Kerner & Kolben! Erfahrung: keine. Auto: von 1998. Chancen: ja. #Kurvenfieber"
+  },
+  {
+   "t": "k",
+   "who": "K.",
+   "text": "Wer bremst, verliert. Wer nie bremst, verliert schneller. Viel Glück, Neuling."
+  },
+  {
+   "t": "funk",
+   "who": "Jule",
+   "text": "Wer schreibt dir denn um diese Uhrzeit? Egal. Morgen ist Kirmes. Schlaf ein bisschen."
+  }
+ ],
+ "chapters": [
+  {
+   "id": "kirmesfieber",
+   "title": "Kirmesfieber",
+   "track": "bergdorf",
+   "weather": "tag",
+   "bots": {
+    "1": "Bauer Hinnerk"
+   },
+   "rival": 1,
+   "bonus": {
+    "kind": "branch",
+    "n": 1,
+    "credits": 150,
+    "text": "Nimm einmal die Abkürzung durch die Scheune."
+   },
+   "intro": [
+    {
+     "t": "bild",
+     "img": "bergdorf",
+     "text": "Bergdorf. Wimpel zwischen den Häusern, Kirmesbuden am Dorfplatz."
+    },
+    {
+     "t": "stefan",
+     "text": "Willkommen in Hollenbach, Freunde des Kurvenfiebers! Hier beginnt die Fieberroute, und heute haben wir einen echten Neuling am Start!"
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Das ist kein großes Rennen, nur die Dorfkirmes. Aber wer hier nicht ankommt, darf nicht weiter. Also: ankommen."
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Drei Dinge. Sprit ist begrenzt, also achte auf die Anzeige. Treffer machen Schaden, und Schaden macht langsam. Die Box füllt beides wieder auf. Und in der letzten Runde ist die Box zu."
+    },
+    {
+     "t": "stefan",
+     "text": "Achtung, Bauer Hinnerk ist wieder da! Der Mann kennt hier jede Kurve, jeden Heuballen und jeden Kuhfladen persönlich!"
+    },
+    {
+     "t": "bild",
+     "img": "tankstelle",
+     "text": "An der alten Tankstelle von Oma Greta steht ein Auto unter einer Plane. Durch einen Spalt blitzt etwas Silbernes."
+    }
+   ],
+   "out": {
+    "sieg": [
+     {
+      "t": "stefan",
+      "text": "Der Neuling gewinnt die Kirmes! Hinnerk ist so überrascht, dass er seinen Hut isst. Gut, nicht ganz, aber fast!"
+     },
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Okay. Okay! Vielleicht war „egal“ doch die richtige Entscheidung."
+     }
+    ],
+    "podest": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Aufs Treppchen beim ersten Rennen. Ich sag’s keinem, sonst wirst du überheblich."
+     }
+    ],
+    "weiter": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Angekommen. Mehr wollte ich nicht. Na ja, ein bisschen mehr schon."
+     }
+    ],
+    "raus": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Das war … Kirmes. Noch mal. Diesmal mit Lenken."
+     }
+    ],
+    "immer": [
+     {
+      "t": "post",
+      "who": "Ferdi",
+      "text": "Erstes Rennen geschafft! Kommentare unter dem Post: 3. Davon 2 von Oma."
+     },
+     {
+      "t": "brief",
+      "who": "Oma Greta",
+      "text": "Zettel am Tankdeckel: Frisch getankt. Geht aufs Haus. Fahr runter zum Stausee, Kind."
+     }
+    ]
+   }
+  },
+  {
+   "id": "talfahrt",
+   "title": "Talfahrt",
+   "track": "waldpass",
+   "weather": "regen",
+   "bots": {
+    "1": "Försterin Wendy Moos"
+   },
+   "rival": 1,
+   "bonus": {
+    "kind": "clean",
+    "dmg": 50,
+    "credits": 150,
+    "text": "Komm ohne leeren Tank und mit höchstens 50 % Schaden ins Ziel."
+   },
+   "intro": [
+    {
+     "t": "bild",
+     "img": "waldpass",
+     "text": "Serpentinen durch dunklen Tannenwald. Unten glitzert der Stausee, Nebel liegt auf dem Wasser."
+    },
+    {
+     "t": "post",
+     "who": "Ferdi",
+     "text": "Unterwegs zum Waldpass! Jule hat die ganze Nacht geschraubt. Sie sagt, das Auto ist jetzt „fast sicher“."
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Am Damm ist die Straße schmal. Wer da drängelt, landet im Wasser. Fahr sauber, nicht wild."
+    },
+    {
+     "t": "stefan",
+     "text": "Und da ist sie, Försterin Wendy Moos! Sie sagt, sie fährt nur, damit niemand ihre Bäume anfährt. Wir glauben ihr kein Wort!"
+    },
+    {
+     "t": "zeitung",
+     "who": "Velaria-Bote",
+     "text": "Strahl Motors kauft dritte Werkstatt in diesem Monat. Konrad Strahl: „Kleine Garagen sind Vergangenheit.“"
+    },
+    {
+     "t": "k",
+     "who": "K.",
+     "text": "Der Bootssteg ist kürzer, als er aussieht. Aber nur, wenn du nicht zögerst."
+    }
+   ],
+   "out": {
+    "sieg": [
+     {
+      "t": "stefan",
+      "text": "Der Neuling durch den Nebel wie ein Messer durch Butter! Försterin Moos ist sprachlos, und das passiert sonst nur bei Borkenkäfern!"
+     }
+    ],
+    "podest": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Am Damm hast du gezögert. Hab ich gesehen. Trotzdem: Podest. Gut."
+     }
+    ],
+    "weiter": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Weiter. Mehr müssen wir heute nicht. Morgen wird’s heiß."
+     }
+    ],
+    "raus": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Die Nebelbank hat dich gefressen. Noch mal, und diesmal folgst du den Rücklichtern vor dir."
+     }
+    ],
+    "immer": [
+     {
+      "t": "post",
+      "who": "Ferdi",
+      "text": "Am Bootssteg hängt ein altes Schild: „Bootsverleih. Zweitbester Kunde: K. Strahl. Bester Kunde: der Komet.“ Wer ist „der Komet“???"
+     },
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Der Komet? Eine alte Geschichte. Hat vor 25 Jahren den Großen Preis gewonnen und ist danach verschwunden. Opa hat immer gesagt, das sei Unsinn."
+     },
+     {
+      "t": "post",
+      "who": "Ferdi",
+      "text": "Unsinn mit Bootsverleih-Rabatt, oder was?"
+     }
+    ]
+   }
+  },
+  {
+   "id": "staub",
+   "title": "Staub und Gold",
+   "track": "felsenschlucht",
+   "weather": "tag",
+   "bots": {
+    "1": "Der Geier"
+   },
+   "rival": 1,
+   "bonus": {
+    "kind": "beat",
+    "who": [
+     1
+    ],
+    "credits": 200,
+    "text": "Komm vor dem Geier ins Ziel."
+   },
+   "intro": [
+    {
+     "t": "bild",
+     "img": "felsenschlucht",
+     "text": "Rote Felswände, Staubwolken, eine alte Goldmine mit verrosteten Loren."
+    },
+    {
+     "t": "stefan",
+     "text": "Die Felsenschlucht! Hier ist es so heiß, dass die Reifen schmelzen, bevor die Ampel grün wird. Und hier wohnt der Geier, ein Fahrer, den noch niemand ohne Helm gesehen hat!"
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Hitze heißt: Motor wird heiß, Sprit geht schneller weg. Plan lieber einen Stopp mehr ein."
+    },
+    {
+     "t": "interview",
+     "who": "Viktor Strahl",
+     "text": "Der Neuling von Kerner & Kolben? Süß. Ich wusste gar nicht, dass die Werkstatt noch Strom hat. Ich schaue mir nur an, wen ich im Finale überrunde."
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Ignorier ihn. Viktor redet, wenn er nervös ist. Und er redet viel."
+    },
+    {
+     "t": "k",
+     "who": "K.",
+     "text": "Der Felssims mit dem Treibsand spart viel. Aber Treibsand mag keine schweren Füße. Gas leicht halten."
+    }
+   ],
+   "out": {
+    "sieg": [
+     {
+      "t": "stefan",
+      "text": "Der Neuling schlägt den Geier in seinem eigenen Nest! Der Geier sagt nichts, aber er hat mit dem Helm genickt. Das ist mehr, als er in zehn Jahren gesagt hat!"
+     }
+    ],
+    "podest": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Podest in der Schlucht. Und du hast den Treibsand überlebt. Ich bin stolz und ein bisschen überrascht."
+     }
+    ],
+    "weiter": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Geschafft, und der Motor lebt noch. Mehr kann man hier nicht verlangen."
+     }
+    ],
+    "raus": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Zu viel Gas im Sand, zu wenig Sprit am Ende. Noch mal, mit einem Stopp mehr."
+     }
+    ],
+    "immer": [
+     {
+      "t": "post",
+      "who": "Ferdi",
+      "text": "Hab an der Minenkurve einen eingeritzten Kometen gefunden! Darunter: „Rekord 1:01 – K.“ Strahl Senior hat nur 1:04. Leute, der Komet war schneller als Strahl! #Kometenjagd"
+     },
+     {
+      "t": "brief",
+      "who": "Strahl Motors",
+      "text": "Pressemitteilung: Strahl Motors kommentiert keine Kritzeleien an Felswänden."
+     }
+    ]
+   }
+  },
+  {
+   "id": "sand",
+   "title": "Sand im Getriebe",
+   "track": "kueste",
+   "weather": "tag",
+   "bots": {
+    "1": "Lio Brandung"
+   },
+   "rival": 1,
+   "bonus": {
+    "kind": "hits",
+    "n": 3,
+    "credits": 150,
+    "text": "Triff Gegner dreimal mit Gadgets."
+   },
+   "intro": [
+    {
+     "t": "bild",
+     "img": "kueste",
+     "text": "Strandpromenade mit Palmen, Musikbühne, überall Fahnen der Fieberroute."
+    },
+    {
+     "t": "stefan",
+     "text": "Halbzeit-Stimmung an der Küste! Das Sommerfestival ist ausverkauft, und alle wollen den Neuling sehen, der in der Schlucht den Geier geärgert hat!"
+    },
+    {
+     "t": "post",
+     "who": "Ferdi",
+     "text": "Unser Post zur Schlucht hat 12.000 Likes! Jule sagt, ich soll nicht abheben. Ich hebe ab."
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Sand ist rutschig, und in der zweiten Rennhälfte kommt die Flut. Dann ist die untere Straße nass. Halt dich oben, wenn das Wasser kommt."
+    },
+    {
+     "t": "stefan",
+     "text": "Lio Brandung ist da! Der Mann surft morgens, fährt mittags und schläft nachts in seinem Kofferraum!"
+    },
+    {
+     "t": "brief",
+     "who": "Konrad Strahl",
+     "text": "Neues Angebot: 45.000 Credits, wenn Ihr Fahrer die Route jetzt beendet. Freundlich, Konrad Strahl."
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Haha. Nein."
+    }
+   ],
+   "out": {
+    "sieg": [
+     {
+      "t": "stefan",
+      "text": "Der Neuling reitet die Welle bis ins Ziel! Lio Brandung sagt: Totale Gnarlage, Bro! Ich weiß nicht, was das heißt, aber es klingt nach Respekt!"
+     }
+    ],
+    "podest": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Podest am Strand. Das Publikum dreht durch. Ich auch, ein bisschen."
+     }
+    ],
+    "weiter": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Durch. Und keinen Sand im Getriebe. Halt, doch. Egal, ich mach das."
+     }
+    ],
+    "raus": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Die Flut hat dich erwischt. Oben bleiben, wenn das Wasser kommt. Noch mal."
+     }
+    ],
+    "immer": [
+     {
+      "t": "post",
+      "who": "Ferdi",
+      "text": "Im Souvenirladen hängt eine alte Postkarte: ein silbernes Auto vor dem Leuchtturm. Hinten drauf: „Liebe Grüße aus der Kurve. Wir sehen uns in Aurelia. G.“ Für 2 Credits gekauft!"
+     },
+     {
+      "t": "post",
+      "who": "Ferdi",
+      "text": "G.? Wer ist G.? Der Komet hieß doch K."
+     },
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Vielleicht hat er zwei Namen. Ferdi, wir haben zu tun."
+     },
+     {
+      "t": "funk",
+      "who": "Oma Greta",
+      "text": "Na, Kinder, wie läuft’s am Meer? Kauft nicht so viel Kram."
+     }
+    ]
+   }
+  },
+  {
+   "id": "container",
+   "title": "Container-Chaos",
+   "track": "hafen",
+   "weather": "regen",
+   "bots": {
+    "1": "Brack Eins",
+    "2": "Brack Zwei",
+    "6": "Strahl Rot",
+    "7": "Strahl Blau"
+   },
+   "rival": 6,
+   "bonus": {
+    "kind": "beat",
+    "who": [
+     6,
+     7
+    ],
+    "credits": 200,
+    "text": "Komm vor beiden Strahl-Fahrern ins Ziel."
+   },
+   "intro": [
+    {
+     "t": "bild",
+     "img": "hafen",
+     "text": "Kräne im Regen, gestapelte Container, Möwen. Am Kai ein Frachter mit Strahl-Logo."
+    },
+    {
+     "t": "stefan",
+     "text": "Willkommen im Hafen! Hier ist das Wetter schlecht, der Kaffee stark und die Zwillinge Brack doppelt so gemein wie jeder andere!"
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Strahl hat zwei Fahrer ins Feld geschickt. Die sollen dich nicht schlagen, die sollen dich rammen. Schaden im Auge behalten, rechtzeitig in die Box."
+    },
+    {
+     "t": "funk",
+     "who": "Viktor Strahl",
+     "text": "Oh, Entschuldigung, falscher Kanal. Obwohl, eigentlich nicht. Gute Fahrt, Neuling. Pass auf die Container auf."
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Hat der gerade gedroht? Der hat gerade gedroht."
+    },
+    {
+     "t": "k",
+     "who": "K.",
+     "text": "Lass die Zwillinge sich gegenseitig blockieren. Die streiten immer in der dritten Kurve."
+    }
+   ],
+   "out": {
+    "sieg": [
+     {
+      "t": "stefan",
+      "text": "Sieg im Sturm! Die Zwillinge Brack streiten sich immer noch, wer schuld war. Spoiler: beide!"
+     }
+    ],
+    "podest": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Die Strahl-Fahrer haben alles versucht. Und du stehst auf dem Podest. Das wird Konrad gar nicht gefallen."
+     }
+    ],
+    "weiter": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Verbeult, aber weiter. Ich schweiße heute Nacht."
+     }
+    ],
+    "raus": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Die haben dich in die Zange genommen. Lass sie vorbei, wenn sie zu zweit kommen, und hol sie dir in der Box."
+     }
+    ],
+    "immer": [
+     {
+      "t": "brief",
+      "who": "Hafenfunk",
+      "text": "Ein alter Hafenarbeiter erzählt: „Den Kometen hab ich mal gesehen. Hat hier getankt. Die Stimme unter dem Helm? Ganz klar eine Frau. Hat keiner geglaubt.“"
+     },
+     {
+      "t": "post",
+      "who": "Ferdi",
+      "text": "Der Komet war eine FRAU?! Leute, das wird immer besser. #Kometenjagd"
+     },
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Oma, du warst doch früher oft am Hafen, oder?"
+     },
+     {
+      "t": "funk",
+      "who": "Oma Greta",
+      "text": "Ich war überall oft, Kind. Ich bin alt."
+     }
+    ]
+   }
+  },
+  {
+   "id": "stau",
+   "title": "Stau ist keine Option",
+   "track": "autobahn",
+   "weather": "abend",
+   "bots": {
+    "1": "Dora Diesel"
+   },
+   "rival": 1,
+   "bonus": {
+    "kind": "fastest",
+    "credits": 150,
+    "text": "Fahr die schnellste Runde des Rennens."
+   },
+   "intro": [
+    {
+     "t": "bild",
+     "img": "autobahn",
+     "text": "Ein riesiges Autobahnkreuz, Brücken übereinander, ein Baukran, Abendsonne."
+    },
+    {
+     "t": "stefan",
+     "text": "Halbe Strecke bis zur Hauptstadt! Und hier am Kreuz zählt nur eins: Tempo! Wer hier bremst, der parkt!"
+    },
+    {
+     "t": "zeitung",
+     "who": "Velaria-Bote",
+     "text": "Neuling von Kerner & Kolben ist jetzt Publikumsliebling. Strahl Motors: „Ein Strohfeuer.“"
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Lange Geraden, viel Windschatten. Bleib hinter jemandem, bis du rauskommst. Und Achtung, der Kran schwenkt über die Fahrbahn."
+    },
+    {
+     "t": "stefan",
+     "text": "Dora Diesel! Die Königin der Raststätten! Sie fährt seit 30 Jahren Lkw, und heute zum ersten Mal ohne Anhänger!"
+    },
+    {
+     "t": "interview",
+     "who": "Viktor Strahl",
+     "text": "Ich gebe zu: Der Neuling ist ganz okay. Für jemanden aus einem Bergdorf. Aber Aurelia ist nicht Hollenbach."
+    }
+   ],
+   "out": {
+    "sieg": [
+     {
+      "t": "stefan",
+      "text": "Sieg am Kreuz! Dora Diesel hupt so laut, dass die Brücke wackelt. Das ist Lkw-Sprache für: Respekt!"
+     }
+    ],
+    "podest": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Podest, und kaum Kratzer. Langsam glaube ich, dass das hier funktioniert."
+     }
+    ],
+    "weiter": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Weiter. Noch vier Rennen. Ich hab Gänsehaut. Oder Motoröl am Arm."
+     }
+    ],
+    "raus": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Zu viel im Wind, zu wenig im Windschatten. Häng dich hinten dran und schlag dann zu."
+     }
+    ],
+    "immer": [
+     {
+      "t": "bild",
+      "img": "autobahn",
+      "text": "Auf dem Parkplatz hängt ein halb abgerissenes Plakat von vor 25 Jahren: „Großer Preis – Sieger: der Silberne Komet. Zweiter: Konrad Strahl.“ Darunter mit Filzstift: „Zweiter für immer.“"
+     },
+     {
+      "t": "brief",
+      "who": "Konrad Strahl",
+      "text": "Ihr Fahrer hat Talent. Das ändert nichts. Ende des Sommers gehört Hollenbach Strahl Motors."
+     },
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Ab jetzt fahren wir nicht mehr nur für Geld. Ab jetzt fahren wir für den Gesichtsausdruck von Konrad Strahl."
+     }
+    ]
+   }
+  },
+  {
+   "id": "pflaster",
+   "title": "Pflastersteine",
+   "track": "altstadt",
+   "weather": "tag",
+   "bots": {
+    "1": "Nonna Rosa"
+   },
+   "rival": 1,
+   "rival_veh": 6,
+   "bonus": {
+    "kind": "beat",
+    "who": [
+     1
+    ],
+    "credits": 200,
+    "text": "Komm vor Nonna Rosa ins Ziel."
+   },
+   "intro": [
+    {
+     "t": "bild",
+     "img": "altstadt",
+     "text": "Enge Gassen, Kopfsteinpflaster, Marktstände. Davor das Motorsport-Museum von Velaria."
+    },
+    {
+     "t": "stefan",
+     "text": "Die Altstadt! Enge Gassen, holpriges Pflaster und eine Legende auf zwei Rädern: Nonna Rosa! 72 Jahre alt, fährt Motorrad und hat am Markttag noch nie verloren!"
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Pflaster heißt weniger Grip. Die Gassen sind eng, und die Häuser sind die Streckenbegrenzung. Wer hier zu wild ist, putzt die Fassaden."
+    },
+    {
+     "t": "post",
+     "who": "Ferdi",
+     "text": "Wir sind im Motorsport-Museum! Und hier steht … DER POKAL des Kometen. Daneben ein Foto. Der Helm. Das Auto. Und am Kotflügel ein Aufkleber. Leute. Der Aufkleber."
+    },
+    {
+     "t": "bild",
+     "img": "museum",
+     "text": "Das Museumsfoto: ein silbernes Auto, ein Fahrer mit silbernem Helm. Am Kotflügel das alte Tropfen-Logo der Tankstelle Hollenbach."
+    },
+    {
+     "t": "funk",
+     "who": "Ferdi",
+     "text": "Jule, der Aufkleber am Auto des Kometen. Das ist das Logo von Omas Tankstelle! Das alte, mit dem Tropfen!"
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Ferdi, nicht jetzt. Der Neuling muss sich konzentrieren. … Aber wir reden danach darüber."
+    }
+   ],
+   "out": {
+    "sieg": [
+     {
+      "t": "stefan",
+      "text": "Unglaublich! Nonna Rosa verliert am Markttag! Sie hat dem Neuling gerade eine Tüte Oliven geschenkt. Das ist in der Altstadt so viel wert wie ein Pokal!"
+     }
+    ],
+    "podest": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Podest in der Altstadt. Nonna Rosa hat dir zugewunken. Glaub ich. Oder sie hat eine Fliege verscheucht."
+     }
+    ],
+    "weiter": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Weiter. Und die Fassaden sind auch noch heil. Fast."
+     }
+    ],
+    "raus": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Die Gassen haben dich ausgebremst. Fahr die Ideallinie, nicht die Abkürzung durch den Gemüsestand."
+     }
+    ],
+    "immer": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Oma. Das Logo auf dem Auto des Kometen ist deins."
+     },
+     {
+      "t": "funk",
+      "who": "Oma Greta",
+      "text": "… Kommt morgen auf den Gipfel. Ich erzähle euch alles. Nach dem Rennen."
+     }
+    ]
+   }
+  },
+  {
+   "id": "gipfel",
+   "title": "Der Gipfelsturm",
+   "track": "gipfelsturm",
+   "weather": "regen",
+   "bots": {
+    "1": "Viktor Strahl"
+   },
+   "rival": 1,
+   "rival_boost": 1.03,
+   "bonus": {
+    "kind": "beat",
+    "who": [
+     1
+    ],
+    "credits": 300,
+    "text": "Komm vor Viktor Strahl ins Ziel."
+   },
+   "intro": [
+    {
+     "t": "bild",
+     "img": "gipfelsturm",
+     "text": "Eine Bergstraße hoch über Aurelia. Unten leuchten die ersten Lichter der Hauptstadt, Blitze am Himmel."
+    },
+    {
+     "t": "stefan",
+     "text": "Der Gipfelsturm! Das traditionelle Bergrennen direkt über der Hauptstadt! Und heute ist es ein Duell, denn Viktor Strahl fährt mit!"
+    },
+    {
+     "t": "funk",
+     "who": "Viktor Strahl",
+     "text": "Ich wollte mir das mal aus der Nähe ansehen, Neuling. Wenn du mich hier schlägst, gebe ich ein Interview, in dem ich dich lobe. Wenn nicht, verkaufst du dein Lenkrad."
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Das Gewitter macht die Straße nass, und oben gibt’s Böen. Viktor ist schnell, aber er fährt immer volles Risiko. Lass ihn Fehler machen."
+    },
+    {
+     "t": "k",
+     "who": "K.",
+     "text": "Oben am Gipfel ist die letzte Kurve enger, als sie aussieht. Ich weiß das, weil ich da vor 25 Jahren fast rausgeflogen bin. Fahr sie für mich."
+    },
+    {
+     "t": "stefan",
+     "text": "Das ist das Halbfinale der Fieberroute, Leute! Wer hier durchkommt, ist praktisch in Aurelia!"
+    }
+   ],
+   "out": {
+    "sieg": [
+     {
+      "t": "stefan",
+      "text": "Der Neuling schlägt Viktor Strahl am Gipfel! Ich wiederhole: schlägt! Viktor! Strahl!"
+     },
+     {
+      "t": "interview",
+      "who": "Viktor Strahl",
+      "text": "Ich halte mein Wort. Der Neuling ist … gut. Wirklich gut. Zufrieden? Ich muss jetzt gehen."
+     }
+    ],
+    "podest": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Podest auf dem Gipfel. Viktor war schneller, aber er hat geschwitzt. Ich hab’s gehört."
+     }
+    ],
+    "weiter": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Durch. Der Gipfel ist bezwungen. Jetzt nur noch die Stadt."
+     }
+    ],
+    "raus": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Der Berg hat gewonnen. Und Viktor lacht. Das lassen wir nicht so stehen. Noch mal."
+     }
+    ],
+    "immer": [
+     {
+      "t": "bild",
+      "img": "gipfel_nacht",
+      "text": "Der Gipfel bei Nacht. Das Gewitter ist vorbei, unten liegen die Lichter der Hauptstadt."
+     },
+     {
+      "t": "funk",
+      "who": "Oma Greta",
+      "text": "Ihr habt es ja schon rausgefunden. Ich war der Komet. Greta Kerner, Tankstellenbesitzerin aus Hollenbach. Und ja, ich war auch „K.“. Komet klang besser als Greta."
+     },
+     {
+      "t": "funk",
+      "who": "Oma Greta",
+      "text": "Ich habe den Helm nie abgenommen, weil damals keiner einer Frau aus einem Bergdorf den Großen Preis zugetraut hätte. Danach hat Konrad Strahl überall erzählt, ich hätte geschummelt. Ich hatte keine Lust auf den Ärger. Also bin ich nach Hause und habe Sprit verkauft."
+     },
+     {
+      "t": "funk",
+      "who": "Oma Greta",
+      "text": "Das silberne Auto steht immer noch in meiner Tankstelle. Unter der Plane. Ich habe es 25 Jahre lang jeden Sonntag poliert. Falls es eines Tages jemand wieder braucht."
+     },
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Oma … Warum hast du nie was gesagt?"
+     },
+     {
+      "t": "funk",
+      "who": "Oma Greta",
+      "text": "Weil du die Werkstatt allein retten wolltest. Und weil ihr das könnt. Aber ein bisschen Hilfe schadet nie."
+     },
+     {
+      "t": "post",
+      "who": "Ferdi",
+      "text": "ICH WUSSTE ES. Unsere Oma ist der Silberne Komet. #Kometenjagd ist beendet. #Kurvenfieber geht weiter."
+     }
+    ]
+   }
+  },
+  {
+   "id": "neon",
+   "title": "Neonnacht",
+   "track": "innenstadt",
+   "weather": "nacht",
+   "bots": {
+    "1": "Nummer 2"
+   },
+   "rival": 1,
+   "rival_boost": 1.02,
+   "bonus": {
+    "kind": "dmg",
+    "dmg": 25,
+    "credits": 200,
+    "text": "Komm mit weniger als 25 % Schaden ins Ziel."
+   },
+   "intro": [
+    {
+     "t": "bild",
+     "img": "innenstadt",
+     "text": "Hochhäuser, Leuchtreklamen, eine Tram, Spiegelungen auf nassem Asphalt."
+    },
+    {
+     "t": "stefan",
+     "text": "Die Neonnacht in Aurelia! Das letzte Rennen vor dem Großen Preis, und die ganze Stadt ist wach!"
+    },
+    {
+     "t": "zeitung",
+     "who": "Velaria-Bote",
+     "text": "Der Silberne Komet war eine Frau aus Hollenbach! Konrad Strahl: „Kein Kommentar.“"
+    },
+    {
+     "t": "brief",
+     "who": "Konrad Strahl",
+     "text": "Frau Kerner. Ich habe 25 Jahre geglaubt, Ihre Großmutter hätte mich betrogen. Ich lag falsch. Das ändert nichts an meinem Angebot. Aber es ändert, wie ich darüber denke. Wir sehen uns im Finale."
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Viktor schickt heute seinen Teamkollegen, „Nummer 2“. Seine Aufgabe: dich vor dem Finale kaputtfahren. Box rechtzeitig, Schaden niedrig halten."
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Und Achtung: Tram, Tunnel und Parkhausdach. Das Dach spart Zeit, aber oben gibt’s keine Box."
+    },
+    {
+     "t": "funk",
+     "who": "Oma Greta",
+     "text": "Ich fahre heute Nacht mit dem silbernen Auto nach Aurelia. Nicht zum Rennen. Nur zum Zusehen. Und vielleicht für morgen."
+    }
+   ],
+   "out": {
+    "sieg": [
+     {
+      "t": "stefan",
+      "text": "Was für eine Nacht! Nummer 2 hat sich im Parkhaus verfahren, und der Neuling gewinnt! Morgen ist der Große Preis, und ich kann nicht schlafen!"
+     }
+    ],
+    "podest": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Podest in der Neonnacht. Und das Auto ist fast heil. Perfekte Voraussetzung für morgen."
+     }
+    ],
+    "weiter": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Geschafft. Morgen ist Finale. Ich hab mehr Angst als du. Glaube ich."
+     }
+    ],
+    "raus": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Nummer 2 hat seinen Job gemacht. Wir machen unseren besser. Noch mal."
+     }
+    ],
+    "immer": [
+     {
+      "t": "bild",
+      "img": "innenstadt",
+      "text": "Auf der Leinwand am Hauptplatz läuft eine alte Aufnahme: der Sieg des Kometen vor 25 Jahren. Die Menge jubelt."
+     },
+     {
+      "t": "funk",
+      "who": "Oma Greta",
+      "text": "Das silberne Auto ist da. Morgen fährst du es nicht. Das wäre mein Rennen, nicht deins. Aber wenn du gewinnst, gehört es dir."
+     }
+    ]
+   }
+  },
+  {
+   "id": "grosser_preis",
+   "title": "Der Große Preis",
+   "track": "hauptstadt",
+   "weather": "abend",
+   "bots": {
+    "1": "Viktor Strahl",
+    "2": "Nummer 2"
+   },
+   "rival": 1,
+   "rival_boost": 1.04,
+   "bonus": {
+    "kind": "lead_last",
+    "credits": 300,
+    "text": "Lieg zu Beginn der letzten Runde in Führung."
+   },
+   "intro": [
+    {
+     "t": "bild",
+     "img": "hauptstadt",
+     "text": "Der Prachtboulevard von Aurelia: Triumphbogen, Arkaden, volle Tribünen. Das Feuerwerk liegt bereit."
+    },
+    {
+     "t": "stefan",
+     "text": "Meine Damen und Herren, willkommen zum Großen Preis von Aurelia! Zehn Rennen, ein ganzes Land im Fieber, und heute entscheidet sich alles!"
+    },
+    {
+     "t": "stefan",
+     "text": "Auf der einen Seite: Viktor Strahl, Titelverteidiger. Auf der anderen: unser Neuling von Kerner & Kolben aus Hollenbach. Vor einem Sommer kannte ihn niemand. Heute schaut ganz Velaria zu!"
+    },
+    {
+     "t": "funk",
+     "who": "Jule",
+     "text": "Weißt du noch, der Zettel? „Erfahrung egal.“ Ich hab gelogen. Erfahrung ist nicht egal. Aber du hast sie dir unterwegs geholt. Zehn Rennen lang."
+    },
+    {
+     "t": "post",
+     "who": "Ferdi",
+     "text": "Heute Abend. Großer Preis. Bitte alle Daumen drücken. Auch die Füße. #Kurvenfieber"
+    },
+    {
+     "t": "funk",
+     "who": "Viktor Strahl",
+     "text": "Kein Spruch heute, Neuling. Nur ein faires Rennen. Möge der Schnellere gewinnen. Also ich."
+    },
+    {
+     "t": "k",
+     "who": "K.",
+     "text": "Wer bremst, verliert. Wer nie bremst, verliert schneller. Du weißt inzwischen, wann man bremst. Jetzt fahr."
+    }
+   ],
+   "out": {
+    "sieg": [
+     {
+      "t": "stefan",
+      "text": "DER NEULING GEWINNT DEN GROSSEN PREIS VON AURELIA! Aus Hollenbach! Mit einem Auto von 1998! Ich brauche ein Taschentuch!"
+     },
+     {
+      "t": "interview",
+      "who": "Viktor Strahl",
+      "text": "Ich hab alles gegeben. Der Neuling war heute besser. Und … ich freue mich auf nächstes Jahr."
+     },
+     {
+      "t": "brief",
+      "who": "Konrad Strahl",
+      "text": "Frau Kerner, ich ziehe mein Angebot zurück. Hollenbach braucht keine Strahl-Garage. Es hat schon eine gute Werkstatt. Grüßen Sie Ihre Großmutter. Sagen Sie ihr: Zweiter für immer ist auch ein Titel."
+     },
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Wir haben es geschafft. Die Werkstatt bleibt. Und weißt du was? Ich nehme den Zettel nicht ab. „Fahrer gesucht, Erfahrung egal.“ Der hat sich bewährt."
+     },
+     {
+      "t": "funk",
+      "who": "Oma Greta",
+      "text": "Komm zur Tankstelle, wenn du zurück bist. Ich hab die Plane abgenommen. Er gehört jetzt dir. Pass gut auf ihn auf. Und fahr ihn schnell."
+     },
+     {
+      "t": "bild",
+      "img": "tankstelle_morgen",
+      "text": "Die Tankstelle in Hollenbach bei Sonnenaufgang. Das silberne Auto ohne Plane, frisch poliert."
+     },
+     {
+      "t": "post",
+      "who": "Ferdi",
+      "text": "Der Neuling ist kein Neuling mehr. Ab heute gibt es einen neuen Kometen. #Kurvenfieber"
+     },
+     {
+      "t": "stefan",
+      "text": "Das war die Fieberroute! Danke, dass ihr dabei wart. Wir sehen uns im nächsten Sommer!"
+     }
+    ],
+    "podest": [
+     {
+      "t": "stefan",
+      "text": "So knapp! Der Neuling auf dem Podest beim Großen Preis!"
+     },
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Das Preisgeld für das Podest reicht nicht ganz. Aber Strahl hat genug gesehen, und ich hab einen Plan B. Fahr das Finale noch einmal. Diesmal gewinnen wir."
+     }
+    ],
+    "weiter": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Im Ziel beim Großen Preis. Als Neuling. Das hat noch keiner geschafft, außer Oma. Noch einmal, und dann holen wir uns das Ding."
+     }
+    ],
+    "raus": [
+     {
+      "t": "funk",
+      "who": "Jule",
+      "text": "Das war nicht unser Tag. Noch einmal. Wir sind zu weit gekommen, um hier aufzuhören."
+     }
+    ],
+    "immer": []
+   }
+  }
+ ]
+}

@@ -68,6 +68,10 @@ func _ready() -> void:
 		_play_intro()
 	Game.intro_shown = true
 	IntroScene.start_menu_music(get_tree())   # Grafik/Audio-Thread: Menümusik (läuft vom Intro weiter)
+	if Game.menu_return == "story":   # zurück aus der Story-Szene: gleich die Kapitelliste
+		Game.menu_return = ""
+		_show_page("local")
+		_open_story()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--menupage="):
 			_test_shot.call_deferred(a.split("=")[1])
@@ -871,7 +875,7 @@ func _fill_tuning(focus_key: String = "") -> void:
 	var v: Dictionary = Vehicles.LIST[i]
 	tune_box.add_child(Game.label(v["name"] + ("  ·  Motorrad" if v["type"] == "motorrad" else ""), 30, Game.YEL, 0))
 	if not Game.owns_vehicle(i):
-		var how := "Gibt es im Story-Modus (Kapitel 1 aufs Podest), in Loot-Boxen oder hier im Shop." if i == Game.STORY_VEHICLE else "Gibt es in Loot-Boxen oder hier für Credits."
+		var how := "Gibt es für den Sieg beim Großen Preis im Story-Modus (mit Silberlack) oder hier im Shop." if i == Game.STORY_VEHICLE else "Gibt es in Loot-Boxen oder hier für Credits."
 		var hl := Game.label(how, 21, Color(1, 1, 1, 0.6), 0)
 		hl.autowrap_mode = TextServer.AUTOWRAP_WORD
 		hl.custom_minimum_size = Vector2(560, 0)
@@ -1082,9 +1086,9 @@ func _open_setup(m: String) -> void:
 	setup_track_row.visible = m == "single" or m == "time"
 	setup_cup_row.visible = m == "cup"
 	setup_bots_row.visible = m == "single" or m == "cup"
-	setup_laps_row.visible = m != "time"
+	setup_laps_row.visible = m != "time" and m != "story"
 	setup_diff_row.visible = m != "time"
-	setup_weather_row.visible = true
+	setup_weather_row.visible = m != "story"   # Story: Tageszeit und Wetter gibt das Kapitel vor
 	for r in [setup_track_row, setup_cup_row, setup_weather_row]:
 		for b in r.find_children("*", "Button", true, false):
 			if b.has_meta("refresh"):
@@ -1093,45 +1097,59 @@ func _open_setup(m: String) -> void:
 	_show_page("setup")
 
 
-## Story: Kapitelübersicht (jedes Kapitel ist ein Cup, Podest schaltet das nächste frei)
+## Story: Kapitelübersicht (10 Kapitel = 10 Rennen, Platz 1 bis 6 schaltet das nächste frei; Texte in data/story.json)
 func _open_story() -> void:
 	for ch in story_box.get_children():
 		story_box.remove_child(ch)
 		ch.queue_free()
-	var intro_l := Game.label("Die Kurvenfieber-Tour durch Velaria: vom Bergdorf bis in die Hauptstadt. Ein Platz auf dem Podest schaltet das nächste Kapitel frei.", 21, Color(1, 1, 1, 0.65), 0)
+	var done := Game.story_open >= Story.count()
+	var txt := "Das Fieber von Velaria: zehn Rennen vom Bergdorf bis zum Großen Preis in Aurelia. Mindestens Platz %d schaltet das nächste Kapitel frei." % Story.PASS
+	if done:
+		txt = "Fieberroute geschafft! " + ("Der Komet gehört dir." if Game.story_won else "Gewinne den Großen Preis, um den Kometen zu holen.")
+	var intro_l := Game.label(txt, 21, Color(1, 1, 1, 0.65), 0)
 	intro_l.autowrap_mode = TextServer.AUTOWRAP_WORD
 	intro_l.custom_minimum_size = Vector2(600, 0)
 	story_box.add_child(intro_l)
-	for c in Game.cups().size():
-		var cup: Dictionary = Game.cups()[c]
+	story_box.add_theme_constant_override("separation", 4)
+	var first: Button = null
+	for c in Story.count():
 		var tag := ""
-		if not Game.cup_unlocked(c):
+		if c > Game.story_open:
 			tag = "GESPERRT"
-		elif Game.cup_best.has(c):
-			tag = "BESTER PLATZ %d" % Game.cup_best[c]
+		elif Game.story_best.has(c) and int(Game.story_best[c]) <= Story.PASS:
+			tag = "PLATZ %d%s" % [Game.story_best[c], " · BONUS" if Game.story_bonus.has(c) else ""]
 		else:
 			tag = "NEU"
-		var b := _entry(story_box, cup["sub"].to_upper(), _pick_story.bind(c), tag)
-		b.add_theme_font_size_override("font_size", 25)
-		b.tooltip_text = cup["name"]
-		if not Game.cup_unlocked(c):
+		var b := _entry(story_box, "%d  %s" % [c + 1, str(Story.chapter(c).get("title", "")).to_upper()], _pick_story.bind(c), tag)
+		b.add_theme_font_size_override("font_size", 22)
+		b.custom_minimum_size = Vector2(600, 46)
+		b.tooltip_text = Track.LAYOUTS[Story.track(c)]["name"]
+		if c > Game.story_open:
 			b.add_theme_color_override("font_color", Color(1, 1, 1, 0.4))
+		if c == mini(Game.story_open, Story.count() - 1):
+			first = b
 	_show_page("story")
+	if first != null:
+		first.grab_focus.call_deferred()
 
 
 func _pick_story(c: int) -> void:
-	if not Game.cup_unlocked(c):
-		_toast("Erst das Kapitel davor aufs Podest fahren")
+	if c > Game.story_open:
+		_toast("Erst das Kapitel davor schaffen (mindestens Platz %d)" % Story.PASS)
 		return
-	Game.cup_sel = c
+	Game.story_ch = c
 	Game.bots = 7
 	_open_setup("story")
-	var cup: Dictionary = Game.cups()[c]
-	setup_title.text = cup["sub"] + " · " + cup["name"]
+	setup_title.text = Story.title(c)
 
 
 func _update_setup_info() -> void:
-	if Game.is_cup():
+	if Game.is_story():
+		var c := Game.story_ch
+		var tr := Story.track(c)
+		setup_card_t.text = Story.title(c)
+		setup_info.text = "%s · %d Runden · 8 Fahrer\nZiel: mindestens Platz %d\nBonusziel: %s" % [Track.LAYOUTS[tr]["name"], Game.laps_for(tr), Story.PASS, Story.bonus_text(c)]
+	elif Game.is_cup():
 		var parts := PackedStringArray()
 		for i in Game.cup_tracks():
 			parts.append("%s (%d Runden)" % [Track.LAYOUTS[i]["name"], Game.laps_for(i)])
@@ -1166,6 +1184,10 @@ func _start() -> void:
 	var tw := create_tween()
 	tw.tween_property(fade, "color:a", 1.0, 0.35)
 	tw.tween_callback(func():
+		if Game.is_story():
+			Game.story_phase = "in"
+			get_tree().change_scene_to_file("res://scenes/story.tscn")
+			return
 		# Ladebildschirm schon hier zeigen, damit der Aufbau der Strecke nicht wie ein Hänger aussieht
 		var lay: Dictionary = Track.LAYOUTS[Game.current_track()]
 		Loading.make(self, str(lay.get("name", "")), "Strecke wird aufgebaut …", str(lay.get("id", "")))
