@@ -625,6 +625,7 @@ func _ptp(pth: Track, i: int, o: Vector2) -> Vector3:
 
 # ---------- Wasser ----------
 func _water() -> void:
+	var flood_y := _floods()
 	# Seen: Wasserfläche nur über den Rasterzellen, die zu einem See-Abschnitt gehören
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -637,6 +638,12 @@ func _water() -> void:
 				if not is_nan(nwat[q]) and dist[q] < CORRIDOR + 90.0:
 					lvl = nwat[q]
 			if is_nan(lvl):
+				continue
+			var is_flood := false
+			for fy: float in flood_y:
+				if absf(fy - lvl) < 0.01:
+					is_flood = true
+			if is_flood:
 				continue
 			if minf(minf(hgt[k], hgt[k + 1]), minf(hgt[k + nx], hgt[k + nx + 1])) > lvl:
 				continue
@@ -669,6 +676,74 @@ func _water() -> void:
 		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi2.add_to_group("water")
 		parent.add_child(mi2)
+
+
+## Flut-Abschnitte (water-Eintrag mit levels [y je Runde]): eigene Wasserfläche, deren Höhe
+## der Strecken-Thread je Runde über Scenery.set_water(race, nr, y, dauer) setzt.
+static var flood_nodes := {}   # race -> {nr: Node3D}
+
+func _floods() -> Array[float]:
+	var out: Array[float] = []
+	var lst: Array = T.layout.get("water", [])
+	var nodes := {}
+	for nr in lst.size():
+		var e: Array = lst[nr]
+		if e.size() < 4 or not (e[3] is Array) or (e[3] as Array).is_empty():
+			continue
+		out.append(float(e[2]))
+		var a: float = float(e[0]) * T.L - 40.0
+		var b: float = float(e[1]) * T.L + 40.0
+		if b < a:
+			b += T.L
+		# breites Band entlang der Strecke auf Höhe 0, Gelände darüber verdeckt es
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var W := 70.0
+		var prev_l := Vector3.ZERO
+		var prev_r := Vector3.ZERO
+		var first := true
+		var sv := a
+		while sv <= b + 0.1:
+			var ss := fposmod(sv, T.L)
+			var i := T.idx_at(ss)
+			var c := T.point_at(ss)
+			var n := T.normal_at(i)
+			var l := Vector3(c.x - n.x * W, 0, c.y - n.y * W)
+			var r := Vector3(c.x + n.x * W, 0, c.y + n.y * W)
+			if not first:
+				st.set_normal(Vector3.UP)
+				for v: Vector3 in [prev_l, prev_r, l, prev_r, r, l]:
+					st.set_uv(Vector2(v.x, v.z) * 0.05)
+					st.add_vertex(v)
+			prev_l = l
+			prev_r = r
+			first = false
+			sv += 4.0
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = _water_mat(true)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.add_to_group("water")
+		mi.add_to_group("flood")
+		var lv: Array = e[3]
+		mi.position.y = float(lv[0])
+		parent.add_child(mi)
+		nodes[nr] = mi
+	flood_nodes[parent] = nodes
+	return out
+
+
+## Wasserstand eines Flut-Abschnitts ändern (nr = Index in layout.water), sanft über `dauer` Sekunden.
+static func set_water(race: Node, nr: int, y: float, dauer: float = 3.0) -> void:
+	var nodes: Dictionary = flood_nodes.get(race, {})
+	var mi: Node3D = nodes.get(nr)
+	if mi == null or not is_instance_valid(mi):
+		return
+	if dauer <= 0.0:
+		mi.position.y = y
+		return
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "position:y", y, dauer).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _water_mat(is_sea: bool) -> Material:
