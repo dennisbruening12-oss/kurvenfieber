@@ -13,6 +13,18 @@ Kart-Rennspiel für PC (Godot 4.7, GDScript). Kurze, schnelle Strecken, Sprit un
 
 In GitHub Desktop auf *Fetch origin* bzw. *Pull origin* klicken, dann in Godot erneut F5.
 
+## Prototyp 0.6: Tour durch Velaria (10 Strecken, Story, Vorschauflug, Siegerehrung)
+
+- **10 Strecken** in 4 Kapiteln: Bergdorf, Waldpass & Stausee, Felsenschlucht (Bergland-Cup) · Küstenstraße, Hafen, Autobahnkreuz (Küsten-Cup) · Altstadt, Innenstadt bei Nacht, Gipfelsturm (Städte-Cup) · Hauptstadt-Finale. Runden 39 s bis 1:28, Rennen ca. 3 bis 4 Minuten, 2 bis 5 Runden je Strecke.
+- Nicht überall Asphalt: Pflaster, Schotter, Sand und Feldweg mit eigenem Grip und Tempo. Begrenzung durch Häuser, Container, Felsen, Leitplanken oder offene Kanten.
+- **Abkürzungen:** Waldweg am Waldpass (schmal, Schotter, knapp schneller), Arkaden im Hauptstadt-Finale.
+- **Bewegte Hindernisse:** Zug (Bergdorf, Hafen), Kran (Hafen), Wellen am Strand (Küste), Felsbrocken (Schlucht), Baustellen-Schranke (Autobahn), Straßenbahn (Altstadt), Bus (Innenstadt). Am Bahnübergang blinkt ein Warnlicht.
+- **Boxengasse** pro Strecke eigenes Aussehen, **Startaufstellung versetzt wie in der F1** mit Markierungen am Boden.
+- **Story-Modus:** Lokales Spiel → Story. Jedes Kapitel ist ein Cup, ein Platz auf dem Podest schaltet das nächste frei. Cup-Modus: jeden Cup frei wählen.
+- **Rennen einstellen:** alle 10 Strecken (links/rechts blättern), Renndauer Kurz/Normal/Lang, Gegner-Stärke, Tageszeit und Wetter (abwechselnd, Tag, Abend, Nacht, Regen; Regen = weniger Grip).
+- **Vorschauflug** vor jedem Rennen: Kamera zeigt die Höhepunkte der Strecke, dann geht es zum Start. Kreuz/Leertaste überspringt.
+- **Siegerehrung als Show:** nach Einzelrennen und am Cup-Ende. Platz 3, 2 und dann der Sieger fahren aufs Podest, Konfetti, Kommentator auf Deutsch (vorerst als Untertitel). Es stehen immer die besten 3 oben.
+
 ## Prototyp 0.5: Drei abwechslungsreiche Strecken
 
 - **Kurvenfieber-Ring** (594 m, Alpen): Brücke, Kuppe, Tunnel. 12 Runden.

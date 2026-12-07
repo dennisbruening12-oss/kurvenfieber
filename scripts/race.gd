@@ -144,7 +144,7 @@ var karts: Array[Kart] = []
 var shots: Array[Shot] = []
 var oils: Array[Oil] = []
 var boxes: Array[IBox] = []
-var state := "count"   # count, race, done
+var state := "count"   # preview, count, race, done, ceremony
 var count := 3.0
 var t := 0.0
 var fin := 0
@@ -169,7 +169,9 @@ var laps_per_tank := 2.0
 var obst: Obstacles
 var weather := "tag"     # tag, abend, nacht, regen (Game.weather_for)
 var grip_w := 1.0        # Regen: weniger Grip
-var env_layout := {}     # Layout plus Tageszeit/Wetter für Visuals.setup_environment
+var env_layout := {}
+var preview: Preview
+var cer: Ceremony     # Layout plus Tageszeit/Wetter für Visuals.setup_environment
 
 
 func _ready() -> void:
@@ -207,8 +209,39 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	if Game.autotest > 0.0:
 		_autotest.call_deferred()
-	elif Game.shot > 0.0:
+	elif "--ceremony" in OS.get_cmdline_user_args():
+		autopilot = true
+		me.ai = true
+		_ceremony_test.call_deferred()
+	elif Game.shot > 0.0 and not "--preview" in OS.get_cmdline_user_args():
 		_warp()
+	else:
+		# Vorschauflug über die Strecke, dann Countdown
+		preview = Preview.new(T)
+		state = "preview"
+		if Game.shot > 0.0:
+			preview.t = Game.shot - 0.1   # nur Tests: direkt zum Foto-Zeitpunkt
+
+
+func _shot_t() -> float:
+	if state == "preview":
+		return preview.t
+	if state == "ceremony":
+		return cer.t
+	return t
+
+
+## Nur Tests: Rennen ohne Bild zu Ende fahren, dann Siegerehrung (--ceremony, Foto mit --shot=Sekunde der Show)
+func _ceremony_test() -> void:
+	while state != "done" and t < 900.0:
+		step(1.0 / 120.0)
+	var ord := []
+	for k in rank_order():
+		ord.append(k.i)
+	hud.res_p.visible = false
+	hud.hud_root.visible = false
+	start_ceremony(ord, T.title)
+	cer.t = maxf(0.0, Game.shot - 3.0)
 
 
 ## Nur Tests: Simulation schnell bis zum Foto-Zeitpunkt vorspulen
@@ -1196,7 +1229,7 @@ static func fmt(x: float) -> String:
 # =====================================================================
 func _process(delta: float) -> void:
 	shot_frames += 1
-	if Game.shot > 0.0 and t >= Game.shot and shot_frames > 20:
+	if Game.shot > 0.0 and _shot_t() >= Game.shot and shot_frames > 20:
 		Game.shot = 0.0
 		get_viewport().get_texture().get_image().save_png(Game.shot_path)
 		get_tree().quit()
@@ -1234,6 +1267,11 @@ func _process(delta: float) -> void:
 	pit_block.visible = me.lap >= laps and not me.done
 	if obst != null:
 		obst.update_nodes(t)
+	if state == "preview":
+		_preview_cam(delta)
+		return
+	if state == "ceremony":
+		return
 	# Verfolgerkamera
 	if me.spin <= 0.0 and me.strand <= 0.0 and me.fall <= 0.0:
 		var yaw_target := me.a if me.sp >= -1.0 else me.a
@@ -1248,6 +1286,27 @@ func _process(delta: float) -> void:
 	cam.look_at(kp + fwd * 3.0 + Vector3.UP * 0.8)
 	var want_fov := 68.0 + absf(me.sp) / MAXSP * 10.0 + (8.0 if me.boost > 0.0 else 0.0)
 	cam.fov = lerpf(cam.fov, want_fov, 1.0 - exp(-4.0 * delta))
+
+
+## Siegerehrung starten: order = Kart-Indizes, Platz 1 zuerst
+func start_ceremony(order: Array, ttl: String) -> Ceremony:
+	state = "ceremony"
+	var c := Ceremony.new(self, order, ttl)
+	cer = c
+	add_child(c)
+	return c
+
+
+func _preview_cam(delta: float) -> void:
+	var fwd := Vector3(cos(me.a), 0, sin(me.a))
+	var kp := Vector3(me.pos.x, me.y, me.pos.y)
+	cam_yaw = me.a
+	cam_pos = kp - fwd * 8.6 + Vector3.UP * 3.4
+	var skip := Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("item")
+	if preview.update(cam, minf(delta, 1.0 / 30.0), cam_pos, kp + fwd * 3.0 + Vector3.UP * 0.8) or (skip and preview.t > 0.4):
+		state = "count"
+		cam.global_position = cam_pos
+		cam.look_at(kp + fwd * 3.0 + Vector3.UP * 0.8)
 
 
 func mat(c: Color, rough: float = 0.8, metal: float = 0.0, emis: float = 0.0) -> StandardMaterial3D:
