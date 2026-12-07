@@ -1,0 +1,4 @@
+Exo 2 – Copyright 2013 The Exo 2 Project Authors (https://github.com/NDISCOVER/Exo-2.0)
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+https://openfontlicense.org (kommerzielle Nutzung und Einbettung in Spiele erlaubt; Schrift darf nicht einzeln verkauft werden)
+Quelle: Google Fonts (fonts.google.com/specimen/Exo+2)
