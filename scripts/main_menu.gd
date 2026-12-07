@@ -104,16 +104,94 @@ func _test_shot(pg: String) -> void:
 	get_tree().quit()
 
 
+var whoosh_p: AudioStreamPlayer
+
+
+func _whoosh() -> void:
+	if not ResourceLoader.exists("res://assets/sfx/mond_whoosh.wav"):
+		return
+	if whoosh_p == null:
+		whoosh_p = AudioStreamPlayer.new()
+		whoosh_p.stream = load("res://assets/sfx/mond_whoosh.wav")
+		whoosh_p.bus = Visuals.bus("Effekte")
+		whoosh_p.volume_db = -6.0
+		add_child(whoosh_p)
+	whoosh_p.play()
+
+
+# ---------- Diashow der Streckenbilder hinter den Menüs (nicht in der Garage) ----------
+var slides: Array[TextureRect] = []
+var floor_node: MeshInstance3D
+var wall_node: MeshInstance3D
+var slide_tex: Array = []
+var slide_i := 0
+var slide_t := 0.0
+var slide_a := 0.0
+
+
+func _build_slides() -> void:
+	for i in 12:
+		var p := "res://assets/ui/tracks/%d.jpg" % i
+		if ResourceLoader.exists(p):
+			slide_tex.append(p)
+	if slide_tex.is_empty():
+		return
+	slide_tex.shuffle()
+	for q in 2:
+		var tr := TextureRect.new()
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.modulate.a = 0.0
+		add_child(tr)
+		slides.append(tr)
+	slides[0].texture = load(slide_tex[0])
+
+
+func _slides_tick(delta: float) -> void:
+	if slides.is_empty():
+		return
+	var want := 0.0 if page in ["garage", "tuning", "skins"] else 1.0
+	slide_a = move_toward(slide_a, want, delta * 1.5)
+	# Garagenboden nur in der Garage, sonst sieht man die Streckenbilder
+	if floor_node != null:
+		floor_node.visible = slide_a < 0.5
+		wall_node.visible = slide_a < 0.5
+		for st in strips:
+			st.visible = slide_a < 0.5
+	slide_t += delta
+	if slide_t > 7.0:
+		slide_t = 0.0
+		slide_i = (slide_i + 1) % slide_tex.size()
+		var nxt := slides[1]
+		nxt.texture = load(slide_tex[slide_i])
+		slides.reverse()
+	var cross := clampf(slide_t / 1.2, 0.0, 1.0)
+	slides[0].modulate.a = slide_a * 0.8 * cross
+	slides[1].modulate.a = slide_a * 0.8 * (1.0 - cross)
+	# langsamer Zoom (Ken Burns)
+	slides[0].scale = Vector2.ONE * (1.0 + slide_t * 0.006)
+	slides[0].pivot_offset = slides[0].size * 0.5
+
+
 # =====================================================================
 #  3D-Hintergrund: Garage mit Drehteller
 # =====================================================================
 func _build_3d() -> void:
+	var under := ColorRect.new()
+	under.color = Color("070d0a")
+	under.set_anchors_preset(Control.PRESET_FULL_RECT)
+	under.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(under)
+	_build_slides()
 	var svc := SubViewportContainer.new()
 	svc.stretch = true
 	svc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(svc)
 	vp = SubViewport.new()
+	vp.transparent_bg = true   # Streckenbilder liegen dahinter
 	vp.msaa_3d = Viewport.MSAA_4X
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	svc.add_child(vp)
@@ -121,8 +199,7 @@ func _build_3d() -> void:
 	vp.add_child(world)
 
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("070d0a")
+	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("23352c")
 	env.ambient_light_energy = 0.6
@@ -145,7 +222,8 @@ func _build_3d() -> void:
 	floor_m.roughness = 0.18
 	var floor_mesh := PlaneMesh.new()
 	floor_mesh.size = Vector2(80, 80)
-	world.add_child(_mi(floor_mesh, floor_m, Vector3.ZERO))
+	floor_node = _mi(floor_mesh, floor_m, Vector3.ZERO)
+	world.add_child(floor_node)
 
 	# Drehteller mit leuchtendem Ring
 	var plate_m := StandardMaterial3D.new()
@@ -223,7 +301,8 @@ func _build_3d() -> void:
 	wall_m.roughness = 0.6
 	var wall := BoxMesh.new()
 	wall.size = Vector3(60, 14, 0.5)
-	world.add_child(_mi(wall, wall_m, Vector3(0, 7, -15)))
+	wall_node = _mi(wall, wall_m, Vector3(0, 7, -15))
+	world.add_child(wall_node)
 
 	# Licht: Hauptspot von oben, farbige Kantenlichter
 	var key := SpotLight3D.new()
@@ -310,6 +389,7 @@ func _process(delta: float) -> void:
 		_listen_tick(delta)
 	cam_near = lerpf(cam_near, cam_near_to, 1.0 - exp(-3.0 * delta))
 	_place_camera()
+	_slides_tick(delta)
 	var n := Game.pad_name()
 	pad_l.text = ("Controller: " + n.left(32)) if n != "" else "Kein Controller erkannt"
 	if Game.shot > 0.0 and t > Game.shot:
@@ -383,9 +463,19 @@ func _build_ui() -> void:
 	add_child(shade)
 
 	# Kopfzeile
-	var logo := Game.label("KURVENFIEBER", 64, Game.YEL, 0)
-	logo.position = Vector2(72, 40)
-	add_child(logo)
+	if ResourceLoader.exists("res://assets/ui/logo.png"):
+		var lg := TextureRect.new()
+		lg.texture = load("res://assets/ui/logo.png")
+		lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		lg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+		lg.position = Vector2(64, 28)
+		lg.size = Vector2(420, 90)
+		lg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(lg)
+	else:
+		var logo := Game.label("KURVENFIEBER", 64, Game.YEL, 0)
+		logo.position = Vector2(72, 40)
+		add_child(logo)
 	var sub := Game.label("Prototyp " + str(ProjectSettings.get_setting("application/config/version", "0.6")), 22, Color(1, 1, 1, 0.55), 0)
 	sub.position = Vector2(76, 118)
 	add_child(sub)
@@ -820,7 +910,10 @@ func _show_page(id: String, push: bool = true) -> void:
 		parts.append(titles.get(h, ""))
 	crumb.text = " / ".join(parts)
 	stats_panel.visible = id == "garage" or id == "tuning"
-	cam_near_to = 1.0 if id in ["garage", "tuning", "skins"] else 0.0
+	var near_new := 1.0 if id in ["garage", "tuning", "skins"] else 0.0
+	if near_new != cam_near_to:
+		_whoosh()   # Kamerafahrt zur Garage und zurück
+	cam_near_to = near_new
 	if id == "shop" and prof != null:
 		prof.refresh_shop()
 	if id == "profil" and prof != null:

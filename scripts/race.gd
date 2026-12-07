@@ -1836,6 +1836,9 @@ func _process(delta: float) -> void:
 		obst.update_nodes(t)
 	if state == "loading":
 		_loading_cam()
+		if loader.frames == 12 and "--loadshot" in OS.get_cmdline_user_args():
+			get_viewport().get_texture().get_image().save_png(Game.shot_path)   # nur Tests
+			get_tree().quit()
 		if loader.tick(delta):
 			loader.finish()
 			state = "preview"
