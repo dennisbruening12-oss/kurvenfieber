@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://prso43s7dy1m"
-path="res://.godot/imported/street_Material_Base_color.webp-093e20c5fa9e45f5e5a2c9f7a6f4ddd4.ctex"
+path.s3tc="res://.godot/imported/street_Material_Base_color.webp-093e20c5fa9e45f5e5a2c9f7a6f4ddd4.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d3cbd2da4ce09ae4c9e228485440f0a2"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/street_Material_Base_color.webp"
-dest_files=["res://.godot/imported/street_Material_Base_color.webp-093e20c5fa9e45f5e5a2c9f7a6f4ddd4.ctex"]
+dest_files=["res://.godot/imported/street_Material_Base_color.webp-093e20c5fa9e45f5e5a2c9f7a6f4ddd4.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

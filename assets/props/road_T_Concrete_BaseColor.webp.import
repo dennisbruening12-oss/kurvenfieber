@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bhqpmkc4dn8li"
-path="res://.godot/imported/road_T_Concrete_BaseColor.webp-57d55f578d5c5d6f7d37b583a692c258.ctex"
+path.s3tc="res://.godot/imported/road_T_Concrete_BaseColor.webp-57d55f578d5c5d6f7d37b583a692c258.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "cb1040576f6f6a2aa104106b08a260ba"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/road_T_Concrete_BaseColor.webp"
-dest_files=["res://.godot/imported/road_T_Concrete_BaseColor.webp-57d55f578d5c5d6f7d37b583a692c258.ctex"]
+dest_files=["res://.godot/imported/road_T_Concrete_BaseColor.webp-57d55f578d5c5d6f7d37b583a692c258.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

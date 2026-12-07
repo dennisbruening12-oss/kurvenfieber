@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dawglj5kvkwtf"
-path="res://.godot/imported/raceprops_TextureTrim_MetalTrim_BaseColor.png.webp-d6c20274a4bbd07f092adf1923d3980e.ctex"
+path.s3tc="res://.godot/imported/raceprops_TextureTrim_MetalTrim_BaseColor.png.webp-d6c20274a4bbd07f092adf1923d3980e.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "34ac687bd97df3c649e5c385af0e0903"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/raceprops_TextureTrim_MetalTrim_BaseColor.png.webp"
-dest_files=["res://.godot/imported/raceprops_TextureTrim_MetalTrim_BaseColor.png.webp-d6c20274a4bbd07f092adf1923d3980e.ctex"]
+dest_files=["res://.godot/imported/raceprops_TextureTrim_MetalTrim_BaseColor.png.webp-d6c20274a4bbd07f092adf1923d3980e.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

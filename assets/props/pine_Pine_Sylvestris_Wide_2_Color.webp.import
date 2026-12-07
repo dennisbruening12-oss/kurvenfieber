@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cwb8w5xleik7n"
-path="res://.godot/imported/pine_Pine_Sylvestris_Wide_2_Color.webp-e7ee4191391fa928091a0be279476849.ctex"
+path.s3tc="res://.godot/imported/pine_Pine_Sylvestris_Wide_2_Color.webp-e7ee4191391fa928091a0be279476849.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0baa6e655a54f500ead0fa3c9b25e1b6"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/pine_Pine_Sylvestris_Wide_2_Color.webp"
-dest_files=["res://.godot/imported/pine_Pine_Sylvestris_Wide_2_Color.webp-e7ee4191391fa928091a0be279476849.ctex"]
+dest_files=["res://.godot/imported/pine_Pine_Sylvestris_Wide_2_Color.webp-e7ee4191391fa928091a0be279476849.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

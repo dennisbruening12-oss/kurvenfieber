@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dcd0tlcqdkmu8"
-path="res://.godot/imported/road_T_Plastic_Roughness.webp-c69aa01d19ef3d59d6342b2fc7cfdaed.ctex"
+path.s3tc="res://.godot/imported/road_T_Plastic_Roughness.webp-c69aa01d19ef3d59d6342b2fc7cfdaed.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ec95290ca31f4dfc3ce8496e9a0d84a3"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/road_T_Plastic_Roughness.webp"
-dest_files=["res://.godot/imported/road_T_Plastic_Roughness.webp-c69aa01d19ef3d59d6342b2fc7cfdaed.ctex"]
+dest_files=["res://.godot/imported/road_T_Plastic_Roughness.webp-c69aa01d19ef3d59d6342b2fc7cfdaed.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

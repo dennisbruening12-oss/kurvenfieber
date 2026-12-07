@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://o0gw8injhue2"
-path="res://.godot/imported/eu_buildings_BUILDING-10-BAKED-ROUGHNESS.webp-702491d9c7e4c9f2967575caea9f1859.ctex"
+path.s3tc="res://.godot/imported/eu_buildings_BUILDING-10-BAKED-ROUGHNESS.webp-702491d9c7e4c9f2967575caea9f1859.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7adee7e0d7992bc0d21ba9d0eca1eb99"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/eu_buildings_BUILDING-10-BAKED-ROUGHNESS.webp"
-dest_files=["res://.godot/imported/eu_buildings_BUILDING-10-BAKED-ROUGHNESS.webp-702491d9c7e4c9f2967575caea9f1859.ctex"]
+dest_files=["res://.godot/imported/eu_buildings_BUILDING-10-BAKED-ROUGHNESS.webp-702491d9c7e4c9f2967575caea9f1859.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

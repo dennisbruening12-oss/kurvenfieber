@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cbc4yym2b21kd"
-path="res://.godot/imported/road_T_Sign_Exit_BaseColor.webp-e9ef9463a8e751e0f01317005ed1cf25.ctex"
+path.s3tc="res://.godot/imported/road_T_Sign_Exit_BaseColor.webp-e9ef9463a8e751e0f01317005ed1cf25.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "029bab45787c4ba22ddd3a581346a902"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/road_T_Sign_Exit_BaseColor.webp"
-dest_files=["res://.godot/imported/road_T_Sign_Exit_BaseColor.webp-e9ef9463a8e751e0f01317005ed1cf25.ctex"]
+dest_files=["res://.godot/imported/road_T_Sign_Exit_BaseColor.webp-e9ef9463a8e751e0f01317005ed1cf25.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

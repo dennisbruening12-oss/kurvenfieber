@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://j88mic2kiis4"
-path="res://.godot/imported/city_Build_20_dif.webp-0d6e3680b0ac6ec7ae9d06e18ec23337.ctex"
+path.s3tc="res://.godot/imported/city_Build_20_dif.webp-0d6e3680b0ac6ec7ae9d06e18ec23337.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "794a6cbf30868c0a0cab4b22f2f20a99"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/city_Build_20_dif.webp"
-dest_files=["res://.godot/imported/city_Build_20_dif.webp-0d6e3680b0ac6ec7ae9d06e18ec23337.ctex"]
+dest_files=["res://.godot/imported/city_Build_20_dif.webp-0d6e3680b0ac6ec7ae9d06e18ec23337.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

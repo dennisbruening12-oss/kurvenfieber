@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b8f0wjqlkg1k8"
-path="res://.godot/imported/eu_buildings_BUILDING-1-BAKED-DIFFUSE.webp-7ac42d7380765291f5b2285b0f1c5326.ctex"
+path.s3tc="res://.godot/imported/eu_buildings_BUILDING-1-BAKED-DIFFUSE.webp-7ac42d7380765291f5b2285b0f1c5326.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "046e0bcfc7da554aa618195b2725c934"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/eu_buildings_BUILDING-1-BAKED-DIFFUSE.webp"
-dest_files=["res://.godot/imported/eu_buildings_BUILDING-1-BAKED-DIFFUSE.webp-7ac42d7380765291f5b2285b0f1c5326.ctex"]
+dest_files=["res://.godot/imported/eu_buildings_BUILDING-1-BAKED-DIFFUSE.webp-7ac42d7380765291f5b2285b0f1c5326.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
