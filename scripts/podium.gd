@@ -107,6 +107,8 @@ shader_type spatial;
 render_mode unshaded;
 uniform vec3 a : source_color = vec3(0.1, 0.76, 0.79);
 uniform vec3 b : source_color = vec3(0.91, 0.73, 0.14);
+uniform sampler2D img : source_color, filter_linear_mipmap;
+uniform float has_img = 0.0;
 void fragment() {
 	vec2 uv = UV;
 	// LED-Raster
@@ -115,6 +117,12 @@ void fragment() {
 	float wave = sin(uv.x * 9.0 - TIME * 2.0) * 0.5 + 0.5;
 	float stripe = smoothstep(0.45, 0.55, fract(uv.x * 4.0 + uv.y * 1.5 - TIME * 0.35));
 	vec3 col = mix(a, b, wave) * (0.35 + 0.65 * stripe);
+	if (has_img > 0.5) {
+		// Streckenbild (16:9) auf die breite Wand: volle Breite, oben/unten beschnitten
+		vec2 iv = vec2(uv.x, 0.5 + (uv.y - 0.5) * (1.7778 / 3.2727));
+		vec3 pic = texture(img, iv).rgb * 0.8;
+		col = mix(col, pic, 0.92);
+	}
 	col *= 0.25 + 0.75 * dot_m;
 	ALBEDO = col * 1.4;
 }
@@ -146,6 +154,14 @@ void fragment() {
 	sub.position = Vector3(0, 8.0, -14.6)
 	sub.pixel_size = 0.012
 	add_child(sub)
+
+
+## Bild der Strecke bzw. des Cups auf der LED-Wand zeigen
+func set_screen_image(tex: Texture2D) -> void:
+	if _screen_mat == null or tex == null:
+		return
+	_screen_mat.set_shader_parameter("img", tex)
+	_screen_mat.set_shader_parameter("has_img", 1.0)
 
 
 # ---------- Traversen, Scheinwerfer, Lichtkegel ----------

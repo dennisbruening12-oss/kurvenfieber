@@ -240,27 +240,79 @@ func _crane_load() -> void:
 
 
 func _barrier() -> void:
-	var names := ["RK_Water_Filled_Barrier_Red", "RK_Water_Filled_Barrier_White"]
-	var ok := Props.mesh("road", names[0]) != null
-	for k in 4:
-		var z := -2.95 + k * 1.97
-		if ok:
-			var mi := MeshInstance3D.new()
-			mi.mesh = Props.mesh("road", names[k % 2])
-			mi.rotation.y = PI / 2.0
-			mi.position = Vector3(0, 0, z)
-			add_child(mi)
-		else:
-			_box(Vector3(0.5, 0.85, 1.9), Vector3(0, 0.43, z), _paint(Color("e5482f") if k % 2 == 0 else Color.WHITE))
-	# Blinklichter oben
-	for k in 2:
-		_box(Vector3(0.2, 0.2, 0.2), Vector3(0, 1.0, -2.0 + k * 4.0), _lamp(Color(1.0, 0.6, 0.1), 5.0))
-	if Props.mesh("road", "RK_Road_Barricade") != null:
-		var b := MeshInstance3D.new()
-		b.mesh = Props.mesh("road", "RK_Road_Barricade")
-		b.rotation.y = PI / 2.0
-		b.position = Vector3(-1.2, 0, 0)
-		add_child(b)
+	# Echte Schranke: Pfosten am Rand, rot-weißer Schlagbaum über die gesperrte Fahrbahnhälfte,
+	# Warnleuchten. obstacles.gd hebt den ganzen Knoten zum Seitenwechsel an; das Modell bleibt
+	# dann am Boden stehen und klappt stattdessen den Schlagbaum hoch (siehe _process).
+	set_process(true)
+	var post := _paint(Color("d9dde0"), 0.4, 0.4)
+	_box(Vector3(0.45, 1.3, 0.45), Vector3(0, 0.65, 3.2), post)
+	_box(Vector3(0.6, 0.12, 0.6), Vector3(0, 0.06, 3.2), _dark())
+	# Warnschild am Pfosten
+	_box(Vector3(0.05, 0.6, 0.6), Vector3(0.25, 1.0, 3.2), _paint(Color("e5482f"), 0.5, 0.0))
+	_box(Vector3(0.06, 0.12, 0.42), Vector3(0.26, 1.0, 3.2), _paint(Color.WHITE, 0.5, 0.0))
+	_arm = Node3D.new()
+	_arm.position = Vector3(0, 1.1, 3.2)
+	add_child(_arm)
+	var stripes := 7
+	for k in stripes:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.14, 0.14, 6.6 / stripes)
+		mi.mesh = bm
+		mi.material_override = _paint(Color("e5482f") if k % 2 == 0 else Color.WHITE, 0.4, 0.1)
+		mi.position = Vector3(0, 0, -0.3 - (k + 0.5) * 6.6 / stripes)
+		_arm.add_child(mi)
+	# Gitter, das unter dem Schlagbaum hängt (macht die Sperre deutlich sichtbar)
+	for k in 6:
+		var mi2 := MeshInstance3D.new()
+		var bm2 := BoxMesh.new()
+		bm2.size = Vector3(0.04, 0.55, 0.04)
+		mi2.mesh = bm2
+		mi2.material_override = _paint(Color("e5482f"), 0.5, 0.0)
+		mi2.position = Vector3(0, -0.33, -0.9 - k * 1.05)
+		_arm.add_child(mi2)
+	_blink_l = []
+	for z: float in [-2.3, -5.2]:
+		var lm := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.11
+		sm.height = 0.22
+		lm.mesh = sm
+		lm.material_override = _lamp(Color(1.0, 0.15, 0.1), 6.0)
+		lm.position = Vector3(0, 0.15, z)
+		_arm.add_child(lm)
+		_blink_l.append(lm)
+	# Bodenmarkierung: rote Schraffur auf der gesperrten Hälfte
+	for k in 5:
+		var sm2 := _box(Vector3(0.6, 0.015, 1.2), Vector3(-1.5 + k * 0.0, 0.012, -0.8 - k * 1.25), _paint(Color("e5482f"), 0.6, 0.0))
+		sm2.rotation.y = 0.6
+
+
+var _arm: Node3D
+var _blink_l: Array = []
+var _ymin := 1e9
+var _bt := 0.0
+
+
+func _barrier_tick(delta: float) -> void:
+	var par := get_parent() as Node3D
+	if par == null or _arm == null:
+		return
+	_bt += delta
+	var y := par.global_position.y
+	# Boden merken (in Ruhe am tiefsten); angehoben = Seitenwechsel -> Schlagbaum hoch
+	if y < _ymin:
+		_ymin = y
+	var lift := maxf(0.0, y - _ymin)
+	if lift > 3.0:
+		_ymin = y   # Strecke steigt an: neue Bodenhöhe
+		lift = 0.0
+	position.y = -lift
+	var want := PI * 0.45 if lift > 0.5 else 0.0
+	_arm.rotation.x = lerp_angle(_arm.rotation.x, want, 1.0 - exp(-6.0 * delta))
+	var on := fmod(_bt, 0.8) < 0.4
+	for i in _blink_l.size():
+		(_blink_l[i] as Node3D).visible = on if i == 0 else not on
 
 
 var _dust: GPUParticles3D
@@ -270,7 +322,12 @@ const ROCK_R := 1.7
 ## obstacles.gd dreht den ganzen Knoten um seinen Bodenpunkt (rotation.z = Rollwinkel).
 ## Hier wird das so ausgeglichen, dass der Stein um seinen Mittelpunkt rollt und leicht hüpft.
 func _process(_delta: float) -> void:
-	if kind != "felsbrocken" or Engine.is_editor_hint():
+	if Engine.is_editor_hint():
+		return
+	if kind == "schranke":
+		_barrier_tick(_delta)
+		return
+	if kind != "felsbrocken":
 		return
 	var par := get_parent() as Node3D
 	if par == null:

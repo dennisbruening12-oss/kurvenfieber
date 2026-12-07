@@ -695,9 +695,35 @@ func _suspension(k, d: Dictionary, delta: float, rate: float) -> void:
 	sp.position.y = d.bo
 
 
+## Countdown-Pieptöne: 3, 2, 1 kurz, beim Start lang
+var _beep_last := -1
+var _beep_state := ""
+var _beep_p: AudioStreamPlayer
+
+func _countdown_beeps() -> void:
+	var st: String = race.get("state")
+	if _beep_p == null:
+		_beep_p = AudioStreamPlayer.new()
+		_beep_p.bus = bus("Effekte")
+		_beep_p.volume_db = -4.0
+		add_child(_beep_p)
+	if st == "count":
+		var c := int(ceilf(float(race.get("count"))))
+		if c != _beep_last and c >= 1 and c <= 3:
+			_beep_p.stream = load("res://assets/sfx/beep_kurz.wav")
+			_beep_p.play()
+		_beep_last = c
+	elif st == "race" and _beep_state == "count":
+		_beep_p.stream = load("res://assets/sfx/beep_lang.wav")
+		_beep_p.play()
+		_beep_last = -1
+	_beep_state = st
+
+
 func _process(delta: float) -> void:
 	if race == null:
 		return
+	_countdown_beeps()
 	if _wheels.is_empty() and Engine.get_process_frames() % 30 == 1:
 		_collect_wheels()
 	_spin_wheels(delta)
@@ -780,10 +806,39 @@ func _weather_fx() -> void:
 
 
 ## Unterwasser: dichter blaugrüner Nebel und aufsteigende Blasen vor der Kamera
+## Wasserstand an der Stelle des Karts (Flut-Abschnitte mit aktuellem Pegel), NAN = kein Wasser
+func water_level_at(k) -> float:
+	var pth: Track = k.path
+	if pth == null or not pth.WATER[k.ti]:
+		return NAN
+	var nodes: Dictionary = Scenery.flood_nodes.get(race, {})
+	if not nodes.is_empty() and pth == race.T:
+		var lst: Array = race.T.layout.get("water", [])
+		for nr in nodes:
+			var e: Array = lst[nr]
+			var a: float = float(e[0]) * pth.L - 2.0
+			var len: float = fposmod(float(e[1]) * pth.L - a + 2.0, pth.L)
+			if fposmod(pth.SS[k.ti] - a, pth.L) <= len:
+				return (nodes[nr] as Node3D).position.y
+	return pth.WATER_Y[k.ti]
+
+
 func _underwater(_delta: float) -> void:
-	if env_ref == null or not race.has_method("cam_underwater"):
+	if env_ref == null or race.get("me") == null or race.cam == null:
 		return
-	var wet: bool = race.cam_underwater()
+	# Auto unter Wasser, Kamera knapp darüber: Kamera unter die Oberfläche ziehen,
+	# sonst sieht man nur die Wasserfläche und das Auto darunter verschwindet
+	var lvl := water_level_at(race.me)
+	var wet := false
+	if not is_nan(lvl):
+		var car_y: float = race.me.node.global_position.y + 0.6
+		var cam3: Camera3D = race.cam
+		var cy: float = cam3.global_position.y
+		if car_y < lvl and cy > lvl - 0.4 and cy < lvl + 6.0:
+			var gp: Vector3 = cam3.global_position
+			gp.y = lvl - 0.45
+			race.cam.global_position = gp
+		wet = race.cam.global_position.y < lvl
 	if wet == _wet:
 		return
 	_wet = wet

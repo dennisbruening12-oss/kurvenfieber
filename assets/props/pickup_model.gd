@@ -28,7 +28,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	_box.rotation.y = _t * 1.4
 	_box.rotation.x = sin(_t * 0.9) * 0.25
-	_box.position.y = sin(_t * 2.2) * 0.12
+	_box.position.y = 1.0 + sin(_t * 2.2) * 0.12   # Mitte 1 m über der Fahrbahn, Unterkante nie im Boden
 
 
 func _pad() -> void:
@@ -58,7 +58,7 @@ func _pad() -> void:
 
 func _gift() -> void:
 	_box = Node3D.new()
-	_box.position.y = 0.0
+	_box.position.y = 1.0
 	add_child(_box)
 	# Glaswürfel mit abgerundeten Kanten (Kugel stark abgeflacht wirkt wie runder Würfel)
 	var shell := MeshInstance3D.new()

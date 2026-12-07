@@ -41,6 +41,9 @@ func _run() -> void:
 		_street_lights()
 	if bname == "hafen":
 		_harbor()
+		_container_yards()
+	if bname in ["alpin", "wald", "hochgebirge"]:
+		_chalets()
 	if bname == "kueste":
 		_palms()
 	_flush()
@@ -178,6 +181,8 @@ func _edges(pth: Track) -> void:
 			var bt: String = pth.BL[i] if side < 0.0 else pth.BR[i]
 			if w <= 0.0 or pth.GAP[i] or pth.TUNNEL[i]:
 				continue
+			if bt != "boxenmauer" and Scenery.pit_zone(pth, i, side):
+				continue   # Ein-/Ausfahrt der Boxengasse frei lassen (keine Leitplanke quer davor)
 			var s := pth.SS[i]
 			var n := pth.normal_at(i) * side
 			var f := Vector2(cos(pth.TA[i]), sin(pth.TA[i]))
@@ -482,6 +487,86 @@ func _harbor() -> void:
 			var c3 := T.P[i3] + T.normal_at(i3) * side * 30.0
 			if _free(c3, 3.0, Track.HW + 12.0) and S != null and S.ni_ok(c3.x, c3.y):
 				_add_batch("port", "CT_Props_Light_Mast_30m", _xf(c3, S.height(c3.x, c3.y), 0.0))
+
+
+# ---------- Almhütten und Scheunen auf den Wiesen (Berg-Strecken) ----------
+func _chalets() -> void:
+	if S == null:
+		return
+	var want := 14 if bname == "alpin" else 9
+	var got := 0
+	var tries := 0
+	while got < want and tries < 600:
+		tries += 1
+		var s := rng.randf() * T.L
+		var i := T.idx_at(s)
+		var side := -1.0 if rng.randf() < 0.5 else 1.0
+		var off := rng.randf_range(24.0, 95.0)
+		var c := T.P[i] + T.normal_at(i) * side * off
+		var v := rng.randi() % Chalet.VARIANTS
+		var sz := Chalet.size(v)
+		var r := maxf(sz.x, sz.z) * 0.6
+		if not _free(c, r, Track.HW + 14.0) or not S.ni_ok(c.x, c.y):
+			continue
+		var h0 := S.height(c.x, c.y)
+		var hs: Array[float] = []
+		for d: Vector2 in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
+			hs.append(S.height(c.x + d.x, c.y + d.y))
+		var lo: float = hs.min()
+		var hi: float = hs.max()
+		if hi - lo > 3.2 or h0 > 60.0:
+			continue   # zu steil oder zu hoch (Fels/Schnee)
+		var yaw := _yaw(T, i) + (0.0 if rng.randf() < 0.5 else PI) + rng.randf_range(-0.4, 0.4)
+		var mi := MeshInstance3D.new()
+		mi.mesh = Chalet.mesh(v)
+		mi.transform = _xf(c, lo - 0.25, yaw)
+		mi.add_to_group("dressing")
+		mi.add_to_group("buildings_extra")
+		race.add_child(mi)
+		placed.append([c, r])
+		got += 1
+
+
+# ---------- Hafen: Containerlager auf den freien Flächen ----------
+func _container_yards() -> void:
+	if S == null:
+		return
+	var names := ["CT_Container_40ft_High_Cube_Blue", "CT_Container_40ft_High_Cube_Orange", "CT_Container_40ft_Standard_Green", "CT_Container_40ft_Reefer_High_Cube", "CT_Container_20ft_Standard_Red", "CT_Container_20ft_Open_Top_Tarp"]
+	var blocks := 0
+	var tries := 0
+	while blocks < 16 and tries < 500:
+		tries += 1
+		var s := rng.randf() * T.L
+		var i := T.idx_at(s)
+		var side := -1.0 if rng.randf() < 0.5 else 1.0
+		var c := T.P[i] + T.normal_at(i) * side * rng.randf_range(22.0, 110.0)
+		var yaw := _yaw(T, i) + rng.randf_range(-0.05, 0.05)
+		var f := Vector2(cos(T.TA[i]), sin(T.TA[i]))
+		var n := Vector2(-f.y, f.x)
+		var rows := 2 + rng.randi() % 3
+		var cols := 2 + rng.randi() % 3
+		var rad := maxf(cols * 12.6, rows * 2.6) * 0.6 + 2.0
+		if not _free(c, rad, Track.HW + 10.0) or not S.ni_ok(c.x, c.y):
+			continue
+		var ok := true
+		var h0 := S.height(c.x, c.y)
+		for d: Vector2 in [f * rad, -f * rad, n * rad, -n * rad]:
+			var q := c + d
+			if absf(S.height(q.x, q.y) - h0) > 1.0 or S.dist_at(q.x, q.y) < Track.HW + 8.0 or not S.ni_ok(q.x, q.y):
+				ok = false
+		if not ok or h0 < -0.5:
+			continue
+		for ci in cols:
+			for ri in rows:
+				var p := c + f * ((ci - (cols - 1) * 0.5) * 12.9) + n * ((ri - (rows - 1) * 0.5) * 2.75)
+				var lv := rng.randi() % 4
+				var y := h0 - 0.05
+				for k in lv + 1:
+					var nm: String = names[rng.randi() % names.size()]
+					_add_batch("port", nm, _xf(p, y, yaw + rng.randf_range(-0.015, 0.015)))
+					y += Props.size("port", nm).y
+		placed.append([c, rad])
+		blocks += 1
 
 
 # ---------- Küste: Palmen am Strand ----------

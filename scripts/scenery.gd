@@ -406,6 +406,15 @@ func mask_at(wx: float, wz: float) -> Color:
 
 # ---------- Geländenetz ----------
 func _terrain_mesh() -> void:
+	# Hang im Fahrbahn-Korridor (außer Tunnel) auf Fahrbahnhöhe absenken: ergibt einen Geländeeinschnitt
+	# mit Böschung statt eines Lochs im Berg, durch das man ins Leere sieht
+	# Obergrenze steigt ab Fahrbahnrand mit max. ca. 50° an: durchgehende Böschung ohne Sägezahn-Kante
+	for k in nx * nz:
+		if dist[k] < CORRIDOR + 30.0 and (nflag[k] & F_TUNNEL) == 0 and nh[k] > -1e5 and dist[k] < 1e5:
+			var road := (nlow[k] if nlow[k] < 1e5 else nh[k])
+			var cap := road + 0.5 + maxf(0.0, dist[k] - (Track.HW + 1.5)) * 1.2
+			if hgt[k] > cap:
+				hgt[k] = cap
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -474,7 +483,7 @@ func _terrain_mat() -> ShaderMaterial:
 	sm.set_shader_parameter("snow_h", biome.snow)
 	sm.set_shader_parameter("strata", biome.get("strata", 0.0))
 	if bname == "canyon":
-		sm.set_shader_parameter("sand_col", Color(0.74, 0.47, 0.32))   # roter Wüstensand statt hellem Strand
+		sm.set_shader_parameter("sand_col", Color("8c5e40"))   # wie der Schluchtboden: keine hellen Sandflecken
 	var el = parent.get("env_layout")
 	if (el is Dictionary and el.get("night", false)) or T.layout.get("night", false):
 		sm.set_shader_parameter("grass_col", Color(gc).darkened(0.2))

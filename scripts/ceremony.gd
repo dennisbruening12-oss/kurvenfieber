@@ -105,6 +105,11 @@ func _build_stage() -> void:
 		if sc != null:
 			var pod := sc.instantiate()
 			add_child(pod)
+			# Hintergrund: Bild der Strecke (bei Cup-Ende die letzte Strecke des Cups)
+			var tid: int = int(race.get("track_id")) if race.get("track_id") != null else -1
+			var ip := "res://assets/ui/tracks/%d.jpg" % tid
+			if tid >= 0 and ResourceLoader.exists(ip) and pod.has_method("set_screen_image"):
+				pod.set_screen_image(load(ip))
 			for i in 3:
 				var m := pod.find_child("P%d" % (i + 1), true, false)
 				if m is Node3D:

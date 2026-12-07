@@ -148,6 +148,22 @@ func _street() -> void:
 		walk.uv1_scale = Vector3(0.25, 0.25, 0.25)
 	for side in [-1.0, 1.0]:
 		_box(Vector3(6.0, 0.25, 700.0), Vector3(side * (ROAD_HW + 3.0), 0.12, -250), walk)
+	# Boden der ganzen Stadt (sonst stehen die Häuser im Leeren)
+	var ground := StandardMaterial3D.new()
+	ground.albedo_color = Color("2a2a2f")
+	ground.roughness = 0.6
+	if ResourceLoader.exists("res://assets/textures/concrete.jpg"):
+		ground.albedo_texture = load("res://assets/textures/concrete.jpg")
+		ground.uv1_triplanar = true
+		ground.uv1_world_triplanar = true
+		ground.uv1_scale = Vector3(0.08, 0.08, 0.08)
+	var gp := PlaneMesh.new()
+	gp.size = Vector2(3000.0, 3000.0)
+	var g := MeshInstance3D.new()
+	g.mesh = gp
+	g.material_override = ground
+	g.position = Vector3(0, -0.03, -250)
+	add_child(g)
 	# Markierungen: Mittelstreifen gestrichelt, Randlinien durchgezogen
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = Color(0.92, 0.92, 0.9)
@@ -175,19 +191,26 @@ func _buildings() -> void:
 		return
 	var sh: Shader = load("res://shaders/building_night.gdshader")
 	var done := {}
+	for row in 3:
+		_row(pool, sh, done, row)
+
+
+func _row(pool: Array, sh: Shader, done: Dictionary, row: int) -> void:
+	# Reihe 0 an der Straße, dahinter versetzte Reihen, damit keine Lücken ins Leere zeigen
+	var extra: float = [0.0, 34.0, 70.0][row]
 	for side in [-1.0, 1.0]:
-		var z := 70.0
+		var z := 70.0 - row * 9.0
 		while z > -620.0:
 			var pick: Array = pool[rng.randi() % pool.size()]
 			var sz := Props.size(pick[0], pick[1])
 			var depth := maxf(sz.x, sz.z)
-			var x: float = side * (ROAD_HW + 6.5 + depth * 0.5)
+			var x: float = side * (ROAD_HW + 6.5 + extra + depth * 0.5)
 			var yaw := PI * 0.5 if side < 0.0 else -PI * 0.5
 			var mi := Props.one(self, pick[0], pick[1], Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0, z - sz.z * 0.5)))
 			if mi != null and not done.has(mi.mesh):
 				done[mi.mesh] = true
 				_night(mi.mesh, sh)
-			z -= minf(sz.x, sz.z) + rng.randf_range(0.5, 3.0)
+			z -= minf(sz.x, sz.z) + (rng.randf_range(0.5, 3.0) if row == 0 else rng.randf_range(-2.0, 1.0))
 
 
 func _night(m: Mesh, sh: Shader) -> void:

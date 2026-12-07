@@ -14,6 +14,9 @@ var total := 0.0
 var idx := -1
 var grid_from := Vector3.ZERO
 var grid_look_from := Vector3.ZERO
+var _sm_pos := Vector3.ZERO     # geglättete Kamera (gegen Restzittern aus der Streckengeometrie)
+var _sm_look := Vector3.ZERO
+var _sm_k := -1
 
 
 func _init(track: Track) -> void:
@@ -76,9 +79,16 @@ func _auto_points() -> Array:
 
 
 func _p3(s: float, lat: float, up: float) -> Vector3:
-	var i := T.idx_at(fposmod(s, T.L))
-	var p: Vector2 = T.point_at(fposmod(s, T.L)) + T.normal_at(i) * lat
-	return Vector3(p.x, T.H[i] + up, p.y)
+	# stufenlos: Normale und Höhe zwischen den Stützpunkten interpolieren (sonst ruckelt die Kamera)
+	s = fposmod(s, T.L)
+	var i := T.idx_at(s)
+	var j := (i + 1) % T.N
+	var seg := fposmod(T.SS[j] - T.SS[i], T.L)
+	var f := clampf((s - T.SS[i]) / seg, 0.0, 1.0) if seg > 0.001 else 0.0
+	var nrm: Vector2 = T.normal_at(i).lerp(T.normal_at(j), f).normalized()
+	var c: Vector2 = T.point_at(s)
+	var p: Vector2 = c + nrm * lat
+	return Vector3(p.x, T.height_at(c, i) + up, p.y)
 
 
 ## Kamera für Zeitpunkt t setzen. Gibt true zurück, wenn der Flug fertig ist.
@@ -94,6 +104,15 @@ func update(cam: Camera3D, dt: float, grid_pos: Vector3, grid_look: Vector3) -> 
 		# seitlich versetzt fliegen, Blick auf die Strecke voraus
 		var pos := _p3(s0, sh["side"] * 6.0 * (1.0 - 0.5 * e), sh["h"] + 4.0 - 4.0 * e)
 		var look := _p3(s0 + 38.0, 0.0, 1.0)
+		if _sm_k != k:
+			_sm_k = k
+			_sm_pos = pos
+			_sm_look = look
+		var w := 1.0 - exp(-6.0 * dt)
+		_sm_pos = _sm_pos.lerp(pos, w)
+		_sm_look = _sm_look.lerp(look, 1.0 - exp(-3.5 * dt))
+		pos = _sm_pos
+		look = _sm_look
 		cam.global_position = pos
 		cam.look_at(look)
 		cam.fov = 62.0 + 10.0 * e
