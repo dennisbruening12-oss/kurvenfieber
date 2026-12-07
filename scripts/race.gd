@@ -53,6 +53,10 @@ class Kart:
 	var serviced := false
 	var stops := 0
 	var strands := 0
+	var ppos := Vector2.ZERO   # Position im vorigen Simulationsschritt (Interpolation fürs Bild)
+	var pa := 0.0
+	var rpos := Vector2.ZERO   # interpolierte Position fürs Bild
+	var ra := 0.0
 	var item_n := 0
 	var falls := 0
 	var veh := 0
@@ -283,6 +287,9 @@ func _autotest() -> void:
 
 func _physics_process(delta: float) -> void:
 	if state == "count" or state == "race":
+		for k in karts:
+			k.ppos = k.pos
+			k.pa = k.a
 		step(delta)
 
 
@@ -1242,7 +1249,16 @@ func _process(delta: float) -> void:
 		get_viewport().get_texture().get_image().save_png(Game.shot_path)
 		get_tree().quit()
 	var tt := Time.get_ticks_msec() / 1000.0
+	# Zwischen zwei Simulationsschritten interpolieren, damit die Bewegung bei jeder Bildrate flüssig ist
+	var interp := state == "count" or state == "race"
+	var fr_i := Engine.get_physics_interpolation_fraction() if interp else 1.0
 	for k in karts:
+		if interp and k.ppos.distance_squared_to(k.pos) < 64.0:
+			k.rpos = k.ppos.lerp(k.pos, fr_i)
+			k.ra = lerp_angle(k.pa, k.a, fr_i)
+		else:
+			k.rpos = k.pos
+			k.ra = k.a
 		var pitch := 0.0
 		if k.fly >= 0.0:
 			k.y = fly_height(k)
@@ -1250,10 +1266,14 @@ func _process(delta: float) -> void:
 		elif k.fall > 0.0:
 			k.y = maxf(k.path.H[k.ti] - 14.0, k.y - (1.4 - k.fall) * 14.0 * delta)
 		else:
-			k.y = k.path.height_at(k.pos, k.ti)
-			pitch = atan(k.path.slope(k.ti) * cos(ad(k.a, k.path.TA[k.ti])))
-		k.node.position = Vector3(k.pos.x, k.y, k.pos.y)
-		k.node.rotation = Vector3(0.0, -k.a, lerpf(k.node.rotation.z, pitch, 0.3))
+			k.y = k.path.height_at(k.rpos, k.ti)
+			# Neigung aus der Höhe kurz vor und hinter dem Fahrzeug (stufenlos)
+			var fw := Vector2(cos(k.ra), sin(k.ra)) * 1.6
+			var hf: float = k.path.height_at(k.rpos + fw, (k.ti + 1) % k.path.N if k.path.closed else mini(k.ti + 1, k.path.N - 1))
+			var hb: float = k.path.height_at(k.rpos - fw, k.ti)
+			pitch = atan((hf - hb) / 3.2)
+		k.node.position = Vector3(k.rpos.x, k.y, k.rpos.y)
+		k.node.rotation = Vector3(0.0, -k.ra, lerp_angle(k.node.rotation.z, pitch, 1.0 - exp(-14.0 * delta)))
 		k.spark_n.emitting = k.drift and k.drift_t >= 0.25
 		if k.drift:
 			var sc := Color("8fd3ff") if k.drift_t < DRIFT_T1 else (Color("4aa8ff") if k.drift_t < DRIFT_T2 else Color("ff8a1f"))
@@ -1282,10 +1302,9 @@ func _process(delta: float) -> void:
 		return
 	# Verfolgerkamera
 	if me.spin <= 0.0 and me.strand <= 0.0 and me.fall <= 0.0:
-		var yaw_target := me.a if me.sp >= -1.0 else me.a
-		cam_yaw = lerp_angle(cam_yaw, yaw_target, 1.0 - exp(-5.0 * delta))
+		cam_yaw = lerp_angle(cam_yaw, me.ra if me.sp >= -1.0 else me.ra, 1.0 - exp(-5.0 * delta))
 	var fwd := Vector3(cos(cam_yaw), 0, sin(cam_yaw))
-	var kp := Vector3(me.pos.x, me.y if me.fall <= 0.0 else maxf(me.y, me.path.H[me.ti] + 2.0), me.pos.y)
+	var kp := Vector3(me.rpos.x, me.y if me.fall <= 0.0 else maxf(me.y, me.path.H[me.ti] + 2.0), me.rpos.y)
 	var target := kp - fwd * 8.6 + Vector3.UP * 3.4
 	if me.fall > 0.0:
 		target = cam_pos
@@ -1391,6 +1410,10 @@ func make_kart(i: int) -> Kart:
 	k.skill = rng.randf_range(0.95, 1.0) * Game.bot_skill()
 	k.veh = Game.vehicle if i == 0 else rng.randi_range(0, Vehicles.LIST.size() - 1)
 	k.vs = Vehicles.stats(k.veh, Game.veh_upgrades(k.veh) if i == 0 else {})
+	k.ppos = k.pos
+	k.pa = k.a
+	k.rpos = k.pos
+	k.ra = k.a
 	_make_kart_node(k, "" if i == 0 else k.nick)
 	return k
 
