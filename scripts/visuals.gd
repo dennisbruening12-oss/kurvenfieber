@@ -522,20 +522,40 @@ static func style_flame(flame: MeshInstance3D, spur_id: String) -> void:
 	curve.add_point(Vector2(1, 0))
 	trail.scale_amount_curve = curve
 	var g := Gradient.new()
-	g.set_color(0, Color(c, 0.9))
+	g.set_color(0, Color(c, 0.7))
 	g.set_color(1, Color(c2, 0.0))
 	trail.color_ramp = g
 	var q := QuadMesh.new()
-	q.size = Vector2(0.45, 0.45)
+	q.size = Vector2(0.55, 0.55)
 	var pm := StandardMaterial3D.new()
 	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	pm.vertex_color_use_as_albedo = true
 	pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	pm.albedo_texture = _soft_dot()
 	q.material = pm
 	trail.mesh = q
 	flame.add_child(trail)
+
+
+## Weicher runder Punkt (für Partikel; ohne Textur wären sie eckige Kacheln)
+static var _dot_tex: Texture2D
+static func _soft_dot() -> Texture2D:
+	if _dot_tex == null:
+		var gt := GradientTexture2D.new()
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		gt.width = 64
+		gt.height = 64
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.45, Color(1, 1, 1, 0.55))
+		gt.gradient = g
+		_dot_tex = gt
+	return _dot_tex
 
 
 ## Material-Bibliothek für die SHC-Autos: ersetzt die Blender-Materialien nach Namen

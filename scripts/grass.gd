@@ -52,7 +52,7 @@ func _setup(T: Track, houses: Array) -> void:
 			ok *= 1.0 - smoothstep(0.3, 0.55, m.g)          # Sand
 			ok *= 1.0 - smoothstep(0.45, 0.75, m.b) * 0.6   # Waldboden / Acker: lichter
 			var d: float = S.dist[k]
-			ok *= smoothstep(Track.HW + 0.8, Track.HW + 2.6, d)
+			ok *= smoothstep(Track.HW + 1.6, Track.HW + 3.4, d)
 			if (S.nflag[k] & (Scenery.F_SEA | Scenery.F_TUNNEL)) != 0:
 				ok = 0.0
 			if not is_nan(S.nwat[k]) and h < S.nwat[k] + 0.3:
@@ -128,6 +128,16 @@ func _process(_delta: float) -> void:
 	var step := spacing
 	position = Vector3(floorf(c.x / step) * step, 0.0, floorf(c.z / step) * step)
 	mat.set_shader_parameter("cam_pos", c)
+	# Karts: Gras um die Autos flachdrücken (sonst wächst es durch die Karosserie)
+	var ks := PackedVector4Array()
+	ks.resize(8)
+	var list = race.get("karts") if race != null else null
+	if list is Array:
+		for i in mini(8, list.size()):
+			var k = list[i]
+			var p: Vector2 = k.rpos if "rpos" in k else k.pos
+			ks[i] = Vector4(p.x, float(k.y), p.y, 1.0)
+	mat.set_shader_parameter("karts", ks)
 
 
 ## Ein Büschel aus 7 gebogenen Halmen (je 2 Abschnitte)

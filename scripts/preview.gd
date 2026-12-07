@@ -102,7 +102,13 @@ func update(cam: Camera3D, dt: float, grid_pos: Vector3, grid_look: Vector3) -> 
 		var e := u * u * (3.0 - 2.0 * u) * 0.5 + u * 0.5
 		var s0: float = sh["s"] + e * sh["len"]
 		# seitlich versetzt fliegen, Blick auf die Strecke voraus
-		var pos := _p3(s0, sh["side"] * 6.0 * (1.0 - 0.5 * e), sh["h"] + 4.0 - 4.0 * e)
+		# vor und in Tunneln tief und mittig fliegen, sonst schneidet die Kamera durch Decke oder Wände
+		var tun := 0.0
+		for d: float in [0.0, 6.0, 12.0, 18.0, 24.0]:
+			if T.TUNNEL[T.idx_at(fposmod(s0 + d, T.L))]:
+				tun = maxf(tun, 1.0 - d / 30.0)
+		var up: float = lerpf(sh["h"] + 4.0 - 4.0 * e, 3.2, tun)
+		var pos := _p3(s0, sh["side"] * 6.0 * (1.0 - 0.5 * e) * (1.0 - tun), up)
 		var look := _p3(s0 + 38.0, 0.0, 1.0)
 		if _sm_k != k:
 			_sm_k = k
