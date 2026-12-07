@@ -54,6 +54,7 @@ func _ready() -> void:
 	if not Game.intro_shown and Game.shot <= 0.0:
 		_play_intro()
 	Game.intro_shown = true
+	IntroScene.start_menu_music(get_tree())   # Grafik/Audio-Thread: Menümusik (läuft vom Intro weiter)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--menupage="):
 			_test_shot.call_deferred(a.split("=")[1])

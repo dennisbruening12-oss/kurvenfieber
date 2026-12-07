@@ -63,6 +63,7 @@ func _ready() -> void:
 	_build_ui()
 	voice = AudioStreamPlayer.new()
 	add_child(voice)
+	voice.finished.connect(_voice_next)
 	music = AudioStreamPlayer.new()
 	music.volume_db = -6.0
 	add_child(music)
@@ -299,6 +300,8 @@ func _build_ui() -> void:
 func _line(key: String, nm: String = "") -> String:
 	var arr: Array = LINES[key]
 	var s: String = arr[rng.randi() % arr.size()]
+	if ResourceLoader.exists(VOICE_DIR + key + ".ogg") or ResourceLoader.exists(VOICE_DIR + key + ".mp3"):
+		s = arr[0]   # Aufnahme gibt es nur für die erste Variante
 	return s.replace("{name}", nm).replace("{title}", title)
 
 
@@ -309,12 +312,29 @@ func _say(key: String, nm: String = "") -> void:
 	sub_p.visible = true
 	var tw := create_tween()
 	tw.tween_property(sub_l, "visible_ratio", 1.0, minf(1.6, txt.length() * 0.03))
-	# Sprecher: erst der Satz, dann ggf. der Name als eigene Aufnahme
-	if not _play(voice, VOICE_DIR + key + ".ogg", false) and nm != "":
-		_play(voice, VOICE_DIR + "name_" + nm.to_lower() + ".ogg", false)
+	# Sprecher: Satz und Name als eigene Aufnahmen nacheinander (beim Sieger erst der Name)
+	var line_f := VOICE_DIR + key + ".ogg"
+	var name_f := ""
+	if nm != "":
+		var nk := "spieler" if nm.begins_with("Startnummer") else nm.to_lower()
+		name_f = VOICE_DIR + "name_" + nk + ".ogg"
+	_voice_q = [name_f, line_f] if key == "sieger" else [line_f, name_f]
+	_voice_next()
+
+
+var _voice_q: Array = []
+
+
+func _voice_next() -> void:
+	while not _voice_q.is_empty():
+		var f: String = _voice_q.pop_front()
+		if f != "" and _play(voice, f, false):
+			return
 
 
 func _play(p: AudioStreamPlayer, path: String, loop: bool = true) -> bool:
+	if not ResourceLoader.exists(path) and path.ends_with(".ogg"):
+		path = path.get_basename() + ".mp3"   # Sprecher/Musik von idea.ai als MP3
 	if not ResourceLoader.exists(path):
 		return false
 	var s = load(path)
@@ -322,6 +342,8 @@ func _play(p: AudioStreamPlayer, path: String, loop: bool = true) -> bool:
 		return false
 	if s is AudioStreamOggVorbis:
 		(s as AudioStreamOggVorbis).loop = loop
+	elif s is AudioStreamMP3:
+		(s as AudioStreamMP3).loop = loop
 	p.stream = s
 	p.play()
 	return true

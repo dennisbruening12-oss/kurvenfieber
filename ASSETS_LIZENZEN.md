@@ -64,3 +64,16 @@ Vor dem Release: zu jeder Zeile oben die genaue CGTrader-URL und den Autor aus d
 | assets/obstacles/*.tscn, obstacle_model.gd | Zug, Tram, Bus, Kranlast, Welle, Felsbrocken, Schranke | prozedural; Kranlast nutzt Container aus port.glb (CGTrader-Abo), Felsbrocken nutzt rock_1.glb (idea.ai) |
 | scenes/podium.tscn, scripts/podium.gd | Gameshow-Bühne für die Siegerehrung | prozedural, fiktive Beschriftung "KURVENFIEBER" |
 | Regen-Effekt in scripts/visuals.gd | Partikel | prozedural |
+
+## KI-Audio über idea.ai (ElevenLabs, erzeugt 07.12.2026)
+
+Für die Steam-Angabe zu KI-Inhalten: Sprecher, Musik und zwei Effekte sind KI-generiert.
+
+| Datei | Inhalt | Modell |
+|---|---|---|
+| assets/voice/*.mp3 | Kommentator der Siegerehrung (Deutsch, Stimme "Stadium Stefan"), 11 Sätze + 8 Namen | ElevenLabs v3 |
+| assets/music/<biome>.mp3 | Streckenmusik, je 60 s Schleife (alpin, wald, canyon, kueste, hafen, autobahn, altstadt, stadt_nacht, hochgebirge, hauptstadt) | ElevenLabs Music |
+| assets/music/podium.mp3, menu.mp3 | Siegerehrung (45 s), Menü/Intro (60 s) | ElevenLabs Music |
+| assets/sfx/drumroll.mp3, fanfare.mp3 | Trommelwirbel, Fanfare mit Jubel | ElevenLabs Sound Effects |
+
+Links zu allen Dateien: tools/audio_links.tsv (Laden mit tools/audio_holen.bat).

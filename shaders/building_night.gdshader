@@ -5,6 +5,13 @@ uniform vec4 albedo_col : source_color = vec4(1.0);
 uniform float lit_share = 0.3;
 uniform float glow = 0.9;
 
+varying float wall;
+
+void vertex() {
+	// nur senkrechte Fassaden bekommen Fenster, Dächer nicht
+	wall = 1.0 - smoothstep(0.35, 0.6, abs((MODEL_MATRIX * vec4(NORMAL, 0.0)).y));
+}
+
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 void fragment() {
@@ -17,5 +24,5 @@ void fragment() {
 	vec2 cell = floor(UV * vec2(10.0, 14.0));
 	float on = step(1.0 - lit_share, hash(cell));
 	vec3 warm = mix(vec3(1.0, 0.78, 0.45), vec3(0.85, 0.9, 1.0), step(0.85, hash(cell + 7.0)));
-	EMISSION = warm * clamp(glass, 0.0, 1.0) * on * glow;
+	EMISSION = warm * clamp(glass, 0.0, 1.0) * on * glow * wall;
 }
