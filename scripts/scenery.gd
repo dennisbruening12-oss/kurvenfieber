@@ -4,7 +4,7 @@ extends RefCounted
 ## Felsen und Bäume. Gilt für alle Pfade (Hauptlinie, Abzweigungen, Boxengasse).
 ## Nichts davon beeinflusst die Fahrphysik. Stadt-, Hafen- und Autobahn-Ausstattung baut dressing.gd.
 
-const CELL := 5.0          # Rasterweite des Geländes (m)
+const CELL := 2.5          # Rasterweite des Geländes (m)
 const MARGIN := 420.0      # so weit reicht das Gelände über die Strecke hinaus
 const CORRIDOR := 13.0     # bis hierhin (ab Mittellinie) bleibt das Gelände unter der Fahrbahn
 const REACH := 115.0       # Reichweite des Abstandsfeldes
@@ -450,6 +450,7 @@ func _terrain_mat() -> ShaderMaterial:
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/terrain.gdshader")
 	sm.set_shader_parameter("noise_a", Visuals._noise_tex("terrain_n", 0.02, 5, false))
+	sm.set_shader_parameter("detail_n", Visuals._noise_tex("terrain_dn", 0.05, 5, true, 6.0))
 	var gc: String = biome.grass if biome.grass != "" else T.layout.get("grass", "3f8f3c")
 	sm.set_shader_parameter("grass_col", Color(gc))
 	sm.set_shader_parameter("rock_tint", biome.rock)

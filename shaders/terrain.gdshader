@@ -4,6 +4,8 @@ shader_type spatial;
 // Texturen sind optional (use_*_tex), sonst wird mit Rauschen gearbeitet.
 
 uniform sampler2D noise_a : filter_linear_mipmap, repeat_enable;
+uniform sampler2D detail_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float bump = 1.0;
 uniform sampler2D rock_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D paved_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -44,11 +46,16 @@ void fragment() {
 	vec3 bw = pow(abs(wnorm), vec3(4.0));
 	bw /= (bw.x + bw.y + bw.z);
 
+	float n0 = texture(noise_a, wpos.xz * 0.0011).r;   // sehr große Flecken
 	vec3 grass = grass_col * mix(0.75, 1.2, n1) * mix(0.85, 1.1, n2);
 	if (use_grass_tex) {
-		vec3 g = texture(grass_tex, wpos.xz * 0.08).rgb * 0.6 + texture(grass_tex, wpos.xz * 0.013).rgb * 0.4;
+		// gegen sichtbare Kachelung: zwei Maßstäbe, einer gedreht
+		vec2 ruv = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * wpos.xz;
+		vec3 g = texture(grass_tex, wpos.xz * 0.08).rgb * 0.5 + texture(grass_tex, ruv * 0.031).rgb * 0.3 + texture(grass_tex, wpos.xz * 0.009).rgb * 0.2;
 		grass = mix(grass, g * 1.05 * clamp(grass_col / vec3(0.247, 0.561, 0.235), vec3(0.0), vec3(2.5)), 0.8);
 	}
+	// trockene und saftige Bereiche wie in echten Wiesen
+	grass *= mix(vec3(1.12, 1.05, 0.78), vec3(0.85, 1.0, 0.92), smoothstep(0.3, 0.7, n0));
 	float rn = texture(noise_a, wpos.zy * 0.06).r * bw.x + texture(noise_a, wpos.xz * 0.06).r * bw.y + texture(noise_a, wpos.xy * 0.06).r * bw.z;
 	vec3 rock = rock_col * mix(0.55, 1.25, rn);
 	if (use_rock_tex) {
@@ -88,7 +95,14 @@ void fragment() {
 	float snow_w = smoothstep(snow_h - 10.0, snow_h + 6.0, wpos.y + (n1 - 0.5) * 30.0) * (1.0 - smoothstep(0.45, 0.7, slope));
 	vec3 c = mix(ground, rock, rock_w);
 	c = mix(c, snow_col, snow_w);
+	// Hangfuß und Mulden etwas dunkler (Feuchtigkeit), Kuppen heller
+	c *= mix(0.92, 1.04, smoothstep(0.25, 0.75, n1));
 	ALBEDO = c;
+	// Oberflächenrelief: Detail-Normalen, auf Fels stark (triplanar), auf Wiese/Boden leicht
+	vec3 nr = texture(detail_n, wpos.zy * 0.11).rgb * bw.x + texture(detail_n, wpos.xz * 0.11).rgb * bw.y + texture(detail_n, wpos.xy * 0.11).rgb * bw.z;
+	vec3 ng = texture(detail_n, wpos.xz * 0.37).rgb;
+	NORMAL_MAP = mix(ng, nr, rock_w);
+	NORMAL_MAP_DEPTH = bump * mix(0.6 * (1.0 - pav), 2.2, rock_w) * (1.0 - snow_w * 0.7);
 	ROUGHNESS = mix(mix(mix(0.95, 0.8, pav), 0.82, rock_w), 0.55, snow_w);
 	SPECULAR = 0.35;
 }

@@ -25,6 +25,15 @@ const TURN_FALL := 0.4     # so viel Lenkrate geht bei Höchsttempo verloren # R
 
 
 class Kart:
+	# Darstellung (Grafik-Thread): Zwischenbild zwischen zwei 120-Hz-Takten, geglättete Neigung
+	var pp := Vector2.ZERO    # Position im vorigen Takt
+	var pa := 0.0             # Richtung im vorigen Takt
+	var psp := 0.0            # Tempo im vorigen Takt
+	var ip := Vector2.ZERO    # dargestellte Position
+	var ia := 0.0             # dargestellte Richtung
+	var vpitch := 0.0         # dargestellte Steigungsneigung
+	var vsquat := 0.0         # Nicken beim Beschleunigen/Bremsen
+	var vroll := 0.0          # Wanken in Kurven
 	var i := 0
 	var ai := false
 	var nick := ""
@@ -160,6 +169,7 @@ var box_s := 0.0
 var cam: Camera3D
 var cam_yaw := 0.0
 var cam_pos := Vector3.ZERO
+var cam_ky := -9999.0     # geglättete Kamerahöhe
 var hud: Hud
 var sfx: Visuals
 var pit_block: Node3D
@@ -282,6 +292,10 @@ func _autotest() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	for k in karts:
+		k.pp = k.pos
+		k.pa = k.a
+		k.psp = k.sp
 	if state == "count" or state == "race":
 		step(delta)
 
@@ -1242,7 +1256,15 @@ func _process(delta: float) -> void:
 		get_viewport().get_texture().get_image().save_png(Game.shot_path)
 		get_tree().quit()
 	var tt := Time.get_ticks_msec() / 1000.0
+	# Zwischenbild: Simulation läuft mit 120 Hz, der Bildschirm oft schneller/anders -> interpolieren
+	var fr := Engine.get_physics_interpolation_fraction() if (state == "count" or state == "race") else 1.0
+	var kd := 1.0 - exp(-10.0 * delta)
 	for k in karts:
+		if k.pp.distance_squared_to(k.pos) > 36.0:
+			k.pp = k.pos   # Sprung (Box, Neustart): nicht interpolieren
+			k.pa = k.a
+		k.ip = k.pp.lerp(k.pos, fr)
+		k.ia = lerp_angle(k.pa, k.a, fr)
 		var pitch := 0.0
 		if k.fly >= 0.0:
 			k.y = fly_height(k)
@@ -1250,17 +1272,21 @@ func _process(delta: float) -> void:
 		elif k.fall > 0.0:
 			k.y = maxf(k.path.H[k.ti] - 14.0, k.y - (1.4 - k.fall) * 14.0 * delta)
 		else:
-			k.y = k.path.height_at(k.pos, k.ti)
-			pitch = atan(k.path.slope(k.ti) * cos(ad(k.a, k.path.TA[k.ti])))
-		k.node.position = Vector3(k.pos.x, k.y, k.pos.y)
-		k.node.rotation = Vector3(0.0, -k.a, lerpf(k.node.rotation.z, pitch, 0.3))
+			k.y = k.path.height_at(k.ip, k.ti)
+			# Steigung über drei Abschnitte gemittelt, damit die Neigung an Knicken nicht springt
+			var pn: int = k.path.N
+			var sl: float = (k.path.slope(posmod(k.ti - 1, pn)) + k.path.slope(k.ti) * 2.0 + k.path.slope((k.ti + 1) % pn)) * 0.25
+			pitch = atan(sl * cos(ad(k.ia, k.path.TA[k.ti])))
+		k.vpitch = lerpf(k.vpitch, pitch, kd)
+		k.node.position = Vector3(k.ip.x, k.y, k.ip.y)
+		k.node.rotation = Vector3(0.0, -k.ia, k.vpitch)
+		_body_motion(k, delta)
 		k.spark_n.emitting = k.drift and k.drift_t >= 0.25
 		if k.drift:
 			var sc := Color("8fd3ff") if k.drift_t < DRIFT_T1 else (Color("4aa8ff") if k.drift_t < DRIFT_T2 else Color("ff8a1f"))
 			k.spark_mat.albedo_color = sc
 			k.spark_mat.emission = sc
 			k.spark_n.position.z = 0.9 * k.drift_dir
-		k.body_n.rotation.x = lerpf(k.body_n.rotation.x, clampf(-k.vel.dot(Vector2(-sin(k.a), cos(k.a))) * 0.02, -0.12, 0.12), 0.2)
 		k.shield_n.visible = k.shield > 0.0
 		k.flame_n.visible = k.boost > 0.0
 		k.flame_n.scale = Vector3.ONE * (0.8 + randf() * 0.5)
@@ -1282,10 +1308,12 @@ func _process(delta: float) -> void:
 		return
 	# Verfolgerkamera
 	if me.spin <= 0.0 and me.strand <= 0.0 and me.fall <= 0.0:
-		var yaw_target := me.a if me.sp >= -1.0 else me.a
-		cam_yaw = lerp_angle(cam_yaw, yaw_target, 1.0 - exp(-5.0 * delta))
+		cam_yaw = lerp_angle(cam_yaw, me.ia, 1.0 - exp(-5.0 * delta))
 	var fwd := Vector3(cos(cam_yaw), 0, sin(cam_yaw))
-	var kp := Vector3(me.pos.x, me.y if me.fall <= 0.0 else maxf(me.y, me.path.H[me.ti] + 2.0), me.pos.y)
+	var kp := Vector3(me.ip.x, me.y if me.fall <= 0.0 else maxf(me.y, me.path.H[me.ti] + 2.0), me.ip.y)
+	# Höhe für die Kamera weich nachführen (keine Stöße an Kuppen und Senken)
+	cam_ky = kp.y if cam_ky < -9000.0 else lerpf(cam_ky, kp.y, 1.0 - exp(-7.0 * delta))
+	kp.y = cam_ky
 	var target := kp - fwd * 8.6 + Vector3.UP * 3.4
 	if me.fall > 0.0:
 		target = cam_pos
@@ -1294,6 +1322,16 @@ func _process(delta: float) -> void:
 	cam.look_at(kp + fwd * 3.0 + Vector3.UP * 0.8)
 	var want_fov := 68.0 + absf(me.sp) / MAXSP * 10.0 + (8.0 if me.boost > 0.0 else 0.0)
 	cam.fov = lerpf(cam.fov, want_fov, 1.0 - exp(-4.0 * delta))
+
+
+## Aufbau bewegt sich weich: Wanken in Kurven, Nicken beim Gasgeben/Bremsen (nur Optik)
+func _body_motion(k, delta: float) -> void:
+	var side_v: float = -k.vel.dot(Vector2(-sin(k.a), cos(k.a)))
+	var acc: float = (k.sp - k.psp) * 120.0
+	k.vroll = lerpf(k.vroll, clampf(side_v * 0.02, -0.1, 0.1), 1.0 - exp(-6.0 * delta))
+	k.vsquat = lerpf(k.vsquat, clampf(acc * 0.004, -0.05, 0.05), 1.0 - exp(-5.0 * delta))
+	k.body_n.rotation.x = k.vroll
+	k.body_n.rotation.z = k.vsquat
 
 
 ## Siegerehrung starten: order = Kart-Indizes, Platz 1 zuerst
