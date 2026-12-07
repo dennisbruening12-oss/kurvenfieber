@@ -167,6 +167,9 @@ var rng := RandomNumberGenerator.new()
 var shot_frames := 0
 var laps_per_tank := 2.0
 var obst: Obstacles
+var weather := "tag"     # tag, abend, nacht, regen (Game.weather_for)
+var grip_w := 1.0        # Regen: weniger Grip
+var env_layout := {}     # Layout plus Tageszeit/Wetter für Visuals.setup_environment
 
 
 func _ready() -> void:
@@ -175,6 +178,8 @@ func _ready() -> void:
 	track_id = Game.current_track()
 	T = Track.new(track_id)
 	laps = Game.laps_for(track_id)
+	weather = Game.weather_for(track_id)
+	grip_w = 0.86 if weather == "regen" else 1.0
 	autopilot = Game.autopilot
 	box_s = T.pit.main_s(T.pit_box_s) if T.pit != null else 0.0
 	build_world()
@@ -559,7 +564,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		var sl := k.path.slope(k.ti) * cos(ad(k.a, k.path.TA[k.ti]))
 		k.sp -= 9.81 * sl * 0.8 * dt
 	var dir := Vector2(cos(k.a), sin(k.a))
-	var g := minf(1.0, (1.5 if k.spin > 0.0 else (5.0 if k.off else (3.2 if k.drift else 9.0))) * (0.7 if k.wet else 1.0) * (sf[1] if not k.off else 1.0) * dt)
+	var g := minf(1.0, (1.5 if k.spin > 0.0 else (5.0 if k.off else (3.2 if k.drift else 9.0))) * (0.7 if k.wet else 1.0) * (sf[1] * grip_w if not k.off else grip_w) * dt)
 	k.vel += (dir * k.sp - k.vel) * g
 	k.py = k.pos.y
 	k.pos += k.vel * dt
@@ -1592,9 +1597,35 @@ func cam_underwater() -> bool:
 	return T.WATER[me.ti] and cam_pos.y < T.WATER_Y[me.ti]
 
 
+## Tageszeit/Wetter als Layout-Werte: "time_of_day" und "weather" für den Grafik-Teil,
+## dazu einfache Himmels- und Sonnenwerte, damit es auch ohne eigene Grafik-Umsetzung passt.
+static func weather_layout(base: Dictionary, w: String) -> Dictionary:
+	var L := base.duplicate()
+	L["weather"] = "regen" if w == "regen" else "klar"
+	L["time_of_day"] = {"abend": "abend", "nacht": "nacht"}.get(w, "tag")
+	match w:
+		"abend":
+			L["sky"] = "3a4f8a"
+			L["horizon"] = "f0a86a"
+			L["sun"] = -9.0
+			L["sun_energy"] = 0.9
+		"nacht":
+			L["sky"] = "060b1c"
+			L["horizon"] = "1b2742"
+			L["sun"] = -50.0
+			L["sun_energy"] = 0.12
+			L["night"] = true
+		"regen":
+			L["sky"] = "4d5966"
+			L["horizon"] = "8d98a3"
+			L["sun_energy"] = 0.45
+	return L
+
+
 func build_world() -> void:
 	# Licht, Himmel, Spiegelungen pro Strecke (siehe visuals.gd)
-	Visuals.setup_environment(self, T.layout)
+	env_layout = weather_layout(T.layout, weather)
+	Visuals.setup_environment(self, env_layout)
 
 	# Boden
 	var ground := PlaneMesh.new()
