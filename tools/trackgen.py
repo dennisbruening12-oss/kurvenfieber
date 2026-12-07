@@ -229,7 +229,7 @@ def build(t):
     P = resample(pts, d)
     Lm = d[-1]
     mk = marks(fr)
-    out = {k: v for k, v in t.items() if k not in ("segs", "start", "branch_defs", "pit_def", "pads_def", "boxes_def", "obst_def")}
+    out = {k: v for k, v in t.items() if k not in ("segs", "start", "branch_defs", "pit_def", "pads_def", "boxes_def", "obst_def", "jumps_def", "traps_def")}
     out["pts"] = [[round(p[0], 2), round(p[1], 2)] for p in P]
     out["profile"] = profile(fr)
     out["surface"] = ranges(fr, "surf", "asphalt")
@@ -245,7 +245,14 @@ def build(t):
     out["bounds"] = bl
     out["open"] = [[r[0], r[1]] for r in bl if r[2] == "offen" or r[3] == "offen"]
     out["tunnels"] = [[r[0], r[1]] for r in ranges(fr, "tunnel")]
-    out["water"] = [[r[0], r[1], float(r[2])] for r in ranges(fr, "water")]
+    out["water"] = []
+    for r in ranges(fr, "water"):
+        w = [r[0], r[1], float(r[2])]
+        for f0, f1, o in fr:
+            if "flood" in o and f0 >= r[0] - 1e-6 and f1 <= r[1] + 1e-6:
+                w.append([float(v) for v in o["flood"]])
+                break
+        out["water"].append(w)
     out["cannons"] = [[r[0], r[1], float(r[2])] for r in ranges(fr, "cannon")]
     def fm(v):
         if isinstance(v, str) and v.startswith("m:"):
@@ -255,6 +262,27 @@ def build(t):
     if pit:
         out["pit"] = {"from": fm(pit["from"]), "to": fm(pit["to"]), "side": pit.get("side", 1), "style": pit.get("style", "rennstrecke")}
     out["pads"] = [[fm(p[0]), float(p[1])] for p in t.get("pads_def", [])]
+    # Treibsand: Boost-Panel-Kette, von Panel zu Panel (ca. alle 30 m, abwechselnd links/rechts)
+    for f0, f1, sname in out["surface"]:
+        if sname != "treibsand":
+            continue
+        ln = (f1 - f0) * Lm
+        k = 0
+        u = 3.0
+        while u < ln - 6.0:
+            out["pads"].append([(f0 + u / Lm) % 1.0, 2.6 if k % 2 == 0 else -2.6])
+            k += 1
+            u += t.get("sand_pad_step", 30.0)
+    out["jumps"] = []
+    for j in t.get("jumps_def", []):
+        jd = {"at": fm(j["at"]), "len": float(j.get("len", 14.0)), "h": float(j.get("h", 3.0))}
+        for key in ("lat", "w", "gap"):
+            if key in j:
+                jd[key] = float(j[key])
+        out["jumps"].append(jd)
+    out["traps"] = []
+    for tr in t.get("traps_def", []):
+        out["traps"].append({"kind": tr["kind"], "at": fm(tr["at"]), "side": int(tr.get("side", 1))})
     out["boxes"] = [fm(b) for b in t.get("boxes_def", [])]
     obs = []
     for o in t.get("obst_def", []):
@@ -342,7 +370,7 @@ def plot(out, path):
     P = out["pts"]
     n = len(P)
     fig, ax = plt.subplots(figsize=(10, 10))
-    cols = {"asphalt": "#555", "pflaster": "#a0522d", "erde": "#8b6b3d", "sand": "#e0c070", "schnee": "#9cf", "beton": "#999", "holz": "#c96", "gras": "#5a5"}
+    cols = {"asphalt": "#555", "pflaster": "#a0522d", "erde": "#8b6b3d", "sand": "#e0c070", "schnee": "#9cf", "beton": "#999", "holz": "#c96", "gras": "#5a5", "treibsand": "#a0702a"}
     for f0, f1, s in out["surface"]:
         i0, i1 = int(f0 * n), int(f1 * n)
         seg = P[i0:i1 + 1]
@@ -375,6 +403,18 @@ def plot(out, path):
     for o in out["obstacles"]:
         i = int(o["at"] * n) % n
         ax.plot([P[i][0]], [P[i][1]], "rx", ms=12)
+    for j in out.get("jumps", []):
+        i = int(j["at"] * n) % n
+        ax.plot([P[i][0]], [P[i][1]], "g^", ms=12)
+    for tr in out.get("traps", []):
+        i = int(tr["at"] * n) % n
+        ax.plot([P[i][0]], [P[i][1]], "s", color="orange", ms=10)
+    for b in out.get("boxes", []):
+        i = int(b * n) % n
+        ax.plot([P[i][0]], [P[i][1]], "c*", ms=10)
+    for pd in out.get("pads", []):
+        i = int(pd[0] * n) % n
+        ax.plot([P[i][0]], [P[i][1]], ">", color="darkorange", ms=6)
     ax.plot([P[0][0]], [P[0][1]], "go", ms=10)
     ax.set_aspect("equal")
     ax.invert_yaxis()

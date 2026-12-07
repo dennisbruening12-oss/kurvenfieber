@@ -9,6 +9,9 @@ var time_l: Label
 var best_l: Label
 var stop_l: Label
 var item_l: Label
+var item_icon: TextureRect
+var icons := {}          # Gadget-Symbole (assets/ui/items/<item>.png vom Grafik-Thread)
+var roll_last := -1
 var item_p: PanelContainer
 var fuel_bar: ProgressBar
 var dmg_bar: ProgressBar
@@ -48,11 +51,37 @@ class MiniMap extends Control:
 		pts.append(pts[0])
 		draw_polyline(pts, Color(0.62, 0.66, 0.7), 6.0, true)
 		for b in tr.branches:
-			var bp := PackedVector2Array()
-			for i in range(0, b.N, 3):
-				bp.append(b.P[i] * sc + off)
-			bp.append(b.P[b.N - 1] * sc + off)
-			draw_polyline(bp, Color(0.62, 0.66, 0.7, 0.75), 4.0, true)
+			# Abkürzungen hell gestrichelt, Alternativwege dünn
+			var short: bool = b.kind == "abkuerzung"
+			var col := Color(0.55, 0.95, 0.75, 0.75) if short else Color(0.62, 0.66, 0.7, 0.75)
+			for i in range(0, b.N - 3, 3):
+				if short and (i / 3) % 2 == 1:
+					continue
+				draw_line(b.P[i] * sc + off, b.P[mini(i + 3, b.N - 1)] * sc + off, col, 3.0, true)
+		# Geschenke (Reihen, die gerade bereitliegen)
+		var seen := {}
+		for bx in race.boxes:
+			if bx.cd > 0.0:
+				continue
+			var key := Vector2i(int(bx.pos.x / 12.0), int(bx.pos.y / 12.0))
+			if seen.has(key):
+				continue
+			seen[key] = true
+			var q: Vector2 = bx.pos * sc + off
+			draw_rect(Rect2(q - Vector2(4, 4), Vector2(8, 8)), Color("7ff0e6"))
+			draw_rect(Rect2(q - Vector2(4, 4), Vector2(8, 8)), Color(0, 0, 0, 0.6), false, 1.0)
+		# Fallen, die noch nicht ausgelöst wurden
+		if race.obst != null:
+			for trp in race.obst.traps:
+				if trp.state != "ready":
+					continue
+				var q2: Vector2 = trp.post * sc + off
+				draw_colored_polygon(PackedVector2Array([q2 + Vector2(0, -7), q2 + Vector2(6.5, 5), q2 + Vector2(-6.5, 5)]), Color("ff8a1f"))
+				draw_polyline(PackedVector2Array([q2 + Vector2(0, -7), q2 + Vector2(6.5, 5), q2 + Vector2(-6.5, 5), q2 + Vector2(0, -7)]), Color(0, 0, 0, 0.7), 1.0)
+		# Sprungschanzen
+		for jd in tr.jumps:
+			var q3: Vector2 = tr.point_at(float(jd["s1"])) * sc + off
+			draw_circle(q3, 3.5, Color("f5c518"))
 		if tr.pit != null:
 			var pp := PackedVector2Array()
 			for i in range(0, tr.pit.N, 3):
@@ -65,6 +94,52 @@ class MiniMap extends Control:
 				draw_circle(k.pos * sc + off, 6.0, k.col)
 		draw_circle(race.me.pos * sc + off, 9.0, Color.WHITE)
 		draw_circle(race.me.pos * sc + off, 6.5, race.me.col)
+
+
+## Gadget-Anzeige mit Drehrad: nach dem Einsammeln laufen die Gadgets durch und werden langsamer,
+## bis das echte stehen bleibt (race.ROLL_TIME)
+func _item_display(me) -> void:
+	var it: String = me.item
+	if it == "":
+		item_l.text = "kein Gadget"
+		item_l.modulate = Color(1, 1, 1, 0.45)
+		item_icon.texture = null
+		item_icon.visible = false
+		item_p.scale = Vector2.ONE
+		return
+	var keys: Array = race.ITEM_NAMES.keys()
+	var show := it
+	var rolling: bool = me.roll > 0.28
+	if rolling:
+		var e: float = 1.0 - (me.roll - 0.28) / (race.ROLL_TIME - 0.28)
+		var p := 16.0 * (1.0 - pow(1.0 - clampf(e, 0.0, 1.0), 2.2))
+		var idx := int(p)
+		show = keys[(idx * 5 + me.i * 3 + keys.find(it)) % keys.size()]
+		if idx == 15:
+			show = it
+		if idx != roll_last:
+			roll_last = idx
+			item_p.scale = Vector2(1.06, 1.06)
+	else:
+		if roll_last >= 0:
+			roll_last = -1
+			item_p.scale = Vector2(1.18, 1.18)   # einrasten
+	item_p.pivot_offset = item_p.size * 0.5
+	item_p.scale = item_p.scale.lerp(Vector2.ONE, 0.15)
+	var tex := _icon(show)
+	item_icon.texture = tex
+	item_icon.visible = tex != null
+	item_l.text = race.ITEM_NAMES.get(show, "–") + (" ×%d" % me.item_n if me.item_n > 1 and not rolling else "")
+	var c: Color = race.ITEM_COLS.get(show, Color("7ff0e6"))
+	item_l.add_theme_color_override("font_color", c)
+	item_l.modulate = Color(1, 1, 1, 0.75 if rolling else 1.0)
+
+
+func _icon(item: String) -> Texture2D:
+	if not icons.has(item):
+		var p := "res://assets/ui/items/%s.png" % item
+		icons[item] = load(p) if ResourceLoader.exists(p) else null
+	return icons[item]
 
 
 var water_o: ColorRect
@@ -164,11 +239,20 @@ func _ready() -> void:
 
 	# oben rechts: Gadget
 	item_p = _panel(root)
-	item_p.custom_minimum_size = Vector2(260, 110)
-	item_l = Game.label("", 32, Color("7ff0e6"))
+	item_p.custom_minimum_size = Vector2(280, 150)
+	var iv := VBoxContainer.new()
+	iv.alignment = BoxContainer.ALIGNMENT_CENTER
+	item_p.add_child(iv)
+	item_icon = TextureRect.new()
+	item_icon.custom_minimum_size = Vector2(92, 92)
+	item_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	item_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	item_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	iv.add_child(item_icon)
+	item_l = Game.label("", 30, Color("7ff0e6"))
 	item_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	item_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	item_p.add_child(item_l)
+	iv.add_child(item_l)
 	item_p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	item_p.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 28)
 
@@ -516,8 +600,7 @@ func _process(_d: float) -> void:
 	stop_l.visible = laps >= 2
 	stop_l.text = "Pflichtstopp: erledigt" if me.stops > 0 else "Pflichtstopp: offen"
 	stop_l.add_theme_color_override("font_color", Game.GRN if me.stops > 0 else Color("ffb3a6"))
-	item_l.text = (race.ITEM_NAMES.get(me.item, "–") + (" ×%d" % me.item_n if me.item_n > 1 else "")) if me.item != "" else "kein Gadget"
-	item_l.modulate.a = 1.0 if me.item != "" else 0.45
+	_item_display(me)
 	var blink := fmod(race.t * 3.0, 1.0) < 0.5
 	fuel_bar.value = me.fuel
 	dmg_bar.value = me.dmg

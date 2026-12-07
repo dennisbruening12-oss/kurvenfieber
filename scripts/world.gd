@@ -9,6 +9,7 @@ extends RefCounted
 const SURF_COL := {
 	"asphalt": Color("4b4c4f"), "beton": Color("8a8a86"), "pflaster": Color("7d6e63"), "holz": Color("8a6440"),
 	"erde": Color("7a5a3a"), "kies": Color("9a9184"), "sand": Color("d8c08a"), "schnee": Color("e8eef4"), "gras": Color("5f8f45"),
+	"treibsand": Color("b8955a"),
 }
 const EDGE_COL := {
 	"bande": Color("e6dccb"), "zaun": Color("6f8f4a"), "fels": Color("8a8378"), "gebaeude": Color("b9b4ab"),
@@ -133,8 +134,8 @@ func _road(pth: Track) -> void:
 		var c: Color = SURF_COL.get(sname, SURF_COL["asphalt"])
 		if i % 2 == 0:
 			c = c.darkened(0.03)
-		var hi := pth.H[i] + dh
-		var hj := pth.H[j] + dh
+		var hi := pth.H[i] + pth.JUMP[i] + dh   # Sprungschanze hebt die Fahrbahn an
+		var hj := pth.H[j] + pth.JUMP[j] + dh
 		var st := hard if sname == "asphalt" or sname == "beton" else soft
 		st.set_color(c)
 		_quad(st, pt(pth, i, -hw, hi), pt(pth, j, -hw, hj), pt(pth, i, hw, hi), pt(pth, j, hw, hj))

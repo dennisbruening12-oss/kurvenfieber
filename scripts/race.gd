@@ -13,13 +13,23 @@ const STRAND_TIME := 5.0  # Strafe bei leerem Tank
 const MISSED_STOP_PENALTY := 15.0
 const COLORS := [Color("f5c518"), Color("e5482f"), Color("2f7de5"), Color("2fbf71"), Color("b04be0"), Color("ff8a1f"), Color("19c3c9"), Color("f25fa8")]
 const NAMES := ["Du", "Funke", "Kolben", "Rost", "Turbine", "Nebel", "Schotter", "Flitz"]
-const ITEM_NAMES := {"rakete": "Funkenrakete", "oel": "Ölfleck", "turbo": "Turbo", "schild": "Schild", "mine": "Haftmine", "schock": "Schockwelle", "turbo3": "Dreifach-Turbo"}
+const ITEM_NAMES := {"rakete": "Funkenrakete", "oel": "Ölfleck", "turbo": "Turbo", "schild": "Schild", "mine": "Haftmine", "schock": "Schockwelle", "turbo3": "Dreifach-Turbo",
+	"reparatur": "Reparatur", "kanister": "Kanister", "nagelband": "Nagelband", "nebel": "Nebelwand", "feder": "Sprungfeder", "magnet": "Magnet"}
+const ITEM_COLS := {"rakete": Color("ff5a3c"), "oel": Color("8a8a99"), "turbo": Color("ffb347"), "schild": Color("8fd3ff"), "mine": Color("ff3a2f"),
+	"schock": Color("a98bff"), "turbo3": Color("ff8a1f"), "reparatur": Color("6fe38a"), "kanister": Color("f5c518"), "nagelband": Color("c0c0c8"),
+	"nebel": Color("d8dde6"), "feder": Color("7ff0e6"), "magnet": Color("ff6fae")}
+const ROLL_TIME := 1.7    # so lange dreht das Geschenk-Rad, bevor man das Gadget nutzen kann
+const GRAV := 20.0        # Schwerkraft bei Sprüngen (m/s², etwas arcadig)
+const HOP_SP := 9.5       # Absprungtempo der Sprungfeder
 const DRIFT_T1 := 0.8     # Driftzeit für kleinen Mini-Turbo
 const DRIFT_T2 := 1.8     # Driftzeit für großen Mini-Turbo
 const SLIP_TIME := 1.0    # so lange im Windschatten bis zum Mini-Boost
 const FLY_SP := 46.0      # Fluggeschwindigkeit aus der Kanone (m/s)
 const LAND_SP := 30.0     # Tempo nach der Landung
 const GRID_SPACING := 10.0
+const PAD_SCENE := "res://assets/props/boostpad.tscn"
+const GIFT_SCENE := "res://assets/props/giftbox.tscn"
+var SAND_I := Track.SURF_NAMES.find("treibsand")
 const TURN := 2.9          # Lenkrate (rad/s) bei niedrigem Tempo
 const TURN_FALL := 0.4     # so viel Lenkrate geht bei Höchsttempo verloren # Reihenabstand der Startaufstellung (m)
 
@@ -73,6 +83,7 @@ class Kart:
 	var flights := 0
 	var wet := false      # fährt unter Wasser
 	var steer := 0.0      # aktueller Lenkeinschlag -1..1 (für die Optik)
+	var slip := 0.0       # Schräglaufwinkel Fahrzeugachse zu Bewegungsrichtung (rad, + = Nase rechts der Bahn)
 	var path: Track       # aktueller Pfad (Hauptlinie, Abzweigung oder Boxengasse)
 	var bs := 0.0         # Position auf dem aktuellen Pfad (m)
 	var lat := 0.0        # seitlicher Versatz zur Mittellinie
@@ -85,6 +96,21 @@ class Kart:
 	var route_join_i := 0
 	var route_join_d := 1e9
 	var y := 0.0
+	var hy := 0.0         # Höhe (Simulation), bei Sprüngen über dem Boden
+	var hv := 0.0         # Steiggeschwindigkeit
+	var phy := 0.0        # Höhe im vorigen Schritt (Interpolation)
+	var gv := 0.0         # Steiggeschwindigkeit des Bodens unter dem Kart (für den Absprung an Kanten)
+	var hop := false      # in der Luft nach Schanze/Kuppe/Sprungfeder
+	var air_t := 0.0
+	var jumps := 0
+	var roll := 0.0       # Geschenk-Rad dreht noch
+	var slow := 0.0       # Nagelband: platte Reifen
+	var magnet := 0.0     # Magnet zieht zum Vordermann
+	var fog := 0.0        # steckt in der Nebelwand
+	var trap_go := false  # KI: fährt gerade auf einen Fallen-Pfosten zu
+	var trap_aim := false
+	var trap_for := -1.0
+	var lane_wide := false # KI: Spur bis 4,2 m (Boost-Panels, Schanzen, Fallen)
 	var pad_cd := 0.0
 	var sb_press := false
 	var sb_tap := false
@@ -129,6 +155,7 @@ class Shot:
 
 class Oil:
 	var kind := "oel"
+	var a := 0.0
 	var pos := Vector2.ZERO
 	var y := 0.0
 	var t := 25.0
@@ -137,6 +164,7 @@ class Oil:
 
 
 class IBox:
+	var own_spin := false
 	var pos := Vector2.ZERO
 	var y := 0.0
 	var cd := 0.0
@@ -176,6 +204,9 @@ var grip_w := 1.0        # Regen: weniger Grip
 var env_layout := {}
 var preview: Preview
 var cer: Ceremony     # Layout plus Tageszeit/Wetter für Visuals.setup_environment
+var flood: Array = []  # je Wasserfläche: {cur, target, rate} (Wasserstand wechselt pro Runde)
+var flood_lap := 0
+const FLOOD_TIME := 6.0
 
 
 func _ready() -> void:
@@ -253,6 +284,10 @@ func _ceremony_test() -> void:
 func _warp() -> void:
 	var n := 0
 	while n < 120 * 900 and not (t >= Game.shot and _shot_cond()):
+		for k in karts:
+			k.ppos = k.pos
+			k.pa = k.a
+			k.phy = k.hy
 		step(1.0 / 120.0)
 		n += 1
 	cam_yaw = me.a
@@ -263,6 +298,12 @@ func _warp() -> void:
 func _shot_cond() -> bool:
 	if Game.shot_when == "fly":
 		return me.fly > 0.45
+	if Game.shot_when == "jump":
+		return me.hop and me.air_t > 0.25
+	if Game.shot_when == "sand":
+		return me.path.SURFI[me.ti] == SAND_I
+	if Game.shot_when == "trap":
+		return obst != null and obst.trap_fallen_near(me, 60.0)
 	if Game.shot_when == "wet":
 		return me.wet and me.path.H[me.ti] + 4.0 < me.path.WATER_Y[me.ti]
 	return true
@@ -290,6 +331,7 @@ func _physics_process(delta: float) -> void:
 		for k in karts:
 			k.ppos = k.pos
 			k.pa = k.a
+			k.phy = k.hy
 		step(delta)
 
 
@@ -327,16 +369,22 @@ func step(dt: float) -> void:
 	collide()
 	if obst != null and state == "race":
 		obst.step(t, dt)
+	if go:
+		_flood_upd(dt)
 	for k in karts:
 		track_upd(k, dt)
 		if k.msg_t > 0.0:
 			k.msg_t -= dt
 		if k.ghost > 0.0:
 			k.ghost -= dt
+		k.roll = maxf(0.0, k.roll - dt)
+		k.slow = maxf(0.0, k.slow - dt)
+		k.magnet = maxf(0.0, k.magnet - dt)
+		k.fog = maxf(0.0, k.fog - dt)
 		_slipstream(k, dt)
 		if k.pad_cd > 0.0:
 			k.pad_cd -= dt
-		elif not air(k):
+		elif not air(k) and not k.hop:
 			for pd in T.pads:
 				if k.pos.distance_to(pd) < 2.2:
 					k.boost = maxf(k.boost, 1.0)
@@ -344,11 +392,12 @@ func step(dt: float) -> void:
 					say(k, "Boost-Panel!", 0.8)
 		if k.item == "" and not k.done and k.strand <= 0.0 and not air(k) and not Game.is_time_trial():
 			for b in boxes:
-				if b.cd <= 0.0 and k.pos.distance_to(b.pos) < 2.4:
+				if b.cd <= 0.0 and k.pos.distance_to(b.pos) < 2.4 and absf(k.hy - b.y - 0.5) < 2.6:
 					b.cd = 3.0
 					k.item = roll_item(k)
 					k.item_n = 3 if k.item == "turbo3" else 1
 					k.item_t = 0.0
+					k.roll = ROLL_TIME
 					burst(b.pos, b.y + 1.0, Color("7ff0e6"), 14)
 					break
 	for b in boxes:
@@ -361,7 +410,23 @@ func step(dt: float) -> void:
 		for k in karts:
 			if o.t <= 0.0 or k.ghost > 0.0 or air(k) or o.arm > 0.0:
 				continue
-			if o.kind == "oel" and k.spin <= 0.0 and k.pos.distance_to(o.pos) < 2.0:
+			if o.kind == "nebel":
+				if k.pos.distance_to(o.pos) < 6.0 and absf(k.hy - o.y) < 4.0:
+					k.fog = maxf(k.fog, 0.6)
+				continue
+			if k.hop and k.hy > o.y + 0.8:
+				continue   # drübergesprungen
+			if o.kind == "nagelband" and k.slow <= 0.0 and absf((k.pos - o.pos).dot(Vector2(cos(o.a), sin(o.a)))) < 1.4 and absf((k.pos - o.pos).dot(Vector2(-sin(o.a), cos(o.a)))) < 3.6:
+				if k.shield > 0.0:
+					hit(k, 0.0, 0.0)
+				else:
+					k.slow = 2.6
+					k.dmg = minf(100.0, k.dmg + 5.0)
+					say(k, "Platte Reifen!", 1.4)
+					if k == me:
+						Game.rumble(0.5, 0.3, 0.3)
+				o.t = 0.0
+			elif o.kind == "oel" and k.spin <= 0.0 and k.pos.distance_to(o.pos) < 2.0:
 				hit(k, 4.0, 0.7)
 				o.t = 0.0
 			elif o.kind == "mine" and k.pos.distance_to(o.pos) < 2.6:
@@ -524,6 +589,9 @@ func fly_height(k: Kart) -> float:
 func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 	if k.fly >= 0.0:
 		_fly(k, dt)
+		k.hop = false
+		k.hv = 0.0
+		k.hy = fly_height(k) if k.fly >= 0.0 else T.height_at(k.pos, k.ti)
 		return
 	if k.fall > 0.0:
 		# Absturz: rutscht weiter nach außen und fällt, dann Neustart an gleicher Stelle
@@ -547,7 +615,9 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 	var th: float = inp["th"]
 	var br: float = inp["br"]
 	var st: float = inp["st"]
-	k.steer = lerpf(k.steer, st, 0.25)
+	# Lenkung mit kurzer Rampe (ca. 0,12 s bis Volleinschlag), Rückstellung etwas schneller
+	k.steer = move_toward(k.steer, st, (12.0 if absf(st) < absf(k.steer) or st * k.steer < 0.0 else 8.5) * dt)
+	st = k.steer
 	var dr: bool = inp.get("dr", false)
 	if k.fuel <= 0.0:
 		th = 0.0  # Motor aus: ausrollen
@@ -558,7 +628,17 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		mx *= 1.35
 		k.boost -= dt
 	var sf: Array = k.path.surf_at(k.ti)
-	mx *= sf[0]
+	if k.path.SURFI[k.ti] == SAND_I and (k.boost > 0.0 or k.hop):
+		sf = [0.97, 0.85]   # Treibsand: mit Boost oder im Sprung kommt man drüber
+	if not k.hop:
+		mx *= sf[0]
+	if k.slow > 0.0:
+		mx *= 0.62
+	if k.fog > 0.0:
+		mx *= 0.86
+		st = clampf(st + sin(t * 6.0 + k.i * 1.7) * 0.45, -1.0, 1.0)
+	if k.magnet > 0.0:
+		mx *= 1.2
 	if k.in_pit:
 		mx = minf(mx, PITLIM)
 	# Unter Wasser: weniger Endtempo, träger, weniger Grip
@@ -583,7 +663,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		k.drift_t += dt
 		mx *= 0.97
 		st = k.drift_dir * (0.55 + 0.45 * st * k.drift_dir)
-	var acc: float = ACC * k.vs["acc"] * (2.0 if k.boost > 0.0 else 1.0) * (0.85 if k.wet else 1.0)
+	var acc: float = ACC * k.vs["acc"] * (2.0 if k.boost > 0.0 or k.magnet > 0.0 else 1.0) * (0.85 if k.wet else 1.0)
 	if k.spin > 0.0:
 		k.spin -= dt
 		k.a += 9.0 * dt * k.spin_dir
@@ -605,15 +685,29 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		tr *= k.vs["handling"]
 		if k.drift:
 			tr *= 1.25
+		if k.hop:
+			tr *= 0.45
 		k.a += st * tr * f * (-1.0 if k.sp < 0.0 else 1.0) * dt
 		# Steigung: bergauf bremst, bergab beschleunigt
-		var sl := k.path.slope(k.ti) * cos(ad(k.a, k.path.TA[k.ti]))
-		k.sp -= 9.81 * sl * 0.8 * dt
+		if not k.hop:
+			var sl := k.path.slope(k.ti) * cos(ad(k.a, k.path.TA[k.ti]))
+			k.sp -= 9.81 * sl * 0.8 * dt
 	var dir := Vector2(cos(k.a), sin(k.a))
 	var g := minf(1.0, (1.5 if k.spin > 0.0 else (5.0 if k.off else (3.2 if k.drift else 9.0))) * (0.7 if k.wet else 1.0) * (sf[1] * grip_w if not k.off else grip_w) * dt)
+	if k.hop:
+		g = minf(1.0, 1.2 * dt)   # in der Luft kaum Haftung: Richtung bleibt, Lenken dreht nur das Auto
 	k.vel += (dir * k.sp - k.vel) * g
+	if k.magnet > 0.0:
+		var tg := _kart_ahead(k, 90.0)
+		if tg != null:
+			var to := (tg.pos - k.pos)
+			var nrm := Vector2(-sin(k.a), cos(k.a))
+			k.vel += nrm * clampf(to.dot(nrm), -4.0, 4.0) * 2.2 * dt
 	k.py = k.pos.y
 	k.pos += k.vel * dt
+	# Schräglaufwinkel (für die Optik: Heck schwenkt aus)
+	k.slip = ad(k.a, k.vel.angle()) if k.vel.length() > 3.0 else 0.0
+	_vertical(k, dt)
 	if state == "race" and not k.done:
 		k.fuel = maxf(0.0, k.fuel - fr * k.vs["fuel"] * (0.25 + 0.75 * th) * (0.35 if k.path.is_pit else 1.0) * dt)
 		if k.fuel <= 0.0 and absf(k.sp) < 0.8:
@@ -624,6 +718,99 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 				Game.rumble(0.3, 0.6, 0.4)
 	if k.shield > 0.0:
 		k.shield -= dt
+
+
+## Flut: Wasserstand je Runde des Führenden (water levels), sanft über FLOOD_TIME
+func _flood_upd(dt: float) -> void:
+	if flood.is_empty():
+		for r in T.water_regions.size():
+			var lv: Array = T.water_regions[r]["levels"]
+			var y0: float = float(lv[0]) if not lv.is_empty() else float(T.water_regions[r]["y"])
+			flood.append({"cur": y0, "target": y0, "rate": 0.0})
+	var lead := 0
+	for k in karts:
+		lead = maxi(lead, k.lap)
+	if lead != flood_lap:
+		flood_lap = lead
+		for r in flood.size():
+			var lv: Array = T.water_regions[r]["levels"]
+			if lv.is_empty():
+				continue
+			var y: float = float(lv[clampi(lead - 1, 0, lv.size() - 1)])
+			if absf(y - flood[r]["target"]) > 0.01:
+				flood[r]["target"] = y
+				flood[r]["rate"] = absf(y - flood[r]["cur"]) / FLOOD_TIME
+				_scenery_water(r, y, FLOOD_TIME)
+				for k in karts:
+					if k == me:
+						say(k, "Die Flut kommt!" if y > flood[r]["cur"] else "Das Wasser geht zurück", 2.0)
+	for r in flood.size():
+		var f: Dictionary = flood[r]
+		if f["cur"] != f["target"]:
+			f["cur"] = move_toward(f["cur"], f["target"], f["rate"] * dt)
+			T.set_water_level(r, f["cur"])
+
+
+func _scenery_water(r: int, y: float, dur: float) -> void:
+	Scenery.set_water(self, r, y, dur)
+
+
+## Senkrechte Bewegung: Boden (Strecke + Sprungschanze), Absprung an Kanten, Flugparabel, Landung
+func _vertical(k: Kart, dt: float) -> void:
+	var gnd := k.path.height_at(k.pos, k.ti) + k.path.jump_h(k.bs, k.lat)
+	if k.hop:
+		k.hv -= GRAV * dt
+		k.hy += k.hv * dt
+		k.air_t += dt
+		if k.hy <= gnd:
+			_land(k, gnd)
+		return
+	var v := (gnd - k.hy) / dt
+	# Boden fällt schneller weg, als die Schwerkraft das Auto nach unten zieht (Schanzenkante, Kuppe): abheben
+	if k.gv - v > 3.0 and k.gv > 1.2 and absf(k.sp) > 8.0:
+		k.hop = true
+		k.hv = k.gv
+		k.air_t = 0.0
+		k.jumps += 1
+		k.drift = false
+		k.hy += k.hv * dt
+		return
+	k.gv = v if absf(v) < 60.0 else 0.0
+	k.hy = gnd
+
+
+func _land(k: Kart, gnd: float) -> void:
+	k.hop = false
+	var fall_v := -k.hv
+	k.hv = 0.0
+	k.gv = 0.0
+	k.hy = gnd
+	if k.air_t > 0.3:
+		burst(k.pos, gnd + 0.2, Color("e8dcc0"), 10 + int(k.air_t * 12.0))
+		if sfx:
+			sfx.impact(k, clampf(fall_v * 0.6, 1.0, 8.0))
+		if k == me:
+			Game.rumble(0.5, 0.35, 0.18)
+	# sauber gelandet (gerade ausgerichtet, nach ordentlichem Sprung): kleiner Landeboost
+	var along := absf(ad(k.a, k.vel.angle())) < 0.35
+	if k.air_t > 0.55 and along and k.spin <= 0.0:
+		k.boost = maxf(k.boost, 0.6)
+		say(k, "Sauber gelandet!", 0.9)
+	k.air_t = 0.0
+	k.sp = k.vel.dot(Vector2(cos(k.a), sin(k.a)))
+
+
+func _kart_ahead(k: Kart, maxd: float) -> Kart:
+	var best: Kart = null
+	var bd := maxd
+	for q in karts:
+		if q == k or q.done:
+			continue
+		var d := fposmod(q.s - k.s, T.L)
+		if d > 1.0 and d < bd:
+			bd = d
+			best = q
+	return best
 
 
 func respawn_in_box(k: Kart) -> void:
@@ -658,6 +845,7 @@ func respawn_in_box(k: Kart) -> void:
 	k.pit_lap = k.lap
 	k.mode = "pit"
 	k.route = pit
+	_ground(k)
 	say(k, "Neu in der Box: vollgetankt", 1.6)
 
 
@@ -679,7 +867,17 @@ func respawn_on_track(k: Kart) -> void:
 	k.spin = 0.0
 	k.drift = false
 	k.ghost = 1.5
+	_ground(k)
 	say(k, "Zurück auf der Strecke", 1.2)
+
+
+func _ground(k: Kart) -> void:
+	k.hop = false
+	k.hv = 0.0
+	k.gv = 0.0
+	k.air_t = 0.0
+	k.hy = k.path.height_at(k.pos, k.ti)
+	k.phy = k.hy
 
 
 func wall_hit(k: Kart, vn: float) -> void:
@@ -794,7 +992,7 @@ func track_upd(k: Kart, dt: float) -> void:
 	if k.fly >= 0.0:
 		_laps(k, i, p)
 		return
-	if ((fall_d > 0.0 and d > fall_d) or pth.GAP[i]) and k.fall <= 0.0 and (k.ghost <= 0.0 or pth.GAP[i]):
+	if ((fall_d > 0.0 and d > fall_d) or pth.GAP[i]) and k.fall <= 0.0 and not k.hop and (k.ghost <= 0.0 or pth.GAP[i]):
 		k.fall = 1.3
 		k.falls += 1
 		k.drift = false
@@ -950,7 +1148,7 @@ func collide() -> void:
 			if A.pos.distance_squared_to(B.pos) > 36.0:
 				continue
 			# andere Ebene (Brücke über Straße): keine Berührung
-			if absf(A.path.H[A.ti] - B.path.H[B.ti]) > 2.5:
+			if absf(A.hy - B.hy) > 1.8:
 				continue
 			var ov_r := obb_overlap(A, B)
 			var depth: float = ov_r[0]
@@ -996,8 +1194,10 @@ func roll_item(k: Kart) -> String:
 	var ord := rank_order()
 	var n := ord.size()
 	var f := float(ord.find(k)) / float(n - 1) if n > 1 else 0.5
-	var w := {"rakete": 1.0 + 3.0 * f, "oel": 4.0 - 3.0 * f, "turbo": 1.0 + 2.0 * f, "schild": 3.0 - 2.0 * f,
-		"mine": 3.0 - 2.0 * f, "schock": 0.5 + 2.5 * f, "turbo3": 0.2 + 2.5 * f}
+	var w := {"rakete": 1.0 + 3.0 * f, "oel": 3.0 - 2.2 * f, "turbo": 1.0 + 2.0 * f, "schild": 2.6 - 1.8 * f,
+		"mine": 2.6 - 1.8 * f, "schock": 0.5 + 2.0 * f, "turbo3": 0.2 + 2.3 * f,
+		"reparatur": 0.2 + k.dmg / 30.0, "kanister": 0.2 + (2.5 if k.fuel < 35.0 else 0.0),
+		"nagelband": 2.4 - 1.6 * f, "nebel": 1.6 - 0.6 * f, "feder": 1.4, "magnet": 0.3 + 2.4 * f}
 	var sum := 0.0
 	for key in w:
 		sum += w[key]
@@ -1010,7 +1210,7 @@ func roll_item(k: Kart) -> String:
 
 
 func use_item(k: Kart) -> void:
-	if k.item == "":
+	if k.item == "" or k.roll > 0.0:
 		return
 	var dir := Vector2(cos(k.a), sin(k.a))
 	match k.item:
@@ -1043,6 +1243,50 @@ func use_item(k: Kart) -> void:
 		"turbo", "turbo3":
 			k.boost = maxf(k.boost, 1.3 if k.item == "turbo" else 1.0)
 			say(k, "Turbo!", 1.0)
+		"reparatur":
+			k.dmg = maxf(0.0, k.dmg - 40.0)
+			burst(k.pos, k.y + 1.0, Color("6fe38a"), 18)
+			say(k, "Repariert!", 1.0)
+		"kanister":
+			k.fuel = minf(100.0, k.fuel + 40.0)
+			say(k, "Nachgetankt!", 1.0)
+		"feder":
+			if not k.hop and not air(k):
+				k.hop = true
+				k.hv = HOP_SP
+				k.air_t = 0.0
+				k.jumps += 1
+				k.drift = false
+				say(k, "Hopp!", 0.8)
+		"magnet":
+			k.magnet = 3.0
+			say(k, "Magnet!", 1.0)
+		"nagelband", "nebel":
+			var o2 := Oil.new()
+			o2.kind = k.item
+			o2.a = k.a
+			o2.pos = k.pos - dir * (3.2 if k.item == "nagelband" else 6.0)
+			o2.y = k.path.height_at(o2.pos, k.ti)
+			o2.arm = 0.3
+			o2.t = 25.0 if k.item == "nagelband" else 7.0
+			o2.node = Node3D.new()
+			o2.node.position = Vector3(o2.pos.x, o2.y, o2.pos.y)
+			o2.node.rotation.y = -k.a
+			if k.item == "nagelband":
+				var sm := mat(Color("b9bcc6"), 0.35, 0.8)
+				o2.node.add_child(mesh_inst(_box(0.5, 0.06, 7.0), mat(Color("2a2a30"), 0.6), Vector3(0, 0.03, 0)))
+				for q in 9:
+					var sp := mesh_inst(_cyl(0.0, 0.12, 0.3), sm, Vector3(0, 0.2, -3.2 + q * 0.8))
+					o2.node.add_child(sp)
+			else:
+				var fm := mat(Color(0.86, 0.88, 0.92, 0.55), 1.0)
+				fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				for q in 7:
+					var r := 2.4 + rng.randf() * 1.6
+					o2.node.add_child(mesh_inst(_sphere(r), fm, Vector3(rng.randf_range(-2.5, 2.5), r * 0.6, rng.randf_range(-5.0, 5.0))))
+			add_child(o2.node)
+			oils.append(o2)
 		"schild":
 			k.shield = 6.0
 			say(k, "Schild aktiv", 1.0)
@@ -1190,6 +1434,32 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 		if de2 < 170.0:
 			k.lane = T.pit_side * 4.0
 			tsp = minf(tsp, sqrt(22.0 * 22.0 + 2.0 * BRK * 0.5 * maxf(0.0, de2 - 10.0)))
+	k.lane_wide = false
+	if k.path == T and k.mode == "race":
+		# Boost-Panels voraus ansteuern (im Treibsand Pflicht, sonst gute Fahrer gern)
+		var on_sand := false
+		for dd in [0.0, 15.0, 35.0]:
+			if T.SURFI[T.idx_at(fposmod(k.s + dd, T.L))] == SAND_I:
+				on_sand = true
+		if on_sand or k.skill > 0.97:
+			var best := 1e9
+			for q in T.pads.size():
+				var dp := fposmod(T.SS[T.pad_idx[q]] - k.s, T.L)
+				if dp > 3.0 and dp < (55.0 if on_sand else 35.0) and dp < best:
+					best = dp
+					k.lane = T.lateral(T.pads[q], T.pad_idx[q])
+					k.lane_wide = true
+		# Schanzen: über eine Lücke nur mit genug Tempo; Rampe nur teilweise breit -> draufzielen
+		for j in T.jumps:
+			var dj := fposmod(float(j["s0"]) - k.s, T.L)
+			if dj < 90.0:
+				var ln: float = j["s1"] - j["s0"]
+				if float(j["gap"]) > 0.0:
+					var need := sqrt((float(j["gap"]) + 6.0) * ln * GRAV / (2.0 * float(j["h"]))) + 2.0
+					tsp = maxf(tsp, minf(need, MAXSP * k.vs["top"]))
+				if float(j["w"]) < 2.0 * Track.HW:
+					k.lane = float(j["lat"])
+					k.lane_wide = true
 	if obst != null:
 		tsp = obst.ai_limit(k, tsp)
 	var look := 7.0 + sp_now * 0.32
@@ -1199,6 +1469,10 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 	if not tpath.is_pit:
 		var la: float = tp[1]
 		var lw := 2.6 if tpath.WL[tpath.idx_at(0)] > 0.0 else 2.0
+		if k.trap_go:
+			lw = 8.2
+		elif k.lane_wide:
+			lw = 4.2
 		tgt += Vector2(-sin(la), cos(la)) * clampf(k.lane, -lw, lw)
 	if k.path.is_pit or (k.route != null and k.route.is_pit and tpath.is_pit):
 		tsp = minf(tsp, PITLIM if k.in_pit or tpath.is_pit else tsp)
@@ -1241,9 +1515,25 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 		o["th"] = 0.0
 		o["br"] = 1.0
 		o["st"] = -o["st"]
-	if k.item != "" and not k.done:
+	if k.item != "" and not k.done and k.roll <= 0.0:
 		k.item_t += dt
 		match k.item:
+			"reparatur":
+				o["use"] = k.dmg > 30.0 or k.item_t > 12.0
+			"kanister":
+				o["use"] = k.fuel < 60.0 or k.item_t > 12.0
+			"feder":
+				var ahead_sand := k.path.SURFI[k.path.idx_at(fposmod(k.bs + 8.0, k.path.L))] == SAND_I
+				o["use"] = (ahead_sand and k.boost <= 0.0) or k.item_t > 14.0
+			"magnet":
+				var tg := _kart_ahead(k, 60.0)
+				o["use"] = (tg != null and fposmod(tg.s - k.s, T.L) > 12.0 and curv < 0.4) or k.item_t > 12.0
+			"nebel", "nagelband":
+				for q in karts:
+					if q != k and q.pos.distance_to(k.pos) < 26.0 and absf(ad((q.pos - k.pos).angle(), k.a)) > 2.4:
+						o["use"] = true
+				if k.item_t > 8.0:
+					o["use"] = true
 			"schild":
 				o["use"] = k.item_t > 0.6
 			"turbo", "turbo3":
@@ -1301,12 +1591,17 @@ func _process(delta: float) -> void:
 			pitch = clampf((fly_height_next(k) - k.y) * 0.25, -0.5, 0.5)
 		elif k.fall > 0.0:
 			k.y = maxf(k.path.H[k.ti] - 14.0, k.y - (1.4 - k.fall) * 14.0 * delta)
+		elif k.hop:
+			k.y = lerpf(k.phy, k.hy, fr_i)
+			pitch = clampf(atan2(k.hv, maxf(8.0, absf(k.sp))) * 0.7, -0.45, 0.45)
 		else:
-			k.y = k.path.height_at(k.rpos, k.ti)
-			# Neigung aus der Höhe kurz vor und hinter dem Fahrzeug (stufenlos)
+			k.y = lerpf(k.phy, k.hy, fr_i) if interp and absf(k.phy - k.hy) < 3.0 else k.hy
+			if k.path.SURFI[k.ti] == SAND_I and k.boost <= 0.0:
+				k.y -= 0.22   # sinkt im Treibsand ein
+			# Neigung aus der Höhe kurz vor und hinter dem Fahrzeug (stufenlos, mit Schanze)
 			var fw := Vector2(cos(k.ra), sin(k.ra)) * 1.6
-			var hf: float = k.path.height_at(k.rpos + fw, (k.ti + 1) % k.path.N if k.path.closed else mini(k.ti + 1, k.path.N - 1))
-			var hb: float = k.path.height_at(k.rpos - fw, k.ti)
+			var hf: float = k.path.height_at(k.rpos + fw, (k.ti + 1) % k.path.N if k.path.closed else mini(k.ti + 1, k.path.N - 1)) + k.path.jump_h(k.bs + 1.6, k.lat)
+			var hb: float = k.path.height_at(k.rpos - fw, k.ti) + k.path.jump_h(k.bs - 1.6, k.lat)
 			pitch = atan((hf - hb) / 3.2)
 		k.node.position = Vector3(k.rpos.x, k.y, k.rpos.y)
 		k.node.rotation = Vector3(0.0, -k.ra, lerp_angle(k.node.rotation.z, pitch, 1.0 - exp(-14.0 * delta)))
@@ -1324,8 +1619,9 @@ func _process(delta: float) -> void:
 		k.node.visible = k.ghost <= 0.0 or fmod(tt * 8.0, 1.0) < 0.6
 	for b in boxes:
 		b.node.visible = b.cd <= 0.0 and not Game.is_time_trial()
-		b.node.rotation = Vector3(0.4, tt * 1.5, 0.3)
-		b.node.position.y = b.y + 1.0 + sin(tt * 2.0 + b.pos.x) * 0.15
+		if not b.own_spin:
+			b.node.rotation = Vector3(0.4, tt * 1.5, 0.3)
+			b.node.position.y = b.y + 1.0 + sin(tt * 2.0 + b.pos.x) * 0.15
 	for sh in shots:
 		sh.node.position = Vector3(sh.pos.x, sh.path.height_at(sh.pos, sh.ti) + 0.7, sh.pos.y)
 	pit_block.visible = me.lap >= laps and not me.done
@@ -1450,6 +1746,7 @@ func make_kart(i: int) -> Kart:
 	k.pa = k.a
 	k.rpos = k.pos
 	k.ra = k.a
+	_ground(k)
 	_make_kart_node(k, "" if i == 0 else k.nick)
 	return k
 
@@ -1766,8 +2063,9 @@ func build_world() -> void:
 	_build_cannons()
 	# Wasseroberfläche baut Scenery (Grafik-Thread); _build_water() bleibt als Platzhalter ohne Scenery
 
-	# Boost-Panels
+	# Boost-Panels (Modell vom Grafik-Thread, sonst Platzhalter)
 	var pad_m := mat(Color("ff8a1f"), 0.4, 0.0, 2.2)
+	var pad_scene: PackedScene = load(PAD_SCENE) if ResourceLoader.exists(PAD_SCENE) else null
 	for n in T.pads.size():
 		var j: int = T.pad_idx[n]
 		var pd := T.pads[n]
@@ -1775,15 +2073,18 @@ func build_world() -> void:
 		node.position = Vector3(pd.x, T.H[j] + 0.045, pd.y)
 		node.rotation.y = -T.TA[j]
 		node.rotation.z = atan(T.slope(j))
-		node.add_child(mesh_inst(_box(3.2, 0.03, 2.6), pad_m))
-		var chev := Label3D.new()
-		chev.text = "»»"
-		chev.font_size = 200
-		chev.pixel_size = 0.01
-		chev.modulate = Color("fff1c2")
-		chev.rotation_degrees = Vector3(-90, 0, 0)
-		chev.position = Vector3(0, 0.03, 0)
-		node.add_child(chev)
+		if pad_scene != null:
+			node.add_child(pad_scene.instantiate())
+		else:
+			node.add_child(mesh_inst(_box(3.2, 0.03, 2.6), pad_m))
+			var chev := Label3D.new()
+			chev.text = "»»"
+			chev.font_size = 200
+			chev.pixel_size = 0.01
+			chev.modulate = Color("fff1c2")
+			chev.rotation_degrees = Vector3(-90, 0, 0)
+			chev.position = Vector3(0, 0.03, 0)
+			node.add_child(chev)
 		add_child(node)
 
 	# Berge, Tunnel, Felsen, Bäume (siehe scenery.gd)
@@ -1793,8 +2094,9 @@ func build_world() -> void:
 
 	obst = Obstacles.new(self, T)
 
-	# Überraschungsboxen: drei Reihen à vier
+	# Überraschungsboxen: Reihen à vier (Modell vom Grafik-Thread dreht sich selbst)
 	var bm := mat(Color(0.1, 0.76, 0.79, 0.85), 0.2, 0.0, 1.2)
+	var gift_scene: PackedScene = load(GIFT_SCENE) if ResourceLoader.exists(GIFT_SCENE) else null
 	for f in T.layout["boxes"]:
 		var i := T.idx_at(f * T.L)
 		var a := T.TA[i]
@@ -1804,13 +2106,18 @@ func build_world() -> void:
 			b.y = T.H[i]
 			b.node = Node3D.new()
 			b.node.position = Vector3(b.pos.x, b.y + 1.0, b.pos.y)
-			b.node.add_child(mesh_inst(_box(1.1, 1.1, 1.1), bm))
-			var q := Label3D.new()
-			q.text = "!"
-			q.font_size = 96
-			q.pixel_size = 0.01
-			q.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			q.no_depth_test = false
-			b.node.add_child(q)
+			if gift_scene != null:
+				b.node.add_child(gift_scene.instantiate())
+				b.own_spin = true
+				b.node.position.y = b.y
+			else:
+				b.node.add_child(mesh_inst(_box(1.1, 1.1, 1.1), bm))
+				var q := Label3D.new()
+				q.text = "!"
+				q.font_size = 96
+				q.pixel_size = 0.01
+				q.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				q.no_depth_test = false
+				b.node.add_child(q)
 			add_child(b.node)
 			boxes.append(b)

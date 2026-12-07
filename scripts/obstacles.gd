@@ -27,9 +27,42 @@ class Obst:
 	var cd := {}           # Treffer-Abklingzeit pro Kart
 	var hits := 0
 
+## Auslösbare Falle: Pfosten am Rand umfahren -> Gerüst/Kranarm/Container/Baum kippt quer auf die Fahrbahn
+## und sperrt sie zum Teil, bis sie nach RESET_T wieder aufgestellt ist.
+class Trap:
+	var kind := ""
+	var s := 0.0
+	var i := 0
+	var side := 1.0
+	var post := Vector2.ZERO   # Pfosten (Auslöser)
+	var c := Vector2.ZERO      # Mitte der Sperrfläche
+	var f := Vector2.RIGHT
+	var n := Vector2.DOWN
+	var h := 0.0
+	var block_w := 6.0
+	var block_len := 4.0
+	var state := "ready"       # ready, falling, down
+	var t := 0.0
+	var by := ""               # wer ausgelöst hat
+	var node: Node3D
+	var pivot: Node3D          # Platzhalter: kippender Teil
+	var model: Node            # Modell vom Grafik-Thread (trigger()/reset())
+	var cd := {}
+	var hits := 0
+	var triggers := 0
+
+const TRAP_BLOCK := {"geruest": [7.0, 5.2], "baum": [2.5, 10.5], "container_stapel": [2.6, 6.4], "werbetafel": [6.0, 5.0]}  # [Länge, Breite quer]
+const TRAP_NAMES := {"geruest": "Baugerüst", "container_stapel": "Containerstapel", "baum": "Baum", "werbetafel": "Werbetafel"}
+const FALL_T := 0.8
+const RESET_T := 25.0
+const EDGE_LAT := 8.0      # Ursprung der Falle: Straßenrand (Fahrbahn 7 m halbe Breite + Bankett)
+const POST_LAT := 7.4      # Pfosten so weit von der Mitte
+const POST_R := 0.9
+
 var race
 var T: Track
 var list: Array[Obst] = []
+var traps: Array[Trap] = []
 
 
 func _init(r, track: Track) -> void:
@@ -48,6 +81,36 @@ func _init(r, track: Track) -> void:
 		o.h = T.H[o.i]
 		list.append(o)
 		_make_node(o)
+	for td in T.traps:
+		var tr := Trap.new()
+		tr.kind = td["kind"]
+		tr.s = td["s"]
+		tr.i = td["i"]
+		tr.side = signf(td["side"]) if td["side"] != 0.0 else 1.0
+		tr.f = Vector2(cos(T.TA[tr.i]), sin(T.TA[tr.i]))
+		tr.n = T.normal_at(tr.i)
+		tr.h = T.H[tr.i]
+		var base := T.point_at(tr.s)
+		var sz: Array = TRAP_BLOCK.get(tr.kind, [4.0, 6.0])
+		tr.block_len = sz[0]
+		tr.block_w = sz[1]
+		var org := base + tr.n * tr.side * EDGE_LAT
+		var inward := -tr.n * tr.side
+		# Auslöser (Pfosten) kurz vor der Falle, 0,6 m in die Fahrbahn hinein (wie im Modell)
+		var trig := Vector3(-tr.block_len * 0.5 - 0.8, 0.0, 0.6)
+		_make_trap_node(tr, org)
+		if tr.model != null:
+			if tr.model.has_method("block_w"):
+				tr.block_w = tr.model.block_w()
+				tr.block_len = tr.model.block_len()
+				trig = Vector3(-tr.block_len * 0.5 - 0.8, 0.0, 0.6)
+			var tn: Node3D = tr.model.get_node_or_null("Trigger")
+			if tn != null:
+				trig = tn.position
+		tr.post = org + tr.f * trig.x + inward * trig.z
+		# Sperrfläche: vom Rand über block_w nach innen, block_len lang
+		tr.c = org + inward * tr.block_w * 0.5
+		traps.append(tr)
 
 
 ## Querfahrt: Zeit für eine Überquerung bei Länge len und Tempo v über die Breite w
@@ -101,6 +164,88 @@ func step(t: float, dt: float) -> void:
 			o.cd[kk] -= dt
 		if o.active:
 			_collide(o)
+	for tr in traps:
+		_trap_step(tr, dt)
+
+
+func _trap_step(tr: Trap, dt: float) -> void:
+	for kk in tr.cd.keys():
+		tr.cd[kk] -= dt
+	match tr.state:
+		"ready":
+			for k in race.karts:
+				if race.air(k) or k.ghost > 0.0 or k.path != T or k.hy > tr.h + 2.0:
+					continue
+				if k.pos.distance_to(tr.post) < POST_R + race.R:
+					tr.state = "falling"
+					tr.t = 0.0
+					tr.by = k.nick
+					tr.triggers += 1
+					k.sp *= 0.8
+					k.dmg = minf(100.0, k.dmg + 3.0)
+					race.say(k, TRAP_NAMES.get(tr.kind, "Falle") + " umgefahren!", 1.4)
+					race.burst(tr.post, tr.h + 1.0, Color("ffd27a"), 16)
+					if race.sfx:
+						race.sfx.impact(k, 4.0)
+					if tr.model != null and tr.model.has_method("trigger"):
+						tr.model.trigger()
+					break
+		"falling":
+			tr.t += dt
+			if tr.t >= FALL_T:
+				tr.state = "down"
+				tr.t = 0.0
+				race.burst(tr.c, tr.h + 0.5, Color("c8b89a"), 30)
+		"down":
+			tr.t += dt
+			_trap_collide(tr)
+			if tr.t >= RESET_T:
+				tr.state = "ready"
+				tr.t = 0.0
+				if tr.model != null and tr.model.has_method("reset"):
+					tr.model.reset()
+
+
+func _trap_collide(tr: Trap) -> void:
+	var hx := tr.block_len * 0.5
+	var hy := tr.block_w * 0.5
+	for k in race.karts:
+		if race.air(k) or k.ghost > 0.0 or k.path != T or k.hy > tr.h + 1.8:
+			continue
+		var d: Vector2 = k.pos - tr.c
+		var lx := d.dot(tr.f)
+		var ly := d.dot(tr.n)
+		var px: float = hx + race.R - absf(lx)
+		var py: float = hy + race.R - absf(ly)
+		if px <= 0.0 or py <= 0.0:
+			continue
+		if px < py:
+			k.pos += tr.f * signf(lx) * px
+			var vn: float = k.vel.dot(tr.f * signf(lx))
+			if vn < 0.0:
+				k.vel -= tr.f * signf(lx) * vn * 1.3
+		else:
+			k.pos += tr.n * signf(ly) * py
+			var vm: float = k.vel.dot(tr.n * signf(ly))
+			if vm < 0.0:
+				k.vel -= tr.n * signf(ly) * vm * 1.3
+		if tr.cd.get(k.i, 0.0) > 0.0:
+			continue
+		tr.cd[k.i] = 1.2
+		tr.hits += 1
+		race.hit(k, 7.0, 0.4)
+		race.say(k, "In die Falle gekracht!", 1.2)
+		k.sp *= 0.45
+
+
+## Liegt eine ausgelöste Falle in der Nähe (für Testfotos)?
+func trap_fallen_near(k, dist: float) -> bool:
+	for tr in traps:
+		if tr.state == "down" and tr.t > 0.3:
+			var ds := fposmod(tr.s - k.s, T.L)
+			if ds < dist and ds > 15.0:
+				return true
+	return false
 
 
 func center(o: Obst) -> Vector2:
@@ -201,6 +346,31 @@ func ai_limit(k, tsp: float) -> float:
 					continue
 				var u2 := fposmod(race.t + arrive + o.phase, o.period)
 				k.lane = -signf(_schranke_lat(o, u2)) * 3.6
+	k.trap_go = false
+	for tr in traps:
+		var ds := fposmod(tr.s - k.s, T.L)
+		if ds > 110.0 or k.path != T:
+			continue
+		if tr.state != "ready":
+			# liegt quer (oder fällt gerade): auf die freie Seite, etwas langsamer
+			k.lane = -tr.side * 4.2
+			k.lane_wide = true
+			if ds < 40.0:
+				tsp = minf(tsp, 24.0)
+			continue
+		if ds < 70.0 and ds > 4.0 and k.trap_for != tr.s:
+			# Falle auslösen, wenn jemand dicht dahinter ist (gute Fahrer öfter)
+			k.trap_for = tr.s
+			var behind := false
+			for q in race.karts:
+				var db := fposmod(k.s - q.s, T.L)
+				if q != k and db > 3.0 and db < 45.0:
+					behind = true
+			k.trap_aim = behind and race.rng.randf() < 0.25 + 1.5 * (k.skill - 0.9)
+		if k.trap_aim and k.trap_for == tr.s and ds < 70.0 and ds > 0.5:
+			k.trap_go = true
+			k.lane = tr.side * (POST_LAT - 0.4)
+			tsp = minf(tsp, 28.0)
 	return tsp
 
 
@@ -297,7 +467,52 @@ func _placeholder(kind: String) -> Node3D:
 	return n
 
 
+func _make_trap_node(tr: Trap, org: Vector2) -> void:
+	var root := Node3D.new()
+	root.position = Vector3(org.x, tr.h, org.y)
+	# Modell-Achsen: +X entlang der Fahrtrichtung, +Z zur Fahrbahn hin (rechts gespiegelt)
+	var z3 := Vector3(-tr.n.x, 0, -tr.n.y) * tr.side
+	var x3 := Vector3(tr.f.x, 0, tr.f.y)
+	root.basis = Basis(x3, Vector3.UP, z3)
+	var path := MODEL_DIR + "trap_" + tr.kind + ".tscn"
+	if ResourceLoader.exists(path):
+		var sc: PackedScene = load(path)
+		if sc != null:
+			tr.model = sc.instantiate()
+			root.add_child(tr.model)
+	if tr.model == null:
+		# Platzhalter: Pfosten + Gerüstwand, die um die Randkante auf die Fahrbahn kippt
+		root.add_child(_box(0.5, 3.0, 0.5, Color("ff8a1f"), Vector3(-tr.block_len * 0.5 - 0.8, 1.5, 0.6)))
+		tr.pivot = Node3D.new()
+		var col: Color = {"geruest": Color("b8b8c0"), "kran_arm": Color("e5b62f"), "container_stapel": Color("2f7de5"), "baum": Color("4f7a3a")}.get(tr.kind, Color.GRAY)
+		var w: float = tr.block_w
+		match tr.kind:
+			"geruest":
+				for q in 4:
+					tr.pivot.add_child(_box(0.18, w, 0.18, col, Vector3(-tr.block_len * 0.4 + q * tr.block_len * 0.8 / 3.0, w * 0.5, 0)))
+				for q in 4:
+					tr.pivot.add_child(_box(tr.block_len, 0.16, 0.9, Color("a0703a"), Vector3(0, 1.5 + q * (w - 2.0) / 3.0, 0)))
+			"baum":
+				tr.pivot.add_child(_box(0.9, w * 0.7, 0.9, Color("6b4a2b"), Vector3(0, w * 0.35, 0)))
+				tr.pivot.add_child(_box(4.0, w * 0.45, 4.0, col, Vector3(0, w * 0.75, 0)))
+			_:
+				tr.pivot.add_child(_box(tr.block_len, w, 1.2, col, Vector3(0, w * 0.5, 0)))
+		root.add_child(tr.pivot)
+	root.add_to_group("trap_" + tr.kind)
+	race.add_child(root)
+	tr.node = root
+
+
 func update_nodes(t: float) -> void:
+	for tr in traps:
+		if tr.pivot != null:
+			var ang := 0.0
+			if tr.state == "falling":
+				var u := tr.t / FALL_T
+				ang = u * u * PI * 0.5
+			elif tr.state == "down":
+				ang = PI * 0.5 if tr.t < RESET_T - 1.0 else lerpf(PI * 0.5, 0.0, tr.t - (RESET_T - 1.0))
+			tr.pivot.rotation.x = ang
 	for o in list:
 		var c := center(o)
 		var show := o.active or o.kind in ["kran", "schranke"]
@@ -331,4 +546,6 @@ func summary() -> String:
 	var out := ""
 	for o in list:
 		out += "%s:%d " % [o.kind, o.hits]
+	for tr in traps:
+		out += "Falle-%s:%dx/%d " % [tr.kind, tr.triggers, tr.hits]
 	return out

@@ -36,8 +36,9 @@ const BOUNDS := {
 const SURF := {
 	"asphalt": [1.0, 1.0], "beton": [1.0, 1.0], "pflaster": [0.97, 0.9], "holz": [0.97, 0.92],
 	"erde": [0.93, 0.78], "kies": [0.9, 0.7], "sand": [0.86, 0.66], "schnee": [0.9, 0.6], "gras": [0.86, 0.68],
+	"treibsand": [0.4, 0.5],
 }
-const SURF_NAMES := ["asphalt", "beton", "pflaster", "holz", "erde", "kies", "sand", "schnee", "gras"]
+const SURF_NAMES := ["asphalt", "beton", "pflaster", "holz", "erde", "kies", "sand", "schnee", "gras", "treibsand"]
 
 static var LAYOUTS: Array = _load_layouts()
 
@@ -72,6 +73,11 @@ var TUNNEL: Array[bool] = []
 var WATER: Array[bool] = []
 var WATER_Y := PackedFloat32Array()
 var GAP: Array[bool] = []
+var JUMP := PackedFloat32Array()    # Zusatzhöhe einer Sprungschanze an diesem Punkt (0 = keine)
+var jumps: Array = []               # [{s0, s1, h, lat, w, gap}] Rampe von s0 bis zur Kante s1 (m auf diesem Pfad)
+var traps: Array = []               # [{kind, s, side, lat, i}] auslösbare Fallen (Logik in obstacles.gd)
+var water_regions: Array = []       # [{i0, i1, y, levels}] Wasserflächen, levels = Wasserstand je Runde
+var WATER_R := PackedInt32Array()   # Wasserfläche an diesem Punkt (-1 = keine)
 var BRIDGE: Array[bool] = []        # hier verläuft ein anderer Streckenteil darunter
 var N := 0
 var L := 0.0
@@ -257,13 +263,36 @@ func _fill(d: Dictionary) -> void:
 		TUNNEL.append(_in(d, f, "tunnels") >= 0)
 		var w := _in(d, f, "water")
 		WATER.append(w >= 0)
-		WATER_Y.append(float(d["water"][w][2]) if w >= 0 else -1000.0)
+		WATER_R.append(w)
+		var wl: Array = d["water"][w][3] if w >= 0 and d["water"][w].size() > 3 else []
+		WATER_Y.append((float(wl[0]) if not wl.is_empty() else float(d["water"][w][2])) if w >= 0 else -1000.0)
 		var g := _in(d, f, "cannons")
-		GAP.append(g >= 0 and SS[i] > d["cannons"][g][0] * L + 4.0 and SS[i] < d["cannons"][g][1] * L - 4.0)
+		var gap: bool = g >= 0 and SS[i] > d["cannons"][g][0] * L + 4.0 and SS[i] < d["cannons"][g][1] * L - 4.0
+		var jh := 0.0
+		for jd in d.get("jumps", []):
+			var js0: float = float(jd["at"]) * L
+			var js1: float = js0 + float(jd["len"])
+			var u := fposmod(SS[i] - js0, L)
+			if u <= js1 - js0:
+				jh = float(jd["h"]) * u / maxf(1.0, js1 - js0)
+			elif float(jd.get("gap", 0.0)) > 0.0 and u > js1 - js0 + 1.0 and u < js1 - js0 + float(jd["gap"]) - 1.0:
+				gap = true
+		JUMP.append(jh)
+		GAP.append(gap)
 		BRIDGE.append(false)
 		raw_l.append(0.0 if GAP[i] else (FALL - 0.2 if FL[i] > 0.0 else minf(WL[i], 16.0)))
 		raw_r.append(0.0 if GAP[i] else (FALL - 0.2 if FR[i] > 0.0 else minf(WR[i], 16.0)))
 		OPEN.append(FL[i] > 0.0 or FR[i] > 0.0)
+	for jd in d.get("jumps", []):
+		var js0: float = float(jd["at"]) * L
+		jumps.append({"s0": js0, "s1": js0 + float(jd["len"]), "h": float(jd["h"]), "lat": float(jd.get("lat", 0.0)),
+			"w": float(jd.get("w", 2.0 * HW + 1.0)), "gap": float(jd.get("gap", 0.0))})
+	for td in d.get("traps", []):
+		var ts: float = float(td["at"]) * L
+		traps.append({"kind": td["kind"], "s": ts, "side": float(td.get("side", 1.0)), "lat": float(td.get("lat", 9.0 * float(td.get("side", 1.0)))), "i": idx_at(ts)})
+	for wk in d.get("water", []).size():
+		var wd: Array = d["water"][wk]
+		water_regions.append({"y": float(wd[2]), "levels": wd[3] if wd.size() > 3 else [], "i0": idx_at(float(wd[0]) * L), "i1": idx_at(float(wd[1]) * L)})
 	for i in N:
 		var sl := 0.0
 		var sr := 0.0
@@ -415,6 +444,23 @@ func height_at(p: Vector2, i: int) -> float:
 
 
 ## Steigung (Höhe pro Meter) in Fahrtrichtung der Strecke
+## Höhe der Sprungschanze für eine Position s / Querversatz lat auf diesem Pfad (0 = keine Rampe)
+func jump_h(s: float, lat: float) -> float:
+	for j in jumps:
+		var u := fposmod(s - float(j["s0"]), L) if closed else s - float(j["s0"])
+		var ln: float = j["s1"] - j["s0"]
+		if u >= 0.0 and u <= ln and absf(lat - float(j["lat"])) <= float(j["w"]) * 0.5:
+			return float(j["h"]) * u / ln
+	return 0.0
+
+
+## Wasserstand einer Wasserfläche setzen (Flut pro Runde)
+func set_water_level(r: int, y: float) -> void:
+	for i in N:
+		if WATER_R[i] == r:
+			WATER_Y[i] = y
+
+
 func slope(i: int) -> float:
 	var j := (i + 1) % N if closed else mini(i + 1, N - 1)
 	if j == i:
