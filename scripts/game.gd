@@ -40,6 +40,21 @@ var cup_sel := 0          # gewählter Cup (Index in cups())
 var story_done := 0       # Anzahl freigeschalteter Kapitel über 1 hinaus (Podest im Cup schaltet den nächsten frei)
 var cup_best := {}        # Cup-Index -> bester Gesamtplatz
 var weather := "auto"     # auto, tag, abend, nacht, regen
+# ---------- Einstellungen: Steuerung, Audio, Video ----------
+var binds: Dictionary = Controls.defaults()
+var vol := {"master": 0.9, "music": 0.75, "sfx": 0.9, "voice": 1.0}
+const BUSES := {"music": "Musik", "sfx": "Effekte", "voice": "Sprecher"}
+## Grafik: window (vollbild, fenster, randlos), res [b, h], vsync, fps (0 = frei), quality (Voreinstellung),
+## shadows 0-3, ssao, ssr, glow, gi (indirektes Licht), fog (Volumennebel), aa (taa, msaa, fxaa, aus), scale (Render-Skalierung), view (Sichtweite-Faktor)
+## Licht-/Umgebungswerte liest der Grafik-Teil (Visuals) aus Game.gfx und reagiert auf das Signal gfx_changed.
+signal gfx_changed
+var gfx := {"window": "vollbild", "res": [1920, 1080], "vsync": true, "fps": 0, "quality": "hoch", "shadows": 2, "ssao": true, "ssr": true, "glow": true, "gi": false, "fog": true, "aa": "taa", "scale": 1.0, "view": 1.0}
+const QUALITY := {
+	"niedrig": {"shadows": 0, "ssao": false, "ssr": false, "glow": true, "gi": false, "fog": false, "aa": "fxaa", "scale": 0.75, "view": 0.6},
+	"mittel": {"shadows": 1, "ssao": true, "ssr": false, "glow": true, "gi": false, "fog": false, "aa": "fxaa", "scale": 1.0, "view": 0.8},
+	"hoch": {"shadows": 2, "ssao": true, "ssr": true, "glow": true, "gi": false, "fog": true, "aa": "taa", "scale": 1.0, "view": 1.0},
+	"ultra": {"shadows": 3, "ssao": true, "ssr": true, "glow": true, "gi": true, "fog": true, "aa": "taa", "scale": 1.0, "view": 1.3},
+}
 # ---------- Garage: Credits und Upgrades ----------
 const START_CREDITS := 1500
 const RACE_CREDITS := [500, 400, 330, 270, 220, 180, 150, 120]   # pro Platz im Rennen gegen Bots
@@ -59,8 +74,10 @@ var shot_when := ""      # nur Tests: "fly" (Kanonenflug) oder "wet" (unter Wass
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_setup_input()
 	load_settings()
+	_setup_input()
+	_setup_audio()
+	apply_video()
 	for a in OS.get_cmdline_user_args():
 		if a == "--autopilot":
 			autopilot = true
@@ -93,16 +110,10 @@ func _ready() -> void:
 
 # ---------- Eingabe: Tastatur + Gamepad (Xbox, PS4/PS5 über SDL-Belegung) ----------
 func _setup_input() -> void:
-	_act("gas", [_key(KEY_W), _key(KEY_UP), _jb(JOY_BUTTON_A), _ja(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.1)
-	_act("brake", [_key(KEY_S), _key(KEY_DOWN), _jb(JOY_BUTTON_B), _ja(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.1)
-	_act("steer_left", [_key(KEY_A), _key(KEY_LEFT), _jb(JOY_BUTTON_DPAD_LEFT), _ja(JOY_AXIS_LEFT_X, -1.0)], 0.15)
-	_act("steer_right", [_key(KEY_D), _key(KEY_RIGHT), _jb(JOY_BUTTON_DPAD_RIGHT), _ja(JOY_AXIS_LEFT_X, 1.0)], 0.15)
-	_act("item", [_key(KEY_SPACE), _key(KEY_E), _jb(JOY_BUTTON_LEFT_STICK), _jb(JOY_BUTTON_X), _jb(JOY_BUTTON_RIGHT_SHOULDER)], 0.5)
-	_act("drift", [_key(KEY_SHIFT), _key(KEY_Q), _jb(JOY_BUTTON_LEFT_SHOULDER)], 0.5)
+	Controls.apply(binds)
 	# Menüs: Kreuz/A bestätigt, Kreis/B zurück (zusätzlich zu Enter/Esc)
 	InputMap.action_add_event("ui_accept", _jb(JOY_BUTTON_A))
 	InputMap.action_add_event("ui_cancel", _jb(JOY_BUTTON_B))
-	_act("pause", [_key(KEY_ESCAPE), _key(KEY_P), _jb(JOY_BUTTON_START)], 0.5)
 	var alt_enter := _key(KEY_ENTER)
 	alt_enter.alt_pressed = true
 	_act("toggle_fullscreen", [_key(KEY_F11), alt_enter], 0.5)
@@ -141,11 +152,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func toggle_fullscreen() -> void:
-	var m := DisplayServer.window_get_mode()
-	if m == DisplayServer.WINDOW_MODE_FULLSCREEN or m == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	else:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	gfx["window"] = "fenster" if gfx["window"] != "fenster" else "vollbild"
+	apply_video()
+	save_settings()
 
 
 func pad_name() -> String:
@@ -199,6 +208,65 @@ func finish_cup(place: int) -> bool:
 		unlocked = true
 	save_settings()
 	return unlocked
+
+
+func set_quality(q: String) -> void:
+	gfx["quality"] = q
+	for k in QUALITY[q]:
+		gfx[k] = QUALITY[q][k]
+	apply_video()
+
+
+func apply_video() -> void:
+	var w := get_window()
+	if Engine.is_editor_hint() or DisplayServer.get_name() == "headless":
+		return
+	var forced := "--windowed" in OS.get_cmdline_args()   # Tests/Startparameter: Fenster nicht umschalten
+	match "" if forced else String(gfx["window"]):
+		"":
+			pass
+		"vollbild":
+			w.mode = Window.MODE_EXCLUSIVE_FULLSCREEN
+		"randlos":
+			w.mode = Window.MODE_FULLSCREEN
+		_:
+			w.mode = Window.MODE_WINDOWED
+			w.size = Vector2i(int(gfx["res"][0]), int(gfx["res"][1]))
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if gfx["vsync"] else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = int(gfx["fps"])
+	var vp := get_viewport()
+	var aa: String = gfx["aa"]
+	vp.msaa_3d = Viewport.MSAA_4X if aa == "msaa" else Viewport.MSAA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == "fxaa" else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.use_taa = aa == "taa"
+	var sc: float = gfx["scale"]
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if sc < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = sc
+	var sh: int = gfx["shadows"]
+	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096, 8192][clampi(sh, 0, 3)], true)
+	vp.positional_shadow_atlas_size = [512, 2048, 4096, 8192][clampi(sh, 0, 3)]
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][clampi(sh, 0, 3)])
+	RenderingServer.positional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][clampi(sh, 0, 3)])
+	gfx_changed.emit()
+
+
+func _setup_audio() -> void:
+	for k in BUSES:
+		var nm: String = BUSES[k]
+		if AudioServer.get_bus_index(nm) < 0:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, nm)
+			AudioServer.set_bus_send(i, "Master")
+	apply_audio()
+
+
+func apply_audio() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, vol["master"])))
+	for k in BUSES:
+		var i := AudioServer.get_bus_index(BUSES[k])
+		if i >= 0:
+			AudioServer.set_bus_volume_db(i, linear_to_db(maxf(0.0001, vol[k])))
 
 
 func veh_upgrades(index: int) -> Dictionary:
@@ -334,6 +402,9 @@ func save_settings() -> void:
 	c.set_value("race", "cup", cup_sel)
 	c.set_value("race", "weather", weather)
 	c.set_value("garage", "credits", credits)
+	c.set_value("settings", "binds_v2", binds)
+	c.set_value("settings", "vol", vol)
+	c.set_value("settings", "gfx", gfx)
 	c.set_value("garage", "upgrades", upgrades)
 	c.save(SAVE_PATH)
 
@@ -359,6 +430,14 @@ func load_settings() -> void:
 		cup_best = c.get_value("story", "cup_best", {})
 		cup_sel = clampi(c.get_value("race", "cup", 0), 0, CUP_NAMES.size() - 1)
 		credits = maxi(0, c.get_value("garage", "credits", START_CREDITS))
+		binds = Controls.complete(c.get_value("settings", "binds_v2", Controls.defaults()))
+		var vl: Dictionary = c.get_value("settings", "vol", {})
+		for k in vol:
+			vol[k] = clampf(float(vl.get(k, vol[k])), 0.0, 1.0)
+		var gf: Dictionary = c.get_value("settings", "gfx", {})
+		for k in gfx:
+			if gf.has(k):
+				gfx[k] = gf[k]
 		upgrades = c.get_value("garage", "upgrades", {})
 		var w: String = c.get_value("race", "weather", "auto")
 		if w in ["auto", "tag", "abend", "nacht", "regen"]:
@@ -377,8 +456,32 @@ func sb(c: Color, r: int = 12, border: int = 0, bc: Color = Color.TRANSPARENT, m
 	return s
 
 
+var font_m: Font
+var font_b: Font
+var font_x: Font
+
+
+func _font(path: String) -> Font:
+	if not ResourceLoader.exists(path):
+		return ThemeDB.fallback_font
+	var f: FontFile = load(path)
+	f.fallbacks = [ThemeDB.fallback_font]   # Pfeile und Symbole aus der Standardschrift
+	return f
+
+
+## Schriften: m = Fließtext, b = Buttons/Überschriften, x = große Titel
+func fonts() -> void:
+	if font_m == null:
+		font_m = _font("res://assets/fonts/Exo2-Medium.ttf")
+		font_b = _font("res://assets/fonts/Exo2-Bold.ttf")
+		font_x = _font("res://assets/fonts/Exo2-ExtraBold.ttf")
+
+
 func make_theme() -> Theme:
+	fonts()
 	var th := Theme.new()
+	th.default_font = font_m
+	th.set_font("font", "Button", font_b)
 	th.set_font_size("font_size", "Button", 30)
 	th.set_stylebox("normal", "Button", sb(Color("24382b"), 12, 3, Color("3e5d48")))
 	th.set_stylebox("hover", "Button", sb(Color("2e4a37"), 12, 3, YEL))
@@ -395,6 +498,11 @@ func make_theme() -> Theme:
 func label(txt: String, size: int, col: Color = Color.WHITE, outline: int = 6) -> Label:
 	var l := Label.new()
 	l.text = txt
+	fonts()
+	if size >= 44:
+		l.add_theme_font_override("font", font_x)
+	elif size >= 28:
+		l.add_theme_font_override("font", font_b)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
 	if outline > 0:
