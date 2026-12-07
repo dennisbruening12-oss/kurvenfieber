@@ -71,10 +71,11 @@ func _jumps() -> void:
 			any = true
 			var hw := Track.HW + 0.3
 			for sd: float in [-1.0, 1.0]:
-				var ti := _pp(pth, i, sd * hw, pth.H[i])
-				var tj := _pp(pth, j, sd * hw, pth.H[j])
-				var bi := _pp(pth, i, sd * hw, pth.H[i] - ji - 0.3)
-				var bj := _pp(pth, j, sd * hw, pth.H[j] - jj - 0.3)
+				# world.gd hebt die Fahrbahn um JUMP über H an
+				var ti := _pp(pth, i, sd * hw, pth.H[i] + ji)
+				var tj := _pp(pth, j, sd * hw, pth.H[j] + jj)
+				var bi := _pp(pth, i, sd * hw, pth.H[i] - 0.4)
+				var bj := _pp(pth, j, sd * hw, pth.H[j] - 0.4)
 				for v: Vector3 in [ti, tj, bi, tj, bj, bi]:
 					side_st.set_uv(Vector2(pth.SS[i] if v == ti or v == bi else pth.SS[j], v.y) * 0.25)
 					side_st.add_vertex(v)
@@ -85,10 +86,11 @@ func _jumps() -> void:
 					var x1 := -hw + 2.0 * hw * (k + 1) / 8.0
 					var c := Color("f5c518") if k % 2 == 0 else Color("161616")
 					lip_st.set_color(c)
-					var hb: float = pth.H[i] + 0.03
+					var hb: float = pth.H[i] + ji + 0.03
 					var back := maxi(i - 1, 0)
-					for v: Vector3 in [_pp(pth, back, x0, pth.H[back] + 0.03), _pp(pth, i, x0, hb), _pp(pth, back, x1, pth.H[back] + 0.03),
-							_pp(pth, i, x0, hb), _pp(pth, i, x1, hb), _pp(pth, back, x1, pth.H[back] + 0.03)]:
+					var hk: float = pth.H[back] + pth.JUMP[back] + 0.03
+					for v: Vector3 in [_pp(pth, back, x0, hk), _pp(pth, i, x0, hb), _pp(pth, back, x1, hk),
+							_pp(pth, i, x0, hb), _pp(pth, i, x1, hb), _pp(pth, back, x1, hk)]:
 						lip_st.add_vertex(v)
 	if not any:
 		return
