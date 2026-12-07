@@ -636,7 +636,7 @@ func _collect_wheels() -> void:
 			r = 0.3
 		var susp: Array = k.node.find_children("Susp", "Node3D", true, false)
 		_wheels[k] = {"w": ws, "front": fr, "r": maxf(r, 0.2), "yaw": k.node.rotation.y, "st": 0.0, "lean": lean, "la": 0.0,
-			"susp": susp[0] if not susp.is_empty() else null, "psp": k.sp, "pitch": 0.0, "py": k.node.position.y, "pvy": 0.0, "bo": 0.0, "bv": 0.0}
+			"susp": susp[0] if not susp.is_empty() else null, "psp": k.sp, "pitch": 0.0, "py": k.node.position.y, "pvy": 0.0, "bo": 0.0, "bv": 0.0, "rv": 0.0, "roll": 0.0, "yaw_off": 0.0}
 
 
 ## Räder drehen sich mit dem Tempo, Vorderräder lenken (aus der Drehrate geschätzt)
@@ -657,7 +657,7 @@ func _spin_wheels(delta: float) -> void:
 			d.la = lerpf(d.la, want_l, 1.0 - exp(-6.0 * delta))
 			(d.lean as Node3D).rotation.z = -d.la
 		if d.susp != null:
-			_suspension(k, d, delta)
+			_suspension(k, d, delta, rate)
 		var ws: Array = d.w
 		for i in ws.size():
 			var w: Node3D = ws[i]
@@ -667,7 +667,7 @@ func _spin_wheels(delta: float) -> void:
 
 
 ## Federung: Nicken bei Beschleunigung/Bremsen, Einfedern bei Landung und Kuppen
-func _suspension(k, d: Dictionary, delta: float) -> void:
+func _suspension(k, d: Dictionary, delta: float, rate: float) -> void:
 	var acc: float = (k.sp - d.psp) / delta
 	d.psp = k.sp
 	var want_p := clampf(acc * 0.0035, -0.055, 0.04)   # Gas: Nase hoch, Bremse: Nase runter
@@ -680,8 +680,18 @@ func _suspension(k, d: Dictionary, delta: float) -> void:
 	# Feder-Dämpfer: senkrechte Beschleunigung drückt die Karosserie
 	d.bv += (-d.bo * 140.0 - d.bv * 14.0 - ay * 0.35) * delta
 	d.bo = clampf(d.bo + d.bv * delta, -0.16, 0.1)
+	# Wanken: Fliehkraft drückt die Karosserie nach außen (Feder mit leichtem Nachschwingen)
+	var want_r := 0.0 if d.lean != null else clampf(rate * absf(k.sp) * 0.0042, -0.085, 0.085)   # Motorrad neigt sich selbst
+	d.rv = d.rv + ((want_r - d.roll) * 90.0 - d.rv * 11.0) * delta
+	d.roll = d.roll + d.rv * delta
+	# Driften: Heck schwenkt aus, Nase zeigt in die Kurve; normal nur ein Hauch Schräglauf
+	var drifting: bool = k.get("drift") == true
+	var want_y := clampf(rate * (0.24 if drifting else 0.035), -0.5 if drifting else -0.06, 0.5 if drifting else 0.06)
+	if "slip" in k:
+		want_y = 0.0   # Schräglauf kommt jetzt aus der Fahrphysik (race.gd), nicht doppelt drehen
+	d.yaw_off = lerpf(d.yaw_off, want_y, 1.0 - exp(-(7.0 if drifting else 5.0) * delta))
 	var sp: Node3D = d.susp
-	sp.rotation.z = d.pitch
+	sp.rotation = Vector3(d.roll, d.yaw_off, d.pitch)
 	sp.position.y = d.bo
 
 

@@ -17,6 +17,10 @@ func _ready() -> void:
 		var g: Node3D = load("res://assets/props/giftbox.tscn").instantiate()
 		g.position = Vector3(16 + i * 2.0, 1.0, 30)
 		add_child(g)
+	for i in 2:
+		var x: Node3D = load("res://assets/props/%s.tscn" % ["nagelband", "nebel"][i]).instantiate()
+		x.position = Vector3(26 + i * 8.0, 0, 30)
+		add_child(x)
 	var gr := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(400, 400); gr.mesh = pm
 	var gm := StandardMaterial3D.new(); gm.albedo_color = Color(0.3, 0.31, 0.33); gr.material_override = gm; add_child(gr)
 	var cam := Camera3D.new(); add_child(cam)

@@ -66,7 +66,7 @@ Vor dem Release: zu jeder Zeile oben die genaue CGTrader-URL und den Autor aus d
 | scenes/podium.tscn, scripts/podium.gd | Gameshow-Bühne für die Siegerehrung | prozedural, fiktive Beschriftung "KURVENFIEBER" |
 | Regen-Effekt in scripts/visuals.gd | Partikel | prozedural |
 | assets/obstacles/trap_*.tscn, trap_model.gd | Fallen: Baugerüst, Baum, Container-Stapel, Werbetafel | prozedural; Baum nutzt maple.glb (CGTrader-Abo), Werbetafel mit fiktiver Werbung |
-| assets/props/boostpad.tscn, giftbox.tscn, pickup_model.gd, shaders/boostpad.gdshader | Boost-Panel, Geschenkbox | prozedural |
+| assets/props/boostpad.tscn, giftbox.tscn, nagelband.tscn, nebel.tscn, pickup_model.gd, shaders/boostpad.gdshader | Boost-Panel, Geschenkbox, Nagelband, Nebelwand | prozedural |
 | assets/ui/items/*.png (tools/item_icons.py) | 13 Geschenk-Symbole | selbst gezeichnet per Skript |
 
 ## KI-Audio über idea.ai (ElevenLabs, erzeugt 07.12.2026)
