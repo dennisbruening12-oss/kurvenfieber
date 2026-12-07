@@ -115,6 +115,7 @@ class Kart:
 	var fog := 0.0        # steckt in der Nebelwand
 	var rev_hold := 0.0   # so lange steht der Fahrer schon auf der Bremse (Rückwärtsgang)
 	var aim_back := false # Rakete nach hinten abfeuern
+	var stuck_t := 0.0    # KI: so lange schon fast im Stand (festgefahren)
 	var mag_fx := 0.0     # Magnetstrahl kurz anzeigen (Sekunden)
 	var box_hold := 0.0   # so lange wird "Zur Box zurück" gehalten
 	var box_short := false  # Sprit reicht nicht bis zur Box (Hinweis im HUD)
@@ -265,6 +266,8 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	if Game.autotest > 0.0:
 		_autotest.call_deferred()
+	elif "--gifts" in OS.get_cmdline_user_args():
+		_gift_test.call_deferred()
 	elif "--ceremony" in OS.get_cmdline_user_args():
 		autopilot = true
 		me.ai = true
@@ -307,6 +310,20 @@ func _ceremony_test() -> void:
 	hud.hud_root.visible = false
 	start_ceremony(ord, T.title)
 	cer.t = maxf(0.0, Game.shot - 3.0)
+
+
+## Nur Tests: Ergebnis mit Geschenk-Fenster zeigen und fotografieren (--gifts --shotpath=)
+func _gift_test() -> void:
+	state = "done"
+	for k in karts:
+		k.done = true
+	Game.rewards = [{"kind": "credits", "id": "500", "text": "+500 Credits"}, {"kind": "box", "id": "", "text": "Loot-Box für Platz 1"},
+		{"kind": "titel", "id": "drifter", "text": "Titel: Drift-König"}, {"kind": "veh", "id": "1", "text": "Neues Fahrzeug: Sprinter"}]
+	hud.show_results()
+	await get_tree().create_timer(1.2).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(Game.shot_path)
+	get_tree().quit()
 
 
 ## Nur Tests: Simulation schnell bis zum Foto-Zeitpunkt vorspulen
@@ -405,6 +422,14 @@ func step(dt: float) -> void:
 			k.prev_use = inp["use"]
 		elif inp["use"]:
 			use_item(k)
+		# KI festgefahren (Wand, Falle, Gedränge): nach 4 s an gleicher Stelle neu aufsetzen
+		if k.ai and go and not k.done and k.strand <= 0.0 and not k.hold and not k.in_pit and absf(k.sp) < 1.5:
+			k.stuck_t += dt
+			if k.stuck_t > 4.0:
+				k.stuck_t = 0.0
+				respawn_on_track(k)
+		else:
+			k.stuck_t = 0.0
 		physics(k, inp, dt)
 	collide()
 	if obst != null and state == "race":
@@ -493,15 +518,21 @@ func step(dt: float) -> void:
 				if Game.is_cup():
 					Game.award(order)
 				if Game.autotest <= 0.0:
+					Game.rewards.clear()
 					Game.last_credits = Game.race_reward(order.find(0) + 1, order.size())
 					Game.credits += Game.last_credits
+					Game.add_reward("credits", str(Game.last_credits), "+%d Credits" % Game.last_credits)
 					# Loot-Box fürs Podest, Titel für Erfolge
 					var myp: int = order.find(0) + 1
 					if myp <= 3 and order.size() > 1:
 						Game.loot_boxes += 1
-						Game.unlock_title("kurvenkratzer")
-					if myp == 1 and order.size() >= 8:
-						Game.unlock_title("drifter")
+						Game.add_reward("box", "", "Loot-Box für Platz %d" % myp)
+						if Game.unlock_title("kurvenkratzer"):
+							Game.add_reward("titel", "kurvenkratzer", "Titel: " + Game.TITLES["kurvenkratzer"])
+					if myp == 1 and order.size() >= 8 and Game.unlock_title("drifter"):
+						Game.add_reward("titel", "drifter", "Titel: " + Game.TITLES["drifter"])
+					if me.stops >= 1 and myp <= 3 and Game.unlock_title("boxenprofi"):
+						Game.add_reward("titel", "boxenprofi", "Titel: " + Game.TITLES["boxenprofi"])
 					Game.save_settings()
 			hud.show_results()
 
@@ -1044,7 +1075,8 @@ func _switch_path(k: Kart) -> void:
 			k.route_join = null
 	else:
 		var u: float = cur.SS[k.ti]
-		var wanted := cur == k.route and u < cur.join   # gewollt eingefahren: nicht zurückspringen
+		# gewollt eingefahren: nicht zurückspringen (außer das Auto ist klar neben der schmalen Abkürzung)
+		var wanted := cur == k.route and u < cur.join and cd < cur.hw + 1.5
 		if (u < cur.join or u > cur.L - cur.join) and not wanted:
 			var nr := T.nearest(k.pos, T.idx_at(cur.main_s(u)))
 			var same_h: bool = k.hop or absf(T.height_at(k.pos, nr[0]) - k.hy) < 2.5
@@ -1053,6 +1085,9 @@ func _switch_path(k: Kart) -> void:
 				bi = nr[0]
 			elif not same_h and u < cur.join and cur.is_branch:
 				k.route = cur   # schon oben auf der Abkürzung: dann auch weiterfahren
+		# klar auf der Abkürzung (nicht mehr auf der Hauptstraße): dann auch ihr folgen
+		if best == null and cur.is_branch and not cur.is_pit and k.route != cur and not _on_main_road(k, cur):
+			k.route = cur
 
 	if best != null:
 		if OS.get_environment("DBG") != "": print("%s wechsel %s -> %s t=%.1f s=%.0f mode=%s" % [k.nick, cur.kind, best.kind, t, k.s, k.mode])
@@ -1725,7 +1760,8 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 			var ds := fposmod(b.s0 - k.s, T.L)
 			if ds < 90.0 and ds > 40.0 and k.route_for != b.s0:
 				k.route_for = b.s0
-				var pr := 0.5 if b.kind == "alternativ" else 0.3 + 0.4 * (k.skill - 0.9) * 5.0
+				# gute Fahrer nehmen Abkürzungen öfter (Hardcore fast immer)
+				var pr := 0.5 if b.kind == "alternativ" else clampf(0.15 + (k.skill - 0.9) * 4.5, 0.05, 0.92)
 				k.route = b if rng.randf() < pr else null
 	if k.path.is_pit and k.bs > k.path.L - k.path.join:
 		k.mode = "race"
@@ -2114,7 +2150,7 @@ func make_kart(i: int) -> Kart:
 	k.lane = rng.randf_range(-2.6, 2.6)
 	k.skill = rng.randf_range(0.95, 1.0) * Game.bot_skill()
 	k.veh = Game.vehicle if i == 0 else rng.randi_range(0, Vehicles.LIST.size() - 1)
-	k.vs = Vehicles.stats(k.veh, Game.veh_upgrades(k.veh) if i == 0 else {})
+	k.vs = Vehicles.stats(k.veh, Game.veh_upgrades(k.veh) if i == 0 else Game.bot_upgrades())
 	k.ppos = k.pos
 	k.pa = k.a
 	k.rpos = k.pos

@@ -14,6 +14,10 @@ var banner_pic: TextureRect
 var banner_pic_bg: Panel
 var name_edit: LineEdit
 var skins_box: VBoxContainer
+var skins_head: HBoxContainer
+var skins_veh: Label
+var shop_veh: VBoxContainer
+var skin_tab := 0   # 0 Lack, 1 Reifen, 2 Spur (L1/R1 wechseln)
 var shop_box: VBoxContainer
 var box_l: Label
 var reveal_p: PanelContainer
@@ -179,7 +183,18 @@ func refresh() -> void:
 
 # ---------- Skins ----------
 func build_skins(p: VBoxContainer) -> void:
+	skins_veh = Game.label("", 22, Color(1, 1, 1, 0.6), 0)
+	p.add_child(skins_veh)
+	skins_head = HBoxContainer.new()
+	skins_head.add_theme_constant_override("separation", 10)
+	p.add_child(skins_head)
 	skins_box = m._scroll_page(p)
+	fill_skins()
+
+
+## Reiter wechseln (L1/R1 bzw. Q/E)
+func tab(d: int) -> void:
+	skin_tab = posmod(skin_tab + d, Skins.KINDS.size())
 	fill_skins()
 
 
@@ -187,34 +202,63 @@ func fill_skins(focus_id: String = "") -> void:
 	for ch in skins_box.get_children():
 		skins_box.remove_child(ch)
 		ch.queue_free()
+	for ch in skins_head.get_children():
+		skins_head.remove_child(ch)
+		ch.queue_free()
+	skins_veh.text = "Skins für: %s   (jedes Fahrzeug hat eigene)" % Vehicles.LIST[Game.vehicle]["name"]
+	skins_head.add_child(_tab_hint("L1"))
+	for ti in Skins.KINDS.size():
+		var kv2: Array = Skins.KINDS[ti]
+		var all2 := Skins.of_kind(kv2[0])
+		var have2 := 0
+		for id2 in all2:
+			if Game.inventory.has(id2):
+				have2 += 1
+		var tb := Button.new()
+		tb.text = "%s %d/%d" % [str(kv2[1]).to_upper(), have2, all2.size()]
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.custom_minimum_size = Vector2(0, 50)
+		tb.add_theme_font_size_override("font_size", 20)
+		var on := ti == skin_tab
+		tb.add_theme_stylebox_override("normal", Game.sb(Game.YEL if on else Color(1, 1, 1, 0.08), 10, 0, Color.TRANSPARENT, 12.0))
+		tb.add_theme_stylebox_override("hover", Game.sb(Game.YEL if on else Color(1, 1, 1, 0.16), 10, 0, Color.TRANSPARENT, 12.0))
+		tb.add_theme_color_override("font_color", Color("111111") if on else Color.WHITE)
+		tb.add_theme_color_override("font_hover_color", Color("111111") if on else Color.WHITE)
+		tb.pressed.connect(func():
+			skin_tab = ti
+			fill_skins())
+		skins_head.add_child(tb)
+	skins_head.add_child(_tab_hint("R1"))
 	var focus_b: Button = null
-	for kv in Skins.KINDS:
-		var kind: String = kv[0]
-		var all := Skins.of_kind(kind)
-		var have := 0
-		for id in all:
-			if Game.inventory.has(id):
-				have += 1
-		skins_box.add_child(Game.label("%s   %d/%d" % [kv[1].to_upper(), have, all.size()], 22, Color(1, 1, 1, 0.6), 0))
-		for id in all:
-			var owned: bool = Game.inventory.has(id)
-			var sk: Dictionary = Skins.get_skin(id)
-			var eq: bool = Game.equipped.get(kind, "") == id
-			var tag := "AUSGERÜSTET" if eq else ("" if owned else "GESPERRT")
-			var b: Button = m._entry(skins_box, sk["name"].to_upper() if owned else "? ? ?", _equip.bind(id), tag)
-			b.custom_minimum_size = Vector2(580, 54)
-			b.add_theme_font_size_override("font_size", 22)
-			_rarity_style(b, Skins.rarity_of(id), owned)
-			if not owned:
-				b.add_theme_color_override("font_color", Color(1, 1, 1, 0.35))
-			elif eq:
-				b.add_theme_color_override("font_color", Game.YEL)
-			if owned and kind == "lack":
-				b.focus_entered.connect(_preview_paint.bind(id))
-			if id == focus_id or (focus_id == "" and focus_b == null and eq):
-				focus_b = b
+	var kind: String = Skins.KINDS[skin_tab][0]
+	for id in Skins.of_kind(kind):
+		var owned: bool = Game.inventory.has(id)
+		var sk: Dictionary = Skins.get_skin(id)
+		var eq: bool = Game.equipped.get(kind, "") == id
+		var tag := "AUSGERÜSTET" if eq else ("" if owned else "GESPERRT")
+		var b: Button = m._entry(skins_box, sk["name"].to_upper() if owned else "? ? ?", _equip.bind(id), tag)
+		b.custom_minimum_size = Vector2(580, 54)
+		b.add_theme_font_size_override("font_size", 22)
+		_rarity_style(b, Skins.rarity_of(id), owned)
+		if not owned:
+			b.add_theme_color_override("font_color", Color(1, 1, 1, 0.35))
+		elif eq:
+			b.add_theme_color_override("font_color", Game.YEL)
+		if owned:
+			b.focus_entered.connect(_preview_skin.bind(id))
+		if id == focus_id or (focus_id == "" and focus_b == null and eq):
+			focus_b = b
+	if focus_b == null and skins_box.get_child_count() > 0:
+		focus_b = skins_box.get_child(0) as Button
 	if focus_b != null:
 		focus_b.grab_focus.call_deferred()
+	m._refresh_car()
+
+
+func _tab_hint(t: String) -> Label:
+	var l := Game.label(t, 18, Color(1, 1, 1, 0.45), 0)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return l
 
 
 ## Seltenheitsstreifen unten am Eintrag: weiß, gelb, grün, lila
@@ -233,15 +277,9 @@ func _rarity_style(b: Button, rar: int, owned: bool) -> void:
 		b.add_theme_stylebox_override(st_name, st)
 
 
-func _preview_paint(id: String) -> void:
-	var keep := Game.paint
-	var keep_eq: Dictionary = Game.equipped.duplicate()
-	Game.paint = Skins.color_of(id)
+func _preview_skin(id: String) -> void:
 	var kind := str(Skins.get_skin(id).get("kind", "lack"))
-	Game.equipped[kind] = id
-	m._refresh_car()
-	Game.paint = keep
-	Game.equipped = keep_eq
+	m._refresh_car({kind: id})
 
 
 func _equip(id: String) -> void:
@@ -255,7 +293,8 @@ func _equip(id: String) -> void:
 
 
 # ---------- Shop: Loot-Boxen ----------
-func build_shop(p: VBoxContainer) -> void:
+func build_shop(p0: VBoxContainer) -> void:
+	var p: VBoxContainer = m._scroll_page(p0)
 	shop_box = p
 	box_l = Game.label("", 30, Game.YEL, 0)
 	p.add_child(box_l)
@@ -278,14 +317,51 @@ func build_shop(p: VBoxContainer) -> void:
 	reveal_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(reveal_l)
 	p.add_child(reveal_p)
+	shop_veh = VBoxContainer.new()
+	shop_veh.add_theme_constant_override("separation", 8)
+	p.add_child(shop_veh)
 	refresh_shop()
 
 
 func refresh_shop() -> void:
 	if box_l != null:
 		box_l.text = "Loot-Boxen: %d" % Game.loot_boxes
+	if shop_veh != null and not opening:
+		for ch in shop_veh.get_children():
+			shop_veh.remove_child(ch)
+			ch.queue_free()
+		var any := false
+		for vi in Vehicles.LIST.size():
+			if Game.owns_vehicle(vi):
+				continue
+			if not any:
+				shop_veh.add_child(Game.label("FAHRZEUGE", 22, Color(1, 1, 1, 0.6), 0))
+				any = true
+			var price: int = Game.VEH_PRICES[vi]
+			var b: Button = m._entry(shop_veh, Vehicles.LIST[vi]["name"].to_upper(), _buy_veh.bind(vi), "%d C" % price)
+			b.custom_minimum_size.y = 54
+			b.add_theme_font_size_override("font_size", 22)
+			b.focus_entered.connect(func():
+				m.show_veh = vi
+				m._refresh_car())
+			if price > Game.credits:
+				b.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
 	if m.credits_l != null:
 		m.credits_l.text = "Credits %d" % Game.credits
+
+
+func _buy_veh(vi: int) -> void:
+	var price: int = Game.VEH_PRICES[vi]
+	if not Game.buy_vehicle(vi):
+		m._toast("Nicht genug Credits (%d nötig)" % price)
+		return
+	Game.set_vehicle(vi)
+	Game.save_settings()
+	m._toast(Vehicles.LIST[vi]["name"] + " gekauft und ausgewählt!")
+	m.show_veh = vi
+	m._refresh_car()
+	refresh_shop()
+	m._focus_first(m.pages["shop"], false)
 
 
 func _buy_box() -> void:
@@ -296,33 +372,80 @@ func _buy_box() -> void:
 	refresh_shop()
 
 
+var opening := false
+
+
 func _open_box() -> void:
+	if opening:
+		return
 	if Game.loot_boxes <= 0:
 		m._toast("Keine Loot-Box da: Podestplätze holen oder im Shop kaufen")
 		return
 	var res := Game.open_box(rng)
-	refresh_shop()
-	var sk := Skins.get_skin(res["id"])
+	opening = true
+	var is_veh := res.has("veh")
 	var rar: int = res["rarity"]
 	var rc: Color = Skins.RARITY_COLS[rar]
 	reveal_p.visible = true
-	# kurzes Durchlaufen der Stufen, dann einrasten
+	reveal_p.pivot_offset = reveal_p.size / 2.0
+	reveal_r.remove_theme_color_override("font_color")
+	# Walze: zufällige Skins laufen durch (das Auto rechts zeigt sie gleich mit), werden langsamer und rasten ein
+	var pool := Skins.LIST.keys()
+	var steps := 22 + rar * 4
 	var tw: Tween = m.create_tween()
-	for i in 10 + rar * 3:
-		var c: Color = Skins.RARITY_COLS[i % (rar + 1)]
+	for i in steps:
+		var id: String = pool[rng.randi() % pool.size()]
+		var last := i == steps - 1
 		tw.tween_callback(func():
-			reveal_p.add_theme_stylebox_override("panel", Game.sb(Color(c, 0.25), 16, 4, c, 12.0))
-			reveal_r.text = Skins.RARITY_NAMES[i % (rar + 1)].to_upper()
-			reveal_l.text = "?")
-		tw.tween_interval(0.07 + i * 0.012)
+			var sk2 := Skins.get_skin(id)
+			var c2: Color = Skins.RARITY_COLS[int(sk2["rarity"])]
+			reveal_p.add_theme_stylebox_override("panel", Game.sb(Color(c2, 0.22), 16, 4, c2, 12.0))
+			reveal_r.text = Skins.RARITY_NAMES[int(sk2["rarity"])].to_upper() + " · " + _kind_name(sk2["kind"])
+			reveal_l.text = sk2["name"]
+			reveal_p.scale = Vector2(1.04, 1.04)
+			m._refresh_car({sk2["kind"]: id})
+			if m.has_method("_tick_sfx"):
+				m._tick_sfx())
+		tw.tween_property(reveal_p, "scale", Vector2.ONE, 0.05)
+		# erst schnell, dann immer langsamer (letzte Schritte mit Spannung)
+		var f := float(i) / steps
+		tw.tween_interval(0.03 + f * f * f * 0.5 + (0.25 if last else 0.0))
 	tw.tween_callback(func():
-		reveal_p.add_theme_stylebox_override("panel", Game.sb(Color(rc, 0.3), 16, 5, rc, 12.0))
-		reveal_r.text = "%s · %s" % [Skins.RARITY_NAMES[rar].to_upper(), _kind_name(sk["kind"])]
+		var title := ""
+		var kind_t := ""
+		if is_veh:
+			var vi: int = res["veh"]
+			title = Vehicles.LIST[vi]["name"]
+			kind_t = "NEUES FAHRZEUG"
+			m.show_veh = vi
+			m._refresh_car()
+		else:
+			var sk := Skins.get_skin(res["id"])
+			title = sk["name"]
+			kind_t = _kind_name(sk["kind"])
+			m._refresh_car({sk["kind"]: res["id"]})
+		reveal_p.add_theme_stylebox_override("panel", Game.sb(Color(rc, 0.35), 16, 6, rc, 12.0))
+		reveal_r.text = "%s · %s%s" % [Skins.RARITY_NAMES[rar].to_upper(), kind_t, "  ·  NEU!" if res["neu"] else ""]
 		reveal_r.add_theme_color_override("font_color", rc)
-		reveal_l.text = sk["name"] + ("" if res["neu"] else "  (doppelt: +%d C)" % res["credits"])
+		reveal_l.text = title + ("" if res["neu"] else "  (doppelt: +%d C)" % res["credits"])
 		refresh_shop()
-		if rar >= 2:
-			Game.rumble(0.3, 0.5, 0.3))
+		_flash(rc)
+		Game.rumble(0.3 + 0.15 * rar, 0.4 + 0.15 * rar, 0.25 + 0.1 * rar)
+		opening = false)
+	tw.tween_property(reveal_p, "scale", Vector2(1.18, 1.18), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(reveal_p, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
+## Aufblitzen in der Seltenheitsfarbe über den ganzen Bildschirm
+func _flash(c: Color) -> void:
+	var fl := ColorRect.new()
+	fl.color = Color(c, 0.55)
+	fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	m.add_child(fl)
+	var tw: Tween = m.create_tween()
+	tw.tween_property(fl, "color:a", 0.0, 0.7)
+	tw.tween_callback(fl.queue_free)
 
 
 func _kind_name(kind: String) -> String:

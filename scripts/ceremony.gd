@@ -331,6 +331,11 @@ func _say(key: String, nm: String = "", say_name: bool = true) -> void:
 		# eigener Name: keine Aufnahme -> Sprecher sagt "unser Neuling" (name_spieler), Untertitel zeigt den Namen
 		var nk := "spieler" if nm == Game.player_name() else nm.to_lower()
 		name_f = VOICE_DIR + "name_" + nk + ".ogg"
+		# gewählter Titel ("unser Drift-König"), sobald es die Aufnahme titel_<key> gibt
+		if nk == "spieler":
+			var tf := VOICE_DIR + "titel_" + str(Game.profile.get("title", "neuling")) + ".ogg"
+			if ResourceLoader.exists(tf) or ResourceLoader.exists(tf.get_basename() + ".mp3"):
+				name_f = tf
 	_voice_q = [name_f, line_f] if key == "sieger" else [line_f, name_f]
 	_voice_next()
 

@@ -9,7 +9,7 @@ const SAVE_PATH := "user://settings.cfg"
 var bots := 1          # 0 = allein, 1 = gegen 1 Bot, 7 = gegen 7 Bots (max. 8 Karts)
 var laps := 0          # 0 = Rundenzahl der Strecke, sonst feste Zahl (Tests)
 var laps_adj := 0      # Menü: -1 kurz, 0 normal, +1 lang
-var difficulty := 1    # 0 leicht, 1 normal, 2 schwer
+var difficulty := 1    # 0 einfach, 1 normal, 2 schwer, 3 hardcore
 var vehicle := 0       # Index in Vehicles.LIST (Garage)
 var paint := Color("f5c518")  # Lackfarbe des eigenen Fahrzeugs (Garage)
 var mode := "cup"      # cup, single, time
@@ -72,14 +72,75 @@ var loot_boxes := 1
 var titles_unlocked: Array = ["neuling"]
 
 
+## Fahrzeuge: das erste gehört allen, das zweite gibt es im Story-Modus (Kapitel 1 aufs Podest),
+## die anderen vor allem aus Loot-Boxen und für Credits im Shop
+var veh_owned: Array = [0]
+const STORY_VEHICLE := 1
+const VEH_PRICES := [0, 2500, 4000, 4000, 4000, 3500, 6000]
+## Skins pro Fahrzeug: "Fahrzeugindex" -> {lack, reifen, spur}; equipped = Satz des aktiven Fahrzeugs
+var equipped_by: Dictionary = {}
+## Belohnungen aus dem letzten Rennen/Cup für das Geschenk-Fenster: [{kind, id, text}]
+var rewards: Array = []
+
+
+func owns_vehicle(i: int) -> bool:
+	return veh_owned.has(i)
+
+
+func unlock_vehicle(i: int) -> bool:
+	if veh_owned.has(i) or i < 0 or i >= Vehicles.LIST.size():
+		return false
+	veh_owned.append(i)
+	save_settings()
+	return true
+
+
+func buy_vehicle(i: int) -> bool:
+	var price: int = VEH_PRICES[clampi(i, 0, VEH_PRICES.size() - 1)]
+	if owns_vehicle(i) or credits < price:
+		return false
+	credits -= price
+	unlock_vehicle(i)
+	return true
+
+
+## Skin-Satz eines Fahrzeugs (Standard: Startlack in der Fahrzeugfarbe, wenn vorhanden)
+func skins_for(i: int) -> Dictionary:
+	var key := str(i)
+	if not equipped_by.has(key):
+		var d: Dictionary = Skins.START_EQUIPPED.duplicate()
+		var want: String = {1: "lack_rot", 2: "lack_blau"}.get(i, "lack_gelb")
+		if inventory.has(want):
+			d["lack"] = want
+		equipped_by[key] = d
+	var e: Dictionary = equipped_by[key]
+	for kk in Skins.START_EQUIPPED:
+		if not inventory.has(str(e.get(kk, ""))):
+			e[kk] = Skins.START_EQUIPPED[kk]
+	return e
+
+
+func set_vehicle(i: int) -> void:
+	vehicle = clampi(i, 0, Vehicles.LIST.size() - 1)
+	sync_equipped()
+
+
+func sync_equipped() -> void:
+	equipped = skins_for(vehicle)
+	paint = Skins.color_of(equipped["lack"])   # Farbe hängt am Lack-Skin
+
+
 func equip(id: String) -> void:
 	var sk := Skins.get_skin(id)
 	if sk.is_empty() or not inventory.has(id):
 		return
-	equipped[sk["kind"]] = id
-	if sk["kind"] == "lack":
-		paint = Skins.color_of(id)   # Farbe hängt am Lack-Skin
+	skins_for(vehicle)[sk["kind"]] = id
+	sync_equipped()
 	save_settings()
+
+
+func add_reward(kind: String, id: String, text: String) -> void:
+	rewards.append({"kind": kind, "id": id, "text": text})
 
 
 ## Loot-Box öffnen: Ergebnis {id, rarity, neu, credits}
@@ -87,6 +148,15 @@ func open_box(rng: RandomNumberGenerator) -> Dictionary:
 	if loot_boxes <= 0:
 		return {}
 	loot_boxes -= 1
+	# kleine Chance auf ein Fahrzeug, solange noch welche fehlen (Story-Fahrzeug nicht)
+	var missing := []
+	for vi in Vehicles.LIST.size():
+		if not veh_owned.has(vi) and vi != STORY_VEHICLE:
+			missing.append(vi)
+	if not missing.is_empty() and rng.randf() < Skins.VEHICLE_CHANCE:
+		var vi: int = missing[rng.randi() % missing.size()]
+		unlock_vehicle(vi)
+		return {"id": "veh_%d" % vi, "veh": vi, "rarity": 3, "neu": true, "credits": 0}
 	var res := Skins.roll(inventory, rng)
 	res["credits"] = 0
 	if res["neu"]:
@@ -324,11 +394,14 @@ func finish_cup(place: int) -> bool:
 	if place <= 3 and cup_sel + 1 > story_done and cup_sel + 1 < cups().size():
 		story_done = cup_sel + 1
 		unlocked = true
+	if mode == "story" and place <= 3 and cup_sel == 0 and unlock_vehicle(STORY_VEHICLE):
+		add_reward("veh", str(STORY_VEHICLE), "Neues Fahrzeug: " + Vehicles.LIST[STORY_VEHICLE]["name"])
 	if place == 1 and cup_sel == cups().size() - 1:
-		if not titles_unlocked.has("champion"):
-			titles_unlocked.append("champion")
+		if unlock_title("champion"):
+			add_reward("titel", "champion", "Titel: " + TITLES["champion"])
 	if place <= 3:
 		loot_boxes += 1
+		add_reward("box", "", "Loot-Box für den Cup-Podestplatz")
 	save_settings()
 	return unlocked
 
@@ -424,7 +497,7 @@ func race_reward(place: int, field: int) -> int:
 	var base: int = RACE_CREDITS[clampi(place - 1, 0, RACE_CREDITS.size() - 1)]
 	if field < 8:
 		base = int(base * 0.6)
-	return int(base * [0.8, 1.0, 1.3][clampi(difficulty, 0, 2)])
+	return int(base * [0.8, 1.0, 1.3, 1.7][clampi(difficulty, 0, 3)])
 
 
 ## Tageszeit/Wetter einer Strecke: Einstellung oder abwechselnd (Strecke gibt Nacht vor)
@@ -467,7 +540,13 @@ func laps_for(track_id: int) -> int:
 
 ## Tempo-Faktor der Bots je nach Schwierigkeit
 func bot_skill() -> float:
-	return [0.93, 0.99, 1.03][clampi(difficulty, 0, 2)]
+	return [0.92, 0.99, 1.04, 1.08][clampi(difficulty, 0, 3)]
+
+
+## Fahrzeug-Upgrades der Bots je nach Schwierigkeit (Stufen auf alle Werte)
+func bot_upgrades() -> Dictionary:
+	var n: int = [0, 0, 2, 4][clampi(difficulty, 0, 3)]
+	return {"acc": n, "top": n, "handling": n, "weight": n, "fuel": n}
 
 
 var _lens := {}
@@ -531,7 +610,8 @@ func save_settings() -> void:
 	c.set_value("garage", "upgrades", upgrades)
 	c.set_value("profile", "data", profile)
 	c.set_value("profile", "inventory", inventory)
-	c.set_value("profile", "equipped", equipped)
+	c.set_value("profile", "equipped_by", equipped_by)
+	c.set_value("garage", "owned", veh_owned)
 	c.set_value("profile", "boxes", loot_boxes)
 	c.set_value("profile", "titles", titles_unlocked)
 	c.save(SAVE_PATH)
@@ -544,7 +624,7 @@ func load_settings() -> void:
 		if b in [0, 1, 7]:
 			bots = b
 		laps_adj = clampi(c.get_value("race", "laps_adj", 0), -1, 1)
-		difficulty = clampi(c.get_value("race", "difficulty", 1), 0, 2)
+		difficulty = clampi(c.get_value("race", "difficulty", 1), 0, 3)
 		var tr: int = c.get_value("race", "track", 0)
 		if tr >= 0 and tr < Track.LAYOUTS.size():
 			track_sel = tr
@@ -572,16 +652,22 @@ func load_settings() -> void:
 			if pr.has(k):
 				profile[k] = pr[k]
 		inventory = c.get_value("profile", "inventory", inventory)
-		equipped = c.get_value("profile", "equipped", equipped)
+		equipped_by = c.get_value("profile", "equipped_by", {})
+		if equipped_by.is_empty() and c.has_section_key("profile", "equipped"):
+			equipped_by[str(vehicle)] = c.get_value("profile", "equipped")   # alter Speicherstand: ein Satz für alle
+		veh_owned = c.get_value("garage", "owned", [0])
+		if not veh_owned.has(0):
+			veh_owned.append(0)
+		if story_done >= 1 and not veh_owned.has(STORY_VEHICLE):
+			veh_owned.append(STORY_VEHICLE)
+		if not veh_owned.has(vehicle):
+			vehicle = 0
 		loot_boxes = int(c.get_value("profile", "boxes", loot_boxes))
 		titles_unlocked = c.get_value("profile", "titles", titles_unlocked)
 		for id in inventory.duplicate():
 			if Skins.get_skin(id).is_empty():
 				inventory.erase(id)
-		for kk in Skins.START_EQUIPPED:
-			if not inventory.has(str(equipped.get(kk, ""))):
-				equipped[kk] = Skins.START_EQUIPPED[kk]
-		paint = Skins.color_of(equipped["lack"])
+		sync_equipped()
 		var w: String = c.get_value("race", "weather", "auto")
 		if w in ["auto", "tag", "abend", "nacht", "regen"]:
 			weather = w

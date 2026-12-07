@@ -29,6 +29,9 @@ var res_grid: GridContainer
 var res_title: Label
 var pause_first: Button
 var res_first: Button
+var gift_p: Control
+var gift_list: VBoxContainer
+var gift_ok: Button
 var cup_title: Label
 var cup_grid: GridContainer
 var res_mode := "again"   # again, next, final, newcup
@@ -100,8 +103,8 @@ class MiniMap extends Control:
 			if sh.kind != "jagd":
 				continue
 			var q4: Vector2 = sh.pos * sc + off
-			var fwd := (race.center_at(sh.s + 4.0) - race.center_at(sh.s)).normalized()
-			var side := Vector2(-fwd.y, fwd.x)
+			var fwd: Vector2 = (race.center_at(sh.s + 4.0) - race.center_at(sh.s)).normalized()
+			var side: Vector2 = Vector2(-fwd.y, fwd.x)
 			var tri := PackedVector2Array([q4 + fwd * 9.0, q4 - fwd * 5.0 + side * 6.0, q4 - fwd * 5.0 - side * 6.0])
 			draw_colored_polygon(tri, Color("ff2f6d") if blink else Color.WHITE)
 			draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color(0, 0, 0, 0.8), 1.5)
@@ -488,6 +491,130 @@ func show_results() -> void:
 	res_p.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	res_first.grab_focus()
+	_show_gifts()
+
+
+# ---------- Geschenk-Fenster: Belohnungen nach dem Rennen ----------
+class GiftIcon extends Control:
+	var t := 0.0
+	var col := Color("e5482f")
+	func _process(dt: float) -> void:
+		t += dt
+		queue_redraw()
+	func _draw() -> void:
+		var c := size / 2.0
+		var pop := clampf(t / 0.5, 0.0, 1.0)
+		var bob := sin(t * 3.0) * 4.0
+		var w := 150.0
+		var h := 110.0
+		var body := Rect2(c.x - w / 2.0, c.y - h / 2.0 + 30.0, w, h)
+		# Strahlen
+		for i in 12:
+			var a := t * 0.6 + i * TAU / 12.0
+			var p1 := c + Vector2(cos(a), sin(a)) * 60.0
+			var p2 := c + Vector2(cos(a + 0.12), sin(a + 0.12)) * 190.0
+			var p3 := c + Vector2(cos(a - 0.12), sin(a - 0.12)) * 190.0
+			draw_colored_polygon(PackedVector2Array([p1, p2, p3]), Color(1.0, 0.85, 0.2, 0.10 * pop))
+		draw_rect(body, col)
+		draw_rect(Rect2(c.x - 13.0, body.position.y, 26.0, h), Game.YEL)
+		# Deckel springt auf
+		var lid_y := body.position.y - 26.0 - 46.0 * pop + bob
+		var lid := Rect2(c.x - w / 2.0 - 10.0, lid_y, w + 20.0, 28.0)
+		draw_rect(lid, col.lightened(0.15))
+		draw_rect(Rect2(c.x - 13.0, lid_y, 26.0, 28.0), Game.YEL)
+		draw_circle(Vector2(c.x - 22.0, lid_y - 8.0), 16.0, Game.YEL)
+		draw_circle(Vector2(c.x + 22.0, lid_y - 8.0), 16.0, Game.YEL)
+		draw_circle(Vector2(c.x, lid_y - 4.0), 9.0, Game.YEL.darkened(0.2))
+		# Funken
+		for i in 10:
+			var a2 := i * 2.39 + 0.5
+			var r := 40.0 + fmod(t * 90.0 + i * 37.0, 120.0)
+			var q := Vector2(c.x, body.position.y) + Vector2(cos(a2) * r * 0.8, -absf(sin(a2)) * r)
+			draw_circle(q, 3.0, Color(1, 1, 1, pop * (1.0 - r / 160.0)))
+
+
+func _build_gifts() -> void:
+	gift_p = ColorRect.new()
+	(gift_p as ColorRect).color = Color(0.02, 0.03, 0.05, 0.78)
+	gift_p.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gift_p.visible = false
+	res_p.get_parent().add_child(gift_p)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gift_p.add_child(cc)
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size = Vector2(700, 0)
+	pc.add_theme_stylebox_override("panel", Game.sb(Color(0.07, 0.09, 0.12, 0.96), 18, 3, Game.YEL, 26.0))
+	cc.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	pc.add_child(v)
+	var ic := GiftIcon.new()
+	ic.custom_minimum_size = Vector2(640, 260)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(ic)
+	var tl := Game.label("BELOHNUNG", 54, Game.YEL, 6)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(tl)
+	gift_list = VBoxContainer.new()
+	gift_list.add_theme_constant_override("separation", 10)
+	v.add_child(gift_list)
+	gift_ok = _btn(v, "Weiter", _close_gifts)
+
+
+func _show_gifts() -> void:
+	if Game.rewards.is_empty():
+		return
+	if gift_p == null:
+		_build_gifts()
+	_clear(gift_list)
+	var first_eq: Button = null
+	for rw in Game.rewards:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 16)
+		var dot := ColorRect.new()
+		dot.custom_minimum_size = Vector2(14, 14)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.color = {"credits": Game.YEL, "box": Color("a35bff"), "titel": Color("1fd1c1"), "veh": Color("e5482f"), "skin": Color("2fbf71")}.get(rw["kind"], Color.WHITE)
+		row.add_child(dot)
+		var l := Game.label(str(rw["text"]), 30, Color.WHITE, 0)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		if rw["kind"] in ["titel", "veh"]:
+			var b := Button.new()
+			b.text = "Ausrüsten"
+			b.custom_minimum_size = Vector2(190, 54)
+			b.pressed.connect(_equip_reward.bind(rw, b))
+			row.add_child(b)
+			if first_eq == null:
+				first_eq = b
+		gift_list.add_child(row)
+	Game.rewards.clear()
+	res_p.visible = false   # sonst springt der Fokus auf die Knöpfe dahinter
+	gift_p.visible = true
+	gift_p.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(gift_p, "modulate:a", 1.0, 0.25)
+	gift_ok.grab_focus.call_deferred()
+	Game.rumble(0.3, 0.4, 0.25)
+
+
+func _equip_reward(rw: Dictionary, b: Button) -> void:
+	match str(rw["kind"]):
+		"titel":
+			Game.profile["title"] = rw["id"]
+		"veh":
+			Game.set_vehicle(int(rw["id"]))
+	Game.save_settings()
+	b.text = "Ausgerüstet"
+	b.disabled = true
+	gift_ok.grab_focus()
+
+
+func _close_gifts() -> void:
+	gift_p.visible = false
+	res_p.visible = true
+	res_first.grab_focus()
 
 
 func _clear(c: Node) -> void:
@@ -548,6 +675,7 @@ func _res_primary() -> void:
 			var st: Array = Game.standings()
 			var winner: int = st[0]
 			var place: int = st.find(0) + 1
+			Game.rewards.clear()
 			var unlocked := Game.finish_cup(place)
 			var cname: String = Game.cups()[Game.cup_sel]["name"]
 			res_title.text = ("Du gewinnst den %s!" % cname) if winner == 0 else "%s: Sieg für %s" % [cname, race.NAMES[winner]]
@@ -568,6 +696,7 @@ func _res_primary() -> void:
 				res_mode = "newcup"
 				res_first.text = "Cup nochmal"
 			res_first.grab_focus()
+			_show_gifts()
 		"nextcup":
 			Game.cup_sel += 1
 			Game.start_cup()

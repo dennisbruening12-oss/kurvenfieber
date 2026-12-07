@@ -51,6 +51,8 @@ var listen: Dictionary = {}     # {action, slot, t, button}
 var credits_l: Label
 var tune_box: VBoxContainer
 var tune_veh := 0
+var veh_btns: Array[Button] = []
+var show_veh := -1   # Fahrzeug auf der Drehscheibe (auch gesperrte zur Ansicht)
 var prof: ProfilePages
 const WEATHERS := [["Abwechselnd", "auto"], ["Tag", "tag"], ["Abend", "abend"], ["Nacht", "nacht"], ["Regen", "regen"]]
 
@@ -119,6 +121,22 @@ func _whoosh() -> void:
 	whoosh_p.play()
 
 
+var tick_p: AudioStreamPlayer
+
+## kurzes Klicken der Loot-Box-Walze
+func _tick_sfx() -> void:
+	if not ResourceLoader.exists("res://assets/sfx/beep_kurz.wav"):
+		return
+	if tick_p == null:
+		tick_p = AudioStreamPlayer.new()
+		tick_p.stream = load("res://assets/sfx/beep_kurz.wav")
+		tick_p.bus = Visuals.bus("Effekte")
+		tick_p.volume_db = -14.0
+		add_child(tick_p)
+	tick_p.pitch_scale = randf_range(1.6, 1.9)
+	tick_p.play()
+
+
 # ---------- Diashow der Streckenbilder hinter den Menüs (nicht in der Garage) ----------
 var slides: Array[TextureRect] = []
 var floor_node: MeshInstance3D
@@ -152,7 +170,7 @@ func _build_slides() -> void:
 func _slides_tick(delta: float) -> void:
 	if slides.is_empty():
 		return
-	var want := 0.0 if page in ["garage", "tuning", "skins"] else 1.0
+	var want := 0.0 if page in ["garage", "tuning", "skins", "shop"] else 1.0
 	slide_a = move_toward(slide_a, want, delta * 1.5)
 	# Garagenboden nur in der Garage, sonst sieht man die Streckenbilder
 	if floor_node != null:
@@ -345,16 +363,21 @@ func _mi(mesh: Mesh, m: Material, p: Vector3) -> MeshInstance3D:
 	return mi
 
 
-func _refresh_car() -> void:
+func _refresh_car(preview: Dictionary = {}) -> void:
 	if car_body != null:
 		car_body.queue_free()
 	car_body = Node3D.new()
 	car_pivot.add_child(car_body)
-	var v: Dictionary = Vehicles.LIST[Game.vehicle]
-	if not Visuals.make_car(car_body, Game.paint, v["model"], Game.equipped):
+	if show_veh < 0:
+		show_veh = Game.vehicle
+	var v: Dictionary = Vehicles.LIST[show_veh]
+	var skin: Dictionary = Game.skins_for(show_veh).duplicate()
+	skin.merge(preview, true)
+	var paint_c := Skins.color_of(str(skin["lack"]))
+	if not Visuals.make_car(car_body, paint_c, v["model"], skin):
 		# Platzhalter, falls kein Modell vorhanden ist
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Game.paint
+		m.albedo_color = paint_c
 		m.metallic = 0.4
 		m.roughness = 0.3
 		var b := BoxMesh.new()
@@ -362,7 +385,7 @@ func _refresh_car() -> void:
 		car_body.add_child(_mi(b, m, Vector3(0, 0.5, 0)))
 	car_body.scale = Vector3.ONE * 1.15
 	if ring_mat:
-		var rc := Skins.rarity_col(str(Game.equipped.get("lack", "lack_gelb")))
+		var rc := Skins.rarity_col(str(skin.get("lack", "lack_gelb")))
 		ring_mat.albedo_color = rc
 		ring_mat.emission = rc
 
@@ -620,10 +643,11 @@ func _build_pages() -> void:
 	skb.add_theme_color_override("font_color", Game.YEL)
 	for i in Vehicles.LIST.size():
 		var v: Dictionary = Vehicles.LIST[i]
-		var b := _entry(g, v["name"].to_upper(), _open_tuning.bind(i), "MOTORRAD" if v["type"] == "motorrad" else "")
+		var b := _entry(g, v["name"].to_upper(), _open_tuning.bind(i), _veh_tag(i))
 		b.custom_minimum_size.y = 62
 		b.add_theme_font_size_override("font_size", 28)
 		b.set_meta("veh", i)
+		veh_btns.append(b)
 	g.add_child(Game.label("Kreuz: Fahrzeug tunen und auswählen", 20, Color(1, 1, 1, 0.55), 0))
 
 	tune_box = _page("tuning")
@@ -656,7 +680,7 @@ func _build_pages() -> void:
 	setup_cup_row = _cycle_row(su, "Cup", cnames, func() -> int: return Game.cup_sel, _set_cup)
 	setup_bots_row = _choice_row(su, "Gegner", [["Keine", 0], ["1 Bot", 1], ["7 Bots", 7]], Game.bots, _set_bots)
 	setup_laps_row = _choice_row(su, "Renndauer", [["Kurz", -1], ["Normal", 0], ["Lang", 1]], Game.laps_adj, _set_laps)
-	setup_diff_row = _choice_row(su, "Gegner-Stärke", [["Leicht", 0], ["Normal", 1], ["Schwer", 2]], Game.difficulty, _set_diff)
+	setup_diff_row = _choice_row(su, "Gegner-Stärke", [["Einfach", 0], ["Normal", 1], ["Schwer", 2], ["Hardcore", 3]], Game.difficulty, _set_diff)
 	var wn := []
 	for i in WEATHERS.size():
 		wn.append(WEATHERS[i][0])
@@ -823,8 +847,11 @@ func _pick_vehicle(i: int) -> void:
 			val = 2.0 - val   # kleiner Verbrauch = mehr Sparsamkeit
 		var tw := create_tween()
 		tw.tween_property(stat_bars[key], "value", clampf((val - 0.6) / 0.7 * 100.0, 5.0, 100.0), 0.25)
-	if Game.vehicle != i:
-		Game.vehicle = i
+	var changed := show_veh != i
+	show_veh = i
+	if Game.owns_vehicle(i) and Game.vehicle != i:
+		Game.set_vehicle(i)
+	if changed:
 		_refresh_car()
 
 
@@ -843,6 +870,18 @@ func _fill_tuning(focus_key: String = "") -> void:
 	var i := tune_veh
 	var v: Dictionary = Vehicles.LIST[i]
 	tune_box.add_child(Game.label(v["name"] + ("  ·  Motorrad" if v["type"] == "motorrad" else ""), 30, Game.YEL, 0))
+	if not Game.owns_vehicle(i):
+		var how := "Gibt es im Story-Modus (Kapitel 1 aufs Podest), in Loot-Boxen oder hier im Shop." if i == Game.STORY_VEHICLE else "Gibt es in Loot-Boxen oder hier für Credits."
+		var hl := Game.label(how, 21, Color(1, 1, 1, 0.6), 0)
+		hl.autowrap_mode = TextServer.AUTOWRAP_WORD
+		hl.custom_minimum_size = Vector2(560, 0)
+		tune_box.add_child(hl)
+		var price: int = Game.VEH_PRICES[i]
+		var bb := _entry(tune_box, "FAHRZEUG KAUFEN", _buy_vehicle.bind(i), "%d C" % price)
+		bb.custom_minimum_size.y = 62
+		bb.add_theme_color_override("font_color", Game.YEL if Game.credits >= price else Color(1, 1, 1, 0.5))
+		bb.grab_focus.call_deferred()
+		return
 	var up: Dictionary = Game.veh_upgrades(i)
 	var focus_b: Button = null
 	for kv in Game.UPGRADE_KEYS:
@@ -884,6 +923,37 @@ func _buy(key: String) -> void:
 	_fill_tuning(key)
 
 
+func _veh_tag(i: int) -> String:
+	if not Game.owns_vehicle(i):
+		return "GESPERRT"
+	if Game.vehicle == i:
+		return "AKTIV"
+	return "MOTORRAD" if Vehicles.LIST[i]["type"] == "motorrad" else ""
+
+
+func _refresh_veh_tags() -> void:
+	for b in veh_btns:
+		var i: int = b.get_meta("veh")
+		var tg := _veh_tag(i)
+		b.text = "  " + Vehicles.LIST[i]["name"].to_upper() + ("    " + tg if tg != "" else "")
+		b.modulate = Color(1, 1, 1, 1.0 if Game.owns_vehicle(i) else 0.6)
+
+
+func _buy_vehicle(i: int) -> void:
+	var price: int = Game.VEH_PRICES[i]
+	if not Game.buy_vehicle(i):
+		_toast("Nicht genug Credits (%d nötig)" % price)
+		return
+	Game.set_vehicle(i)
+	Game.save_settings()
+	_toast(Vehicles.LIST[i]["name"] + " gekauft!")
+	if credits_l != null:
+		credits_l.text = "Credits %d" % Game.credits
+	_refresh_veh_tags()
+	_refresh_car()
+	_fill_tuning()
+
+
 func _confirm_vehicle(i: int) -> void:
 	_pick_vehicle(i)
 	Game.save_settings()
@@ -910,7 +980,7 @@ func _show_page(id: String, push: bool = true) -> void:
 		parts.append(titles.get(h, ""))
 	crumb.text = " / ".join(parts)
 	stats_panel.visible = id == "garage" or id == "tuning"
-	var near_new := 1.0 if id in ["garage", "tuning", "skins"] else 0.0
+	var near_new := 1.0 if id in ["garage", "tuning", "skins", "shop"] else 0.0
 	if near_new != cam_near_to:
 		_whoosh()   # Kamerafahrt zur Garage und zurück
 	cam_near_to = near_new
@@ -923,7 +993,11 @@ func _show_page(id: String, push: bool = true) -> void:
 	if setup_card != null:
 		setup_card.visible = id == "setup"
 	if id == "garage":
+		_refresh_veh_tags()
 		_pick_vehicle(Game.vehicle)
+	elif not id in ["tuning", "skins", "shop"] and show_veh != Game.vehicle and car_pivot != null:
+		show_veh = Game.vehicle
+		_refresh_car()
 	var p: Control = pages[id]
 	p.modulate.a = 0.0
 	p.position.x = -60.0
@@ -983,6 +1057,17 @@ func _unhandled_input(e: InputEvent) -> void:
 		_end_intro()
 		get_viewport().set_input_as_handled()
 		return
+	# Skins: Reiter mit L1/R1 (Tastatur Q/E)
+	if page == "skins" and prof != null and e.is_pressed() and not e.is_echo():
+		var d := 0
+		if e is InputEventJoypadButton:
+			d = -1 if e.button_index == JOY_BUTTON_LEFT_SHOULDER else (1 if e.button_index == JOY_BUTTON_RIGHT_SHOULDER else 0)
+		elif e is InputEventKey:
+			d = -1 if e.keycode == KEY_Q else (1 if e.keycode == KEY_E else 0)
+		if d != 0:
+			prof.tab(d)
+			get_viewport().set_input_as_handled()
+			return
 	if e.is_action_pressed("ui_cancel"):
 		_back()
 		get_viewport().set_input_as_handled()
