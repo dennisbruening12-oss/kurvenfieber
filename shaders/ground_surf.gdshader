@@ -28,7 +28,7 @@ void fragment() {
 	vec2 uv = wpos.xz;
 	float n1 = texture(noise_a, uv * 0.01).r;
 	float n2 = texture(noise_a, uv * 0.07).r;
-	// Art kommt fest kodiert aus edges.gd: 0 Pflaster, 1 Erde, 2 Kies, 3 Sand, 4 Gras, 5 Beton, 6 Schnee, 7 Fels
+	// Art kommt fest kodiert aus edges.gd: 0 Pflaster, 1 Erde, 2 Kies, 3 Sand, 4 Gras, 5 Beton, 6 Schnee, 7 Fels, 8 Treibsand
 	int kind = int(vkind + 0.5);
 
 	vec3 col;
@@ -50,6 +50,14 @@ void fragment() {
 		col = texture(grass_tex, uv * 0.12).rgb * 0.95; bump = 0.7;
 	} else if (kind == 5) {
 		col = texture(concrete_tex, uv * 0.12).rgb; rough = 0.8; bump = 0.5;
+	} else if (kind == 8) {
+		// Treibsand: dunkler, nasser Sand, der langsam in Strudeln einsinkt
+		vec2 cc = fract(uv * 0.08) - 0.5;
+		float rr = length(cc);
+		float sw = sin(rr * 40.0 + TIME * 2.0 + atan(cc.y, cc.x) * 2.0);
+		float sl8 = dot(texture(gravel_tex, uv * 0.11 + vec2(TIME * 0.02)).rgb, vec3(0.3, 0.59, 0.11));
+		col = vec3(0.62, 0.5, 0.34) * (0.55 + sl8 * 0.6) * (0.85 + 0.15 * sw) * soil_tint;
+		rough = 0.45; bump = 1.6;
 	} else if (kind == 7) {
 		col = texture(rock_tex, uv * 0.1).rgb * 0.9; rough = 0.92; bump = 1.8;
 	} else {

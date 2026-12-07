@@ -43,7 +43,83 @@ func _run() -> void:
 		mi.add_to_group("dressing")
 		race.add_child(mi)
 	_flush_multi()
+	_jumps()
 	_debug_hide()
+
+
+## Sprungschanzen: Track.JUMP[i] = Zusatzhöhe (vom Strecken-Thread). Seitenwände aus Beton,
+## gelb-schwarze Kante am Absprung, Pfeile auf der Rampe.
+func _jumps() -> void:
+	if not ("JUMP" in T):
+		return
+	var side_st := SurfaceTool.new()
+	side_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lip_st := SurfaceTool.new()
+	lip_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	for pth: Track in T.paths():
+		if not ("JUMP" in pth) or pth.JUMP.size() != pth.N:
+			continue
+		for i in pth.N:
+			var j := (i + 1) % pth.N
+			if not pth.closed and j == 0:
+				break
+			var ji: float = pth.JUMP[i]
+			var jj: float = pth.JUMP[j]
+			if ji < 0.02 and jj < 0.02:
+				continue
+			any = true
+			var hw := Track.HW + 0.3
+			for sd: float in [-1.0, 1.0]:
+				var ti := _pp(pth, i, sd * hw, pth.H[i])
+				var tj := _pp(pth, j, sd * hw, pth.H[j])
+				var bi := _pp(pth, i, sd * hw, pth.H[i] - ji - 0.3)
+				var bj := _pp(pth, j, sd * hw, pth.H[j] - jj - 0.3)
+				for v: Vector3 in [ti, tj, bi, tj, bj, bi]:
+					side_st.set_uv(Vector2(pth.SS[i] if v == ti or v == bi else pth.SS[j], v.y) * 0.25)
+					side_st.add_vertex(v)
+			# Absprungkante: letzter Punkt mit Höhe, danach fällt JUMP ab
+			if ji > 0.3 and jj < ji * 0.5:
+				for k in 8:
+					var x0 := -hw + 2.0 * hw * k / 8.0
+					var x1 := -hw + 2.0 * hw * (k + 1) / 8.0
+					var c := Color("f5c518") if k % 2 == 0 else Color("161616")
+					lip_st.set_color(c)
+					var hb: float = pth.H[i] + 0.03
+					var back := maxi(i - 1, 0)
+					for v: Vector3 in [_pp(pth, back, x0, pth.H[back] + 0.03), _pp(pth, i, x0, hb), _pp(pth, back, x1, pth.H[back] + 0.03),
+							_pp(pth, i, x0, hb), _pp(pth, i, x1, hb), _pp(pth, back, x1, pth.H[back] + 0.03)]:
+						lip_st.add_vertex(v)
+	if not any:
+		return
+	side_st.generate_normals()
+	var con := StandardMaterial3D.new()
+	con.albedo_color = Color("9a9892")
+	if ResourceLoader.exists("res://assets/textures/concrete.jpg"):
+		con.albedo_texture = load("res://assets/textures/concrete.jpg")
+	con.roughness = 0.85
+	con.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MeshInstance3D.new()
+	mi.mesh = side_st.commit()
+	mi.material_override = con
+	mi.add_to_group("jump_ramp")
+	race.add_child(mi)
+	lip_st.generate_normals()
+	var lm := StandardMaterial3D.new()
+	lm.vertex_color_use_as_albedo = true
+	lm.roughness = 0.5
+	lm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var li := MeshInstance3D.new()
+	li.mesh = lip_st.commit()
+	li.material_override = lm
+	li.add_to_group("jump_ramp")
+	race.add_child(li)
+
+
+func _pp(pth: Track, i: int, lat: float, y: float) -> Vector3:
+	var n := pth.normal_at(i)
+	var p := pth.P[i] + n * lat
+	return Vector3(p.x, y, p.y)
 
 
 ## Nur zum Testen: KF_HIDE=gruppe1,gruppe2 blendet Gruppen aus, KF_HIDE=multi alle MultiMeshes
@@ -80,7 +156,7 @@ func _surfaces() -> void:
 
 ## Untergrund-Art je Vertex fest kodieren (UV2.x = Art), damit der Shader nicht raten muss
 const KIND_OF := {
-	"pflaster": 0, "erde": 1, "holz": 1, "kies": 2, "sand": 3, "gras": 4, "beton": 5, "schnee": 6, "asphalt": 5,
+	"pflaster": 0, "erde": 1, "holz": 1, "kies": 2, "sand": 3, "gras": 4, "beton": 5, "schnee": 6, "asphalt": 5, "treibsand": 8,
 	"bande": 2, "zaun": 4, "fels": 7, "gebaeude": 0, "container": 5, "leitplanke": 5, "mauer": 0,
 	"hecke": 4, "feld": 4, "strand": 3, "offen": 2, "wasser": 2, "boxenmauer": 5,
 }

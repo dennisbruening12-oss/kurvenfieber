@@ -323,7 +323,14 @@ static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR) -> 
 	car.rotation.y = def.rot
 	car.scale = Vector3.ONE * def.scale
 	car.position = def.offset
-	body.add_child(car)
+	# Federung: Zwischenknoten nickt beim Gasgeben/Bremsen und federt bei Landungen
+	var susp := Node3D.new()
+	susp.name = "Susp"
+	body.add_child(susp)
+	susp.add_child(car)
+	# Volle Detailstufe: die automatischen LODs machen die Karosserie aus Verfolgerkamera-Distanz eckig
+	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
+		mi.lod_bias = 8.0
 	if def.paint == "shader":
 		_paint_shader(car, col)
 		return true
@@ -524,7 +531,7 @@ func _ready() -> void:
 		return
 	apply_global()
 	var game := get_node_or_null("/root/Game")
-	if game != null and game.has_signal("gfx_changed"):
+	if game != null and game.has_signal("gfx_changed") and not game.gfx_changed.is_connected(Visuals.refresh_env):
 		game.gfx_changed.connect(Visuals.refresh_env)
 	_weather_fx()
 	_start_music()
@@ -627,7 +634,9 @@ func _collect_wheels() -> void:
 		if not bikes.is_empty():
 			lean = bikes[0]
 			r = 0.3
-		_wheels[k] = {"w": ws, "front": fr, "r": maxf(r, 0.2), "yaw": k.node.rotation.y, "st": 0.0, "lean": lean, "la": 0.0}
+		var susp: Array = k.node.find_children("Susp", "Node3D", true, false)
+		_wheels[k] = {"w": ws, "front": fr, "r": maxf(r, 0.2), "yaw": k.node.rotation.y, "st": 0.0, "lean": lean, "la": 0.0,
+			"susp": susp[0] if not susp.is_empty() else null, "psp": k.sp, "pitch": 0.0, "py": k.node.position.y, "pvy": 0.0, "bo": 0.0, "bv": 0.0}
 
 
 ## Räder drehen sich mit dem Tempo, Vorderräder lenken (aus der Drehrate geschätzt)
@@ -647,12 +656,33 @@ func _spin_wheels(delta: float) -> void:
 			var want_l := clampf(rate * absf(k.sp) * 0.045, -0.7, 0.7)
 			d.la = lerpf(d.la, want_l, 1.0 - exp(-6.0 * delta))
 			(d.lean as Node3D).rotation.z = -d.la
+		if d.susp != null:
+			_suspension(k, d, delta)
 		var ws: Array = d.w
 		for i in ws.size():
 			var w: Node3D = ws[i]
 			w.rotation.x = wrapf(w.rotation.x + ang, -PI, PI)
 			if d.front[i]:
 				w.rotation.y = d.st
+
+
+## Federung: Nicken bei Beschleunigung/Bremsen, Einfedern bei Landung und Kuppen
+func _suspension(k, d: Dictionary, delta: float) -> void:
+	var acc: float = (k.sp - d.psp) / delta
+	d.psp = k.sp
+	var want_p := clampf(acc * 0.0035, -0.055, 0.04)   # Gas: Nase hoch, Bremse: Nase runter
+	d.pitch = lerpf(d.pitch, want_p, 1.0 - exp(-5.0 * delta))
+	var y: float = k.node.position.y
+	var vy: float = (y - d.py) / delta
+	d.py = y
+	var ay: float = clampf((vy - d.pvy) / delta, -200.0, 200.0)
+	d.pvy = vy
+	# Feder-Dämpfer: senkrechte Beschleunigung drückt die Karosserie
+	d.bv += (-d.bo * 140.0 - d.bv * 14.0 - ay * 0.35) * delta
+	d.bo = clampf(d.bo + d.bv * delta, -0.16, 0.1)
+	var sp: Node3D = d.susp
+	sp.rotation.z = d.pitch
+	sp.position.y = d.bo
 
 
 func _process(delta: float) -> void:
