@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://s8jd1qyjnjvt"
-path="res://.godot/imported/sport_bike_sb_seat.webp-900ed6acd0c7919bfa8658852297f900.ctex"
+path.s3tc="res://.godot/imported/sport_bike_sb_seat.webp-900ed6acd0c7919bfa8658852297f900.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f6a87e1d5d20b42153fc0913f6262ed2"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/cars/sport_bike_sb_seat.webp"
-dest_files=["res://.godot/imported/sport_bike_sb_seat.webp-900ed6acd0c7919bfa8658852297f900.ctex"]
+dest_files=["res://.godot/imported/sport_bike_sb_seat.webp-900ed6acd0c7919bfa8658852297f900.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

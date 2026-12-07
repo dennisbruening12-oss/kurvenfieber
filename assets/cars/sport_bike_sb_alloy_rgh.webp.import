@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c4s4gqgelmftm"
-path="res://.godot/imported/sport_bike_sb_alloy_rgh.webp-f8dc176ad5216e5e0367a1dc176592ee.ctex"
+path.s3tc="res://.godot/imported/sport_bike_sb_alloy_rgh.webp-f8dc176ad5216e5e0367a1dc176592ee.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "132eec228982304a20c65c5a969278bc"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/cars/sport_bike_sb_alloy_rgh.webp"
-dest_files=["res://.godot/imported/sport_bike_sb_alloy_rgh.webp-f8dc176ad5216e5e0367a1dc176592ee.ctex"]
+dest_files=["res://.godot/imported/sport_bike_sb_alloy_rgh.webp-f8dc176ad5216e5e0367a1dc176592ee.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
