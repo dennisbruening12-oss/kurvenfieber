@@ -290,12 +290,12 @@ func show_results() -> void:
 	var place: int = ord.find(me) + 1
 	var head: String = ("Platz %d von %d" % [place, ord.size()]) if ord.size() > 1 else "Zeit: " + race.fmt(me.ftime)
 	if cup:
-		res_title.text = "Rennen %d/3 · %s · %s" % [Game.cup_idx + 1, race.T.title, head]
+		res_title.text = "%s · Rennen %d/%d · %s · %s" % [Game.cups()[Game.cup_sel]["name"], Game.cup_idx + 1, Game.cup_tracks().size(), race.T.title, head]
 		cup_title.text = "Gesamtwertung"
 		_fill_standings(false)
-		if Game.cup_idx < Game.CUP_ORDER.size() - 1:
+		if Game.cup_idx < Game.cup_tracks().size() - 1:
 			res_mode = "next"
-			var nxt: int = Game.CUP_ORDER[Game.cup_idx + 1]
+			var nxt: int = Game.cup_tracks()[Game.cup_idx + 1]
 			res_first.text = "Nächstes Rennen: %s (%s)" % [Track.LAYOUTS[nxt]["name"], Track.LAYOUTS[nxt]["kind"]]
 		else:
 			res_mode = "final"
@@ -345,15 +345,37 @@ func _res_primary() -> void:
 			_clear(res_grid)
 			var st: Array = Game.standings()
 			var winner: int = st[0]
-			res_title.text = "Du gewinnst den Cup!" if winner == 0 else "Cup-Sieger: " + race.NAMES[winner]
-			cup_title.text = "Endstand nach 3 Rennen"
+			var place: int = st.find(0) + 1
+			var unlocked := Game.finish_cup(place)
+			var cname: String = Game.cups()[Game.cup_sel]["name"]
+			res_title.text = ("Du gewinnst den %s!" % cname) if winner == 0 else "%s: Sieg für %s" % [cname, race.NAMES[winner]]
+			cup_title.text = "Endstand nach %d Rennen" % Game.cup_tracks().size()
+			if Game.is_story():
+				var story_t: String = Game.STORY_OUT[Game.cup_sel] if place <= 3 else Game.STORY_FAIL
+				if unlocked:
+					story_t += "\nNeu freigeschaltet: " + Game.cups()[Game.cup_sel + 1]["name"]
+				cup_title.text = story_t
 			_fill_standings(true)
-			res_mode = "newcup"
-			res_first.text = "Neuer Cup"
+			if Game.is_story() and place <= 3 and Game.cup_sel + 1 < Game.cups().size():
+				res_mode = "nextcup"
+				res_first.text = "Weiter: " + Game.cups()[Game.cup_sel + 1]["name"]
+			elif Game.is_story() and place <= 3:
+				res_mode = "menu"
+				res_first.text = "Zum Menü"
+			else:
+				res_mode = "newcup"
+				res_first.text = "Cup nochmal"
 			res_first.grab_focus()
+		"nextcup":
+			Game.cup_sel += 1
+			Game.start_cup()
+			Game.save_settings()
+			restart()
 		"newcup":
 			Game.start_cup()
 			restart()
+		"menu":
+			to_menu()
 		_:
 			restart()
 
@@ -391,7 +413,7 @@ func _process(_d: float) -> void:
 	speed_l.text = str(roundi(absf(me.sp) * 3.6))
 	msg_l.text = me.msg if me.msg_t > 0.0 else ""
 	if race.state == "count":
-		msg_l.text = (("Rennen %d/3 · " % (Game.cup_idx + 1)) if Game.is_cup() else "") + race.T.title + " · %d Runden" % laps
+		msg_l.text = (("Rennen %d/%d · " % [Game.cup_idx + 1, Game.cup_tracks().size()]) if Game.is_cup() else "") + race.T.title + " · %d Runden" % laps
 	if me.slip_t > 0.05 and msg_l.text == "":
 		msg_l.text = "Windschatten " + "▮".repeat(int(me.slip_t / race.SLIP_TIME * 5.0) + 1)
 	if me.strand > 0.0:

@@ -33,7 +33,15 @@ var setup_title: Label
 var setup_track_row: Control
 var setup_bots_row: Control
 var setup_laps_row: Control
+var setup_cup_row: Control
+var setup_diff_row: Control
+var setup_weather_row: Control
 var setup_info: Label
+var setup_card: PanelContainer
+var setup_card_t: Label
+var setup_go: Button
+var story_box: VBoxContainer
+const WEATHERS := [["Abwechselnd", "auto"], ["Tag", "tag"], ["Abend", "abend"], ["Nacht", "nacht"], ["Regen", "regen"]]
 
 
 func _ready() -> void:
@@ -46,6 +54,22 @@ func _ready() -> void:
 	if not Game.intro_shown and Game.shot <= 0.0:
 		_play_intro()
 	Game.intro_shown = true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--menupage="):
+			_test_shot.call_deferred(a.split("=")[1])
+
+
+## Nur Tests: Menüseite öffnen und Bildschirmfoto speichern (--menupage=story|cup|single|time)
+func _test_shot(pg: String) -> void:
+	if pg == "story":
+		_open_story()
+	elif pg in ["cup", "single", "time"]:
+		_open_setup(pg)
+	elif pg.begins_with("story"):
+		_pick_story(pg.substr(5).to_int())
+	await get_tree().create_timer(1.2).timeout
+	get_viewport().get_texture().get_image().save_png(Game.shot_path)
+	get_tree().quit()
 
 
 # =====================================================================
@@ -271,7 +295,7 @@ func _build_ui() -> void:
 	var logo := Game.label("KURVENFIEBER", 64, Game.YEL, 0)
 	logo.position = Vector2(72, 40)
 	add_child(logo)
-	var sub := Game.label("Prototyp 0.4", 22, Color(1, 1, 1, 0.55), 0)
+	var sub := Game.label("Prototyp " + str(ProjectSettings.get_setting("application/config/version", "0.6")), 22, Color(1, 1, 1, 0.55), 0)
 	sub.position = Vector2(76, 118)
 	add_child(sub)
 	var top := HBoxContainer.new()
@@ -371,7 +395,7 @@ func _build_pages() -> void:
 	_entry(m, "BEENDEN", func(): get_tree().quit())
 
 	var l := _page("local")
-	_soon(l, "STORY")
+	_entry(l, "STORY", func(): _open_story())
 	_entry(l, "CUP", func(): _open_setup("cup"))
 	_entry(l, "EINZELRENNEN", func(): _open_setup("single"))
 	_entry(l, "ZEITRENNEN", func(): _open_setup("time"))
@@ -411,23 +435,90 @@ func _build_pages() -> void:
 	_soon(s, "AUDIO")
 	_soon(s, "TASTENBELEGUNG")
 
+	var st := _page("story")
+	story_box = st
+
 	var su := _page("setup")
-	setup_title = Game.label("", 30, Game.YEL, 0)
+	su.add_theme_constant_override("separation", 6)
+	setup_title = Game.label("", 26, Game.YEL, 0)
 	su.add_child(setup_title)
-	setup_track_row = _choice_row(su, "Strecke", [[Track.LAYOUTS[0]["name"], 0], [Track.LAYOUTS[1]["name"], 1], [Track.LAYOUTS[2]["name"], 2]], Game.track_sel, _set_track)
+	var tnames := []
+	for i in Track.LAYOUTS.size():
+		tnames.append(Track.LAYOUTS[i]["name"])
+	setup_track_row = _cycle_row(su, "Strecke", tnames, func() -> int: return Game.track_sel, _set_track)
+	var cnames := []
+	for c in Game.cups():
+		cnames.append(c["name"])
+	setup_cup_row = _cycle_row(su, "Cup", cnames, func() -> int: return Game.cup_sel, _set_cup)
 	setup_bots_row = _choice_row(su, "Gegner", [["Keine", 0], ["1 Bot", 1], ["7 Bots", 7]], Game.bots, _set_bots)
-	setup_laps_row = _choice_row(su, "Runden", [["3", 3], ["6", 6], ["12", 12]], Game.laps, _set_laps)
-	setup_info = Game.label("", 22, Color(1, 1, 1, 0.65), 0)
+	setup_laps_row = _choice_row(su, "Renndauer", [["Kurz", -1], ["Normal", 0], ["Lang", 1]], Game.laps_adj, _set_laps)
+	setup_diff_row = _choice_row(su, "Gegner-Stärke", [["Leicht", 0], ["Normal", 1], ["Schwer", 2]], Game.difficulty, _set_diff)
+	var wn := []
+	for i in WEATHERS.size():
+		wn.append(WEATHERS[i][0])
+	setup_weather_row = _cycle_row(su, "Tageszeit und Wetter", wn, func() -> int:
+		for i in WEATHERS.size():
+			if WEATHERS[i][1] == Game.weather:
+				return i
+		return 0, _set_weather)
+	# Infokarte rechts unten: Strecke bzw. Cup, Story-Text
+	setup_card = PanelContainer.new()
+	setup_card.add_theme_stylebox_override("panel", Game.sb(PANEL, 10, 0, Color.TRANSPARENT, 24.0))
+	setup_card.position = Vector2(1240, 640)
+	setup_card.custom_minimum_size = Vector2(620, 0)
+	add_child(setup_card)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 8)
+	setup_card.add_child(cv)
+	setup_card_t = Game.label("", 36, Game.YEL, 0)
+	cv.add_child(setup_card_t)
+	setup_info = Game.label("", 21, Color(1, 1, 1, 0.8), 0)
 	setup_info.autowrap_mode = TextServer.AUTOWRAP_WORD
-	setup_info.custom_minimum_size = Vector2(600, 0)
-	su.add_child(setup_info)
-	var go := _entry(su, "LOS GEHT'S", _start)
-	go.add_theme_color_override("font_color", Game.YEL)
+	setup_info.custom_minimum_size = Vector2(570, 0)
+	cv.add_child(setup_info)
+	setup_card.visible = false
+	setup_go = _entry(su, "LOS GEHT'S", _start)
+	setup_go.custom_minimum_size.y = 60
+	setup_go.add_theme_color_override("font_color", Game.YEL)
+
+
+## Auswahl mit vielen Einträgen: links/rechts blättert, Kreuz blättert weiter
+func _cycle_row(parent: Control, title: String, names: Array, getter: Callable, setter: Callable) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	box.add_child(Game.label(title, 18, Color(1, 1, 1, 0.6), 0))
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(600, 46)
+	b.add_theme_font_size_override("font_size", 24)
+	b.add_theme_color_override("font_focus_color", Game.YEL)
+	b.add_theme_color_override("font_hover_color", Game.YEL)
+	var foc := Game.sb(PANEL, 6, 4, Game.YEL, 12.0)
+	foc.skew = Vector2(0.22, 0)
+	b.add_theme_stylebox_override("focus", foc)
+	var upd := func() -> void:
+		b.text = "◀   " + str(names[getter.call()]) + "   ▶"
+	upd.call()
+	var step := func(d: int) -> void:
+		setter.call(posmod(getter.call() + d, names.size()))
+		upd.call()
+	b.pressed.connect(step.bind(1))
+	b.gui_input.connect(func(e: InputEvent) -> void:
+		if e.is_action_pressed("ui_left"):
+			step.call(-1)
+			b.accept_event()
+		elif e.is_action_pressed("ui_right"):
+			step.call(1)
+			b.accept_event())
+	b.mouse_entered.connect(b.grab_focus)
+	b.set_meta("refresh", upd)
+	box.add_child(b)
+	parent.add_child(box)
+	return box
 
 
 func _choice_row(parent: Control, title: String, opts: Array, cur: int, setter: Callable) -> Control:
 	var box := VBoxContainer.new()
-	box.add_child(Game.label(title, 22, Color(1, 1, 1, 0.6), 0))
+	box.add_child(Game.label(title, 18, Color(1, 1, 1, 0.6), 0))
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
 	var grp := ButtonGroup.new()
@@ -436,7 +527,7 @@ func _choice_row(parent: Control, title: String, opts: Array, cur: int, setter: 
 		b.text = o[0]
 		b.toggle_mode = true
 		b.button_group = grp
-		b.custom_minimum_size = Vector2(0, 58)
+		b.custom_minimum_size = Vector2(0, 46)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 24)
 		var sel := Game.sb(Game.RED, 6, 0, Color.TRANSPARENT, 12.0)
@@ -464,7 +555,22 @@ func _set_bots(v: int) -> void:
 
 
 func _set_laps(v: int) -> void:
-	Game.laps = v
+	Game.laps_adj = v
+	_update_setup_info()
+
+
+func _set_diff(v: int) -> void:
+	Game.difficulty = v
+
+
+func _set_cup(v: int) -> void:
+	Game.cup_sel = v
+	_update_setup_info()
+
+
+func _set_weather(v: int) -> void:
+	Game.weather = WEATHERS[v][1]
+	_update_setup_info()
 
 
 func _build_stats_panel() -> void:
@@ -535,7 +641,7 @@ func _show_page(id: String, push: bool = true) -> void:
 	page = id
 	for k in pages:
 		pages[k].visible = k == id
-	var titles := {"main": "HAUPTMENÜ", "local": "LOKALES SPIEL", "online": "ONLINE", "garage": "GARAGE", "settings": "EINSTELLUNGEN", "setup": "RENNEN EINSTELLEN"}
+	var titles := {"main": "HAUPTMENÜ", "local": "LOKALES SPIEL", "online": "ONLINE", "garage": "GARAGE", "settings": "EINSTELLUNGEN", "setup": "RENNEN EINSTELLEN", "story": "STORY"}
 	page_title.text = titles.get(id, "")
 	var parts := PackedStringArray()
 	for h in history:
@@ -543,6 +649,8 @@ func _show_page(id: String, push: bool = true) -> void:
 	crumb.text = " / ".join(parts)
 	cam_near_to = 1.0 if id == "garage" else 0.0
 	stats_panel.visible = id == "garage"
+	if setup_card != null:
+		setup_card.visible = id == "setup"
 	if id == "garage":
 		_pick_vehicle(Game.vehicle)
 	var p: Control = pages[id]
@@ -583,23 +691,81 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _open_setup(m: String) -> void:
 	Game.mode = m
-	var names := {"cup": "Cup: drei Rennen, 600 m, 3,5 km, 2 km", "single": "Einzelrennen", "time": "Zeitrennen: allein gegen die Uhr, ca. 1,8 km (Ring 3 Runden, sonst 1), keine Gadgets"}
+	if m == "cup" and not Game.cup_unlocked(Game.cup_sel):
+		Game.cup_sel = 0
+	var names := {"cup": "Cup: Rennen nacheinander, Punkte 10, 8, 6, 5, 4, 3, 2, 1", "single": "Einzelrennen", "time": "Zeitrennen: allein gegen die Uhr, keine Gadgets", "story": ""}
 	setup_title.text = names[m]
-	setup_track_row.visible = m != "cup"
-	setup_bots_row.visible = m != "time"
+	setup_track_row.visible = m == "single" or m == "time"
+	setup_cup_row.visible = m == "cup"
+	setup_bots_row.visible = m == "single" or m == "cup"
 	setup_laps_row.visible = m != "time"
+	setup_diff_row.visible = m != "time"
+	setup_weather_row.visible = true
+	for r in [setup_track_row, setup_cup_row, setup_weather_row]:
+		for b in r.find_children("*", "Button", true, false):
+			if b.has_meta("refresh"):
+				b.get_meta("refresh").call()
 	_update_setup_info()
 	_show_page("setup")
 
 
+## Story: Kapitelübersicht (jedes Kapitel ist ein Cup, Podest schaltet das nächste frei)
+func _open_story() -> void:
+	for ch in story_box.get_children():
+		story_box.remove_child(ch)
+		ch.queue_free()
+	var intro_l := Game.label("Die Kurvenfieber-Tour durch Velaria: vom Bergdorf bis in die Hauptstadt. Ein Platz auf dem Podest schaltet das nächste Kapitel frei.", 21, Color(1, 1, 1, 0.65), 0)
+	intro_l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	intro_l.custom_minimum_size = Vector2(600, 0)
+	story_box.add_child(intro_l)
+	for c in Game.cups().size():
+		var cup: Dictionary = Game.cups()[c]
+		var tag := ""
+		if not Game.cup_unlocked(c):
+			tag = "GESPERRT"
+		elif Game.cup_best.has(c):
+			tag = "BESTER PLATZ %d" % Game.cup_best[c]
+		else:
+			tag = "NEU"
+		var b := _entry(story_box, cup["sub"].to_upper(), _pick_story.bind(c), tag)
+		b.add_theme_font_size_override("font_size", 25)
+		b.tooltip_text = cup["name"]
+		if not Game.cup_unlocked(c):
+			b.add_theme_color_override("font_color", Color(1, 1, 1, 0.4))
+	_show_page("story")
+
+
+func _pick_story(c: int) -> void:
+	if not Game.cup_unlocked(c):
+		_toast("Erst das Kapitel davor aufs Podest fahren")
+		return
+	Game.cup_sel = c
+	Game.bots = 7
+	_open_setup("story")
+	var cup: Dictionary = Game.cups()[c]
+	setup_title.text = cup["sub"] + " · " + cup["name"]
+
+
 func _update_setup_info() -> void:
-	if Game.mode == "cup":
-		setup_info.text = "%s, %s, %s. Punkte pro Platz 10, 8, 6, 5, 4, 3, 2, 1. Längere Strecken haben weniger Runden (gleiche Distanz)." % [Track.LAYOUTS[Game.CUP_ORDER[0]]["name"], Track.LAYOUTS[Game.CUP_ORDER[1]]["name"], Track.LAYOUTS[Game.CUP_ORDER[2]]["name"]]
+	if Game.is_cup():
+		var parts := PackedStringArray()
+		for i in Game.cup_tracks():
+			parts.append("%s (%d Runden)" % [Track.LAYOUTS[i]["name"], Game.laps_for(i)])
+		setup_card_t.text = Game.cups()[Game.cup_sel]["name"]
+		var txt := ", ".join(parts) + "."
+		if Game.mode == "story":
+			txt = Game.STORY_IN[Game.cup_sel] + "\n\n" + txt
+		elif not Game.cup_unlocked(Game.cup_sel):
+			txt = "Noch gesperrt: im Story-Modus freischalten. Zum Testen trotzdem spielbar.\n" + txt
+		setup_info.text = txt
 	elif Game.mode == "time":
 		var bt: float = Game.best_times.get(Game.track_sel, -1.0)
-		setup_info.text = "Bestzeit auf dieser Strecke: " + (_fmt(bt) if bt >= 0.0 else "noch keine")
+		setup_card_t.text = Track.LAYOUTS[Game.track_sel]["name"]
+		setup_info.text = "%s · %.1f km · %d Runden · Bestzeit: %s" % [Track.LAYOUTS[Game.track_sel]["name"], Game.track_len(Game.track_sel) / 1000.0, Game.laps_for(Game.track_sel), _fmt(bt) if bt >= 0.0 else "noch keine"]
 	else:
-		setup_info.text = "%s · %s · %.1f km · %d Runden" % [Track.LAYOUTS[Game.track_sel]["name"], Track.LAYOUTS[Game.track_sel]["kind"], Game.track_len(Game.track_sel) / 1000.0, Game.laps_for(Game.track_sel)]
+		var L: Dictionary = Track.LAYOUTS[Game.track_sel]
+		setup_card_t.text = L["name"]
+		setup_info.text = "%s · %.1f km · %d Runden\n%s" % [L["kind"].capitalize(), Game.track_len(Game.track_sel) / 1000.0, Game.laps_for(Game.track_sel), L.get("story", "")]
 
 
 func _fmt(x: float) -> String:

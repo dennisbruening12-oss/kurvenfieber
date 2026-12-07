@@ -18,9 +18,28 @@ var intro_shown := false
 var best_times := {}   # Strecken-Index -> beste Gesamtzeit im Zeitrennen
 const TIME_TRIAL_LAPS := 3
 
-# ---------- Cup: kurz, lang, kurz. Punkte pro Platz, Summe entscheidet ----------
-const CUP_ORDER := [0, 2, 1]   # Cup: kurz (600 m), lang (3,5 km), mittel (2 km)
+# ---------- Cups und Story: 3 Cups à 3 Strecken plus Finale (Kapitel aus data/tracks.json) ----------
+const CUP_NAMES := ["Bergland-Cup", "Küsten-Cup", "Städte-Cup", "Hauptstadt-Finale"]
+const CUP_SUB := ["Kapitel 1 · Aufbruch", "Kapitel 2 · Ans Meer", "Kapitel 3 · Die großen Städte", "Kapitel 4 · Das Finale"]
+## Story: Reise durch das erfundene Land Velaria, vom Bergdorf bis in die Hauptstadt Aurelia.
+const STORY_IN := [
+	"Velaria, ein kleines Land zwischen Bergen und Meer. Einmal im Jahr startet hier die große Kurvenfieber-Tour: vom Bergdorf bis in die Hauptstadt Aurelia. Du bist der Neuling mit der Startnummer 8. Niemand rechnet mit dir.",
+	"Das Bergland liegt hinter dir. Die Tour zieht weiter ans Meer: Klippen, Strand und der größte Hafen des Landes. Die Favoriten haben dich jetzt auf dem Zettel.",
+	"Die Tour erreicht die großen Städte. Enge Gassen, Straßenbahnen und Lichter bis in die Nacht. Wer hier besteht, darf zum Gipfelsturm und dann ins Finale.",
+	"Aurelia, die Hauptstadt. Das Stadion ist ausverkauft, das ganze Land schaut zu. Ein Rennen, alles oder nichts.",
+]
+const STORY_OUT := [
+	"Das Bergland gehört dir! Im Dorf erzählt man sich schon von der Nummer 8. Nächster Halt: die Küste.",
+	"Salz in der Luft und ein Pokal mehr im Kofferraum. Die Städte warten.",
+	"Die Städte jubeln. Nur noch die Hauptstadt fehlt.",
+	"Du hast die Kurvenfieber-Tour gewonnen! Ganz Velaria feiert die Nummer 8.",
+]
+const STORY_FAIL := "Knapp daneben. Für das nächste Kapitel brauchst du einen Platz auf dem Podest. Versuch es noch einmal!"
 const POINTS := [10, 8, 6, 5, 4, 3, 2, 1]
+var cup_sel := 0          # gewählter Cup (Index in cups())
+var story_done := 0       # Anzahl freigeschalteter Kapitel über 1 hinaus (Podest im Cup schaltet den nächsten frei)
+var cup_best := {}        # Cup-Index -> bester Gesamtplatz
+var weather := "auto"     # auto, tag, abend, nacht, regen
 var cup_idx := 0
 var cup_points: Array[int] = []
 var cup_log: Array = []   # pro Rennen: Array der Kart-Indizes in Zielreihenfolge
@@ -59,6 +78,10 @@ func _ready() -> void:
 				track_sel = tv
 		elif a.begins_with("--mode="):
 			mode = a.split("=")[1]
+		elif a.begins_with("--cup="):
+			cup_sel = a.split("=")[1].to_int()
+		elif a.begins_with("--weather="):
+			weather = a.split("=")[1]
 
 
 # ---------- Eingabe: Tastatur + Gamepad (Xbox, PS4/PS5 über SDL-Belegung) ----------
@@ -131,7 +154,56 @@ func rumble(weak: float, strong: float, dur: float) -> void:
 
 
 func is_cup() -> bool:
-	return mode == "cup"
+	return mode == "cup" or mode == "story"
+
+
+func is_story() -> bool:
+	return mode == "story"
+
+
+var _cups: Array = []
+
+
+## Cups aus den Kapiteln der Strecken: [{name, sub, tracks}]
+func cups() -> Array:
+	if _cups.is_empty():
+		for c in CUP_NAMES.size():
+			_cups.append({"name": CUP_NAMES[c], "sub": CUP_SUB[c], "tracks": []})
+		for i in Track.LAYOUTS.size():
+			var ch: int = clampi(int(Track.LAYOUTS[i].get("chapter", 1)) - 1, 0, CUP_NAMES.size() - 1)
+			_cups[ch]["tracks"].append(i)
+	return _cups
+
+
+func cup_tracks() -> Array:
+	return cups()[cup_sel]["tracks"]
+
+
+func cup_unlocked(c: int) -> bool:
+	return c <= story_done
+
+
+## Cup beendet: Platz merken, bei Podest das nächste Kapitel freischalten. Gibt true zurück, wenn neu freigeschaltet.
+func finish_cup(place: int) -> bool:
+	cup_best[cup_sel] = mini(cup_best.get(cup_sel, 99), place)
+	var unlocked := false
+	if place <= 3 and cup_sel + 1 > story_done and cup_sel + 1 < cups().size():
+		story_done = cup_sel + 1
+		unlocked = true
+	save_settings()
+	return unlocked
+
+
+## Tageszeit/Wetter einer Strecke: Einstellung oder abwechselnd (Strecke gibt Nacht vor)
+func weather_for(track_id: int) -> String:
+	if weather != "auto":
+		return weather
+	var L: Dictionary = Track.LAYOUTS[track_id]
+	if L.get("night", false):
+		return "nacht"
+	if L.has("weather"):
+		return L["weather"]
+	return ["tag", "tag", "abend", "tag", "regen"][track_id % 5]
 
 
 func is_time_trial() -> bool:
@@ -144,7 +216,10 @@ func race_bots() -> int:
 
 
 func current_track() -> int:
-	return CUP_ORDER[cup_idx] if is_cup() else track_sel
+	if is_cup():
+		var tr: Array = cup_tracks()
+		return tr[clampi(cup_idx, 0, tr.size() - 1)]
+	return track_sel
 
 
 ## Rundenzahl: jede Strecke hat ihre eigene (2 bis 5 Runden, Rennen ca. 3 bis 4:30 min)
@@ -212,6 +287,10 @@ func save_settings() -> void:
 	c.set_value("garage", "vehicle", vehicle)
 	c.set_value("garage", "paint", paint)
 	c.set_value("records", "best_times_v2", best_times)
+	c.set_value("story", "done", story_done)
+	c.set_value("story", "cup_best", cup_best)
+	c.set_value("race", "cup", cup_sel)
+	c.set_value("race", "weather", weather)
 	c.save(SAVE_PATH)
 
 
@@ -227,11 +306,17 @@ func load_settings() -> void:
 		if tr >= 0 and tr < Track.LAYOUTS.size():
 			track_sel = tr
 		var md: String = c.get_value("race", "mode", "cup")
-		if md in ["cup", "single", "time"]:
+		if md in ["cup", "single", "time", "story"]:
 			mode = md
 		vehicle = clampi(c.get_value("garage", "vehicle", 0), 0, 6)
 		paint = c.get_value("garage", "paint", paint)
 		best_times = c.get_value("records", "best_times_v2", {})
+		story_done = clampi(c.get_value("story", "done", 0), 0, CUP_NAMES.size() - 1)
+		cup_best = c.get_value("story", "cup_best", {})
+		cup_sel = clampi(c.get_value("race", "cup", 0), 0, CUP_NAMES.size() - 1)
+		var w: String = c.get_value("race", "weather", "auto")
+		if w in ["auto", "tag", "abend", "nacht", "regen"]:
+			weather = w
 
 
 # ---------- Gemeinsames Aussehen der Menüs ----------

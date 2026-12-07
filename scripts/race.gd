@@ -166,6 +166,10 @@ var pit_block: Node3D
 var rng := RandomNumberGenerator.new()
 var shot_frames := 0
 var laps_per_tank := 2.0
+var obst: Obstacles
+var weather := "tag"     # tag, abend, nacht, regen (Game.weather_for)
+var grip_w := 1.0        # Regen: weniger Grip
+var env_layout := {}     # Layout plus Tageszeit/Wetter für Visuals.setup_environment
 
 
 func _ready() -> void:
@@ -174,6 +178,8 @@ func _ready() -> void:
 	track_id = Game.current_track()
 	T = Track.new(track_id)
 	laps = Game.laps_for(track_id)
+	weather = Game.weather_for(track_id)
+	grip_w = 0.86 if weather == "regen" else 1.0
 	autopilot = Game.autopilot
 	box_s = T.pit.main_s(T.pit_box_s) if T.pit != null else 0.0
 	build_world()
@@ -232,6 +238,8 @@ func _autotest() -> void:
 		step(1.0 / 120.0)
 		n += 1
 	print("AUTOTEST Strecke=%s t=%.1f s, Status=%s, Laenge=%.0f m, Runden=%d" % [T.title, t, state, T.L, laps])
+	if obst != null:
+		print("Hindernis-Treffer: ", obst.summary())
 	for k in rank_order():
 		print("%-9s Runde %2d fertig=%s Zeit=%s beste=%s Stopps=%d Liegenbl=%d Stuerze=%d Sprit=%3.0f Schaden=%3.0f Strafe=%.0f Kanone=%d" % [k.nick, k.lap, k.done, fmt(k.ftime), fmt(k.best), k.stops, k.strands, k.falls, k.fuel, k.dmg, k.penalty, k.flights])
 	if Game.is_cup():
@@ -276,6 +284,8 @@ func step(dt: float) -> void:
 			use_item(k)
 		physics(k, inp, dt)
 	collide()
+	if obst != null and state == "race":
+		obst.step(t, dt)
 	for k in karts:
 		track_upd(k, dt)
 		if k.msg_t > 0.0:
@@ -554,14 +564,15 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		var sl := k.path.slope(k.ti) * cos(ad(k.a, k.path.TA[k.ti]))
 		k.sp -= 9.81 * sl * 0.8 * dt
 	var dir := Vector2(cos(k.a), sin(k.a))
-	var g := minf(1.0, (1.5 if k.spin > 0.0 else (5.0 if k.off else (3.2 if k.drift else 9.0))) * (0.7 if k.wet else 1.0) * (sf[1] if not k.off else 1.0) * dt)
+	var g := minf(1.0, (1.5 if k.spin > 0.0 else (5.0 if k.off else (3.2 if k.drift else 9.0))) * (0.7 if k.wet else 1.0) * (sf[1] * grip_w if not k.off else grip_w) * dt)
 	k.vel += (dir * k.sp - k.vel) * g
 	k.py = k.pos.y
 	k.pos += k.vel * dt
 	if state == "race" and not k.done:
-		k.fuel = maxf(0.0, k.fuel - fr * k.vs["fuel"] * (0.25 + 0.75 * th) * dt)
+		k.fuel = maxf(0.0, k.fuel - fr * k.vs["fuel"] * (0.25 + 0.75 * th) * (0.35 if k.path.is_pit else 1.0) * dt)
 		if k.fuel <= 0.0 and absf(k.sp) < 0.8:
 			k.strand = STRAND_TIME
+			if OS.get_environment("DBG") != "": print("%s LEER t=%.1f s=%.0f lap=%d stops=%d mode=%s fl=%.1f dmg=%.0f path=%s" % [k.nick, t, k.s, k.lap, k.stops, k.mode, k.fuel_lap, k.dmg, k.path.kind])
 			say(k, "Tank leer! 5 Sekunden Strafe", 2.0)
 			if k == me:
 				Game.rumble(0.3, 0.6, 0.4)
@@ -782,6 +793,7 @@ func track_upd(k: Kart, dt: float) -> void:
 			say(k, "Anhalten zum Tanken", 0.3)
 	if was and not k.in_pit:
 		k.hold = false
+		if not k.serviced and OS.get_environment("DBG") != "": print("%s BOX OHNE SERVICE t=%.1f lap=%d pit_lap=%d mode=%s sp=%.1f" % [k.nick, t, k.lap, k.pit_lap, k.mode, k.sp])
 		if k.serviced:
 			if k.pit_t < 0.0:
 				k.boost = 1.5
@@ -822,7 +834,7 @@ func _laps(k: Kart, i: int, p: Vector2) -> float:
 
 func lap_done(k: Kart) -> void:
 	if k.fuel_line > 0.0 and k.fuel_line > k.fuel + 3.0:
-		k.fuel_lap = k.fuel_line - k.fuel
+		k.fuel_lap = maxf(k.fuel_lap, k.fuel_line - k.fuel)
 	k.fuel_line = k.fuel
 	if k.lap >= 2 and not k.skip_time:
 		k.last = t - k.lap_start
@@ -1049,7 +1061,7 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 	if T.pit != null and k.path == T and k.mode == "race" and not k.done and k.lap >= 1 and k.lap < laps:
 		var de := fposmod(T.pit.s0 - k.s, T.L)
 		var per_lap := k.fuel_lap if k.fuel_lap > 0.0 else 100.0 / laps_per_tank
-		if de > 60.0 and de < 170.0 and (k.fuel < maxf(25.0, per_lap * 1.18) or k.dmg > 55.0 or needs_stop):
+		if de > 60.0 and de < 170.0 and (k.fuel < maxf(25.0, per_lap * 1.3 + 4.0) or k.dmg > 55.0 or needs_stop):
 			k.mode = "pit"
 			k.route = T.pit
 			if OS.get_environment("DBG") != "": print("%s PIT-Plan t=%.1f s=%.0f fuel=%.0f lap=%d" % [k.nick, t, k.s, k.fuel, k.lap])
@@ -1094,6 +1106,8 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 		if de2 < 170.0:
 			k.lane = T.pit_side * 4.0
 			tsp = minf(tsp, sqrt(22.0 * 22.0 + 2.0 * BRK * 0.5 * maxf(0.0, de2 - 10.0)))
+	if obst != null:
+		tsp = obst.ai_limit(k, tsp)
 	var look := 7.0 + sp_now * 0.32
 	var tp := route_point(k, look)
 	var tgt: Vector2 = tp[0]
@@ -1106,10 +1120,17 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 		tsp = minf(tsp, PITLIM if k.in_pit or tpath.is_pit else tsp)
 		if k.path.is_pit and not k.serviced and k.pit_lap < laps:
 			var dbox := T.pit_box_s - k.bs
-			if dbox > -3.0:
-				tsp = minf(tsp, maxf(0.0, dbox * 1.1))
-				if dbox < 1.5:
+			if dbox > -5.5:
+				tsp = minf(tsp, sqrt(2.0 * 7.0 * maxf(0.0, dbox - 0.8)))
+				if dbox < 1.0:
 					tsp = 0.0
+	if k.path.is_pit:
+		# in der Boxengasse nicht auf den Vordermann auffahren
+		for o2 in karts:
+			if o2 != k and o2.path == k.path:
+				var gap: float = o2.bs - k.bs
+				if gap > 0.0 and gap < 16.0:
+					tsp = minf(tsp, maxf(0.0, (gap - 5.5) * 1.6))
 	if k.done:
 		tsp *= 0.6
 	if rng.randf() < dt * 0.3:
@@ -1118,7 +1139,7 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 	o["st"] = clampf(da2 * 2.6, -1.0, 1.0)
 	if k.sp < tsp:
 		o["th"] = 1.0
-	elif k.sp > tsp + 1.5:
+	elif k.sp > tsp + (0.3 if k.path.is_pit else 1.5):
 		o["br"] = clampf((k.sp - tsp) / 6.0, 0.4, 1.0)
 	# Driften in engen Kurven (gibt Mini-Turbo)
 	if curv > 0.9 and k.sp > 18.0 and k.skill > 0.96:
@@ -1211,6 +1232,8 @@ func _process(delta: float) -> void:
 	for sh in shots:
 		sh.node.position = Vector3(sh.pos.x, sh.path.height_at(sh.pos, sh.ti) + 0.7, sh.pos.y)
 	pit_block.visible = me.lap >= laps and not me.done
+	if obst != null:
+		obst.update_nodes(t)
 	# Verfolgerkamera
 	if me.spin <= 0.0 and me.strand <= 0.0 and me.fall <= 0.0:
 		var yaw_target := me.a if me.sp >= -1.0 else me.a
@@ -1574,9 +1597,35 @@ func cam_underwater() -> bool:
 	return T.WATER[me.ti] and cam_pos.y < T.WATER_Y[me.ti]
 
 
+## Tageszeit/Wetter als Layout-Werte: "time_of_day" und "weather" für den Grafik-Teil,
+## dazu einfache Himmels- und Sonnenwerte, damit es auch ohne eigene Grafik-Umsetzung passt.
+static func weather_layout(base: Dictionary, w: String) -> Dictionary:
+	var L := base.duplicate()
+	L["weather"] = "regen" if w == "regen" else "klar"
+	L["time_of_day"] = {"abend": "abend", "nacht": "nacht"}.get(w, "tag")
+	match w:
+		"abend":
+			L["sky"] = "3a4f8a"
+			L["horizon"] = "f0a86a"
+			L["sun"] = -9.0
+			L["sun_energy"] = 0.9
+		"nacht":
+			L["sky"] = "060b1c"
+			L["horizon"] = "1b2742"
+			L["sun"] = -50.0
+			L["sun_energy"] = 0.12
+			L["night"] = true
+		"regen":
+			L["sky"] = "4d5966"
+			L["horizon"] = "8d98a3"
+			L["sun_energy"] = 0.45
+	return L
+
+
 func build_world() -> void:
 	# Licht, Himmel, Spiegelungen pro Strecke (siehe visuals.gd)
-	Visuals.setup_environment(self, T.layout)
+	env_layout = weather_layout(T.layout, weather)
+	Visuals.setup_environment(self, env_layout)
 
 	# Boden
 	var ground := PlaneMesh.new()
@@ -1615,6 +1664,8 @@ func build_world() -> void:
 	var scen := Scenery.build(self, T)
 	# Häuser, Container, Leitplanken, Laternen usw. aus den Bausätzen (siehe dressing.gd)
 	Dressing.build(self, T, scen)
+
+	obst = Obstacles.new(self, T)
 
 	# Überraschungsboxen: drei Reihen à vier
 	var bm := mat(Color(0.1, 0.76, 0.79, 0.85), 0.2, 0.0, 1.2)
