@@ -121,7 +121,30 @@ func _railcar(len: float, x: float, body: Color, stripe: Color, front: int) -> v
 	var h := 3.6
 	_box(Vector3(len, h, w), Vector3(x, 0.9 + h * 0.5, 0), _paint(body))
 	_box(Vector3(len, 0.35, w + 0.02), Vector3(x, 1.6, 0), _paint(stripe, 0.4, 0.2))
-	_box(Vector3(len - 0.4, 0.25, w - 0.6), Vector3(x, 0.9 + h + 0.12, 0), _paint(Color(0.55, 0.57, 0.6), 0.6, 0.5))
+	# gewölbtes Dach statt flacher Platte
+	var roof := CylinderMesh.new()
+	roof.top_radius = w * 0.5
+	roof.bottom_radius = w * 0.5
+	roof.height = len - (1.6 if front != 0 else 0.0)
+	roof.radial_segments = 24
+	var rm := MeshInstance3D.new()
+	rm.mesh = roof
+	rm.material_override = _paint(body.darkened(0.08))
+	rm.rotation.z = PI / 2.0
+	rm.scale = Vector3(0.28, 1.0, 1.0)   # nach Drehung: Y-Achse des Zylinders liegt in X, Höhe gestaucht
+	rm.position = Vector3(x - front * 0.8, 0.9 + h, 0)
+	add_child(rm)
+	# Klimageräte
+	for ax: float in [-len * 0.25, len * 0.2]:
+		_box(Vector3(2.2, 0.35, 1.4), Vector3(x + ax, 0.9 + h + 0.35, 0), _paint(Color(0.55, 0.57, 0.6), 0.6, 0.5))
+	# Türen (dunkle Fugen + Glas)
+	for dx: float in [-len * 0.3, len * 0.3]:
+		for sd: float in [-1.0, 1.0]:
+			_box(Vector3(1.3, 2.3, 0.03), Vector3(x + dx, 2.15, sd * (w * 0.5 + 0.02)), _paint(body.darkened(0.18)))
+			_box(Vector3(0.5, 0.9, 0.02), Vector3(x + dx - 0.3, 2.7, sd * (w * 0.5 + 0.04)), _glass())
+			_box(Vector3(0.5, 0.9, 0.02), Vector3(x + dx + 0.3, 2.7, sd * (w * 0.5 + 0.04)), _glass())
+	# Schürze unten
+	_box(Vector3(len, 0.35, w - 0.1), Vector3(x, 1.05, 0), _paint(body.darkened(0.35), 0.6, 0.3))
 	_windows(len - 3.0, x, 3.2, 1.1, w * 0.5, int(len / 2.2))
 	# Drehgestelle
 	for bx: float in [-len * 0.32, len * 0.32]:
@@ -129,8 +152,21 @@ func _railcar(len: float, x: float, body: Color, stripe: Color, front: int) -> v
 		for wx: float in [-0.9, 0.9]:
 			for s: float in [-1.0, 1.0]:
 				_wheel(Vector3(x + bx + wx, 0.5, s * 1.2), 0.45, 0.2)
-	# Front: Scheibe und Lichter
+	# Front: schräge Nase mit Scheibe und Lichtern
 	if front != 0:
+		var nose := PrismMesh.new()
+		nose.size = Vector3(1.8, h * 0.7, w)
+		nose.left_to_right = 0.0 if front > 0 else 1.0
+		var nm := MeshInstance3D.new()
+		nm.mesh = nose
+		nm.material_override = _paint(body)
+		nm.position = Vector3(x + front * (len * 0.5 + 0.9), 0.9 + h * 0.35, 0)
+		add_child(nm)
+		_box(Vector3(1.8, 0.35, w + 0.02), Vector3(x + front * (len * 0.5 + 0.9), 1.6, 0), _paint(stripe, 0.4, 0.2))
+		# Stromabnehmer auf dem Führerwagen
+		var pa := _box(Vector3(1.8, 0.06, 0.06), Vector3(x - front * 2.0, 0.9 + h + 0.95, 0), _dark())
+		pa.rotation.z = 0.45 * front
+		_box(Vector3(0.2, 0.06, 1.8), Vector3(x - front * 1.2, 0.9 + h + 1.35, 0), _dark())
 		var fx := x + front * len * 0.5
 		_box(Vector3(0.06, 1.3, w - 0.5), Vector3(fx + front * 0.01, 3.3, 0), _glass())
 		for s: float in [-1.0, 1.0]:
@@ -227,7 +263,35 @@ func _barrier() -> void:
 		add_child(b)
 
 
+var _dust: GPUParticles3D
+const ROCK_R := 1.7
+
+
+## obstacles.gd dreht den ganzen Knoten um seinen Bodenpunkt (rotation.z = Rollwinkel).
+## Hier wird das so ausgeglichen, dass der Stein um seinen Mittelpunkt rollt und leicht hüpft.
+func _process(_delta: float) -> void:
+	if kind != "felsbrocken" or Engine.is_editor_hint():
+		return
+	var par := get_parent() as Node3D
+	if par == null:
+		return
+	var r := par.rotation.z
+	var rz := Basis(Vector3(0, 0, 1), r)
+	var hop := absf(sin(r * 1.3)) * 0.25
+	var t_up := Transform3D(Basis.IDENTITY, Vector3(0, ROCK_R + hop, 0))
+	var t_dn := Transform3D(Basis.IDENTITY, Vector3(0, -ROCK_R, 0))
+	transform = Transform3D(Basis.IDENTITY, _pos0) * Transform3D(rz.inverse(), Vector3.ZERO) * t_up * Transform3D(rz, Vector3.ZERO) * t_dn
+	if _dust:
+		_dust.global_position = par.global_position + Vector3(0, 0.2, 0)
+		_dust.emitting = par.visible
+
+
+var _pos0 := Vector3.ZERO
+
 func _rock() -> void:
+	_pos0 = position
+	set_process(true)
+	_rock_dust()
 	var path := "res://assets/scenery/rock_1.glb"
 	if ResourceLoader.exists(path):
 		var r: Node3D = load(path).instantiate()
@@ -246,6 +310,47 @@ func _rock() -> void:
 		mi.material_override = _paint(Color("7a6a58"), 0.95, 0.0)
 		mi.position = Vector3(0, 1.7, 0)
 		add_child(mi)
+
+
+func _rock_dust() -> void:
+	_dust = GPUParticles3D.new()
+	_dust.top_level = true
+	_dust.amount = 60
+	_dust.lifetime = 1.6
+	_dust.local_coords = false
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 1.0
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 70.0
+	pm.initial_velocity_min = 0.5
+	pm.initial_velocity_max = 2.0
+	pm.gravity = Vector3(0, -0.6, 0)
+	pm.scale_min = 0.8
+	pm.scale_max = 1.8
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.72, 0.64, 0.54, 0.55))
+	grad.set_color(1, Color(0.72, 0.64, 0.54, 0.0))
+	var gt := GradientTexture1D.new()
+	gt.gradient = grad
+	pm.color_ramp = gt
+	_dust.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(1.6, 1.6)
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	for x in 32:
+		for y in 32:
+			var d := Vector2(x - 15.5, y - 15.5).length() / 16.0
+			img.set_pixel(x, y, Color(1, 1, 1, clampf(1.0 - d, 0.0, 1.0) ** 2))
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	q.material = m
+	_dust.draw_pass_1 = q
+	add_child(_dust)
 
 
 func _aabb(n: Node) -> AABB:
