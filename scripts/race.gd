@@ -912,6 +912,34 @@ func lap_done(k: Kart) -> void:
 		say(k, "Runde %d  ·  %s" % [k.lap, fmt(k.last)], 1.4)
 
 
+## Halbe Fahrzeugmaße (Länge, Breite) für die Kollision: Autos ca. 4,4 × 2,0 m, Motorrad 2,2 × 0,8 m
+func half_size(k: Kart) -> Vector2:
+	return Vector2(1.1, 0.42) if Vehicles.LIST[k.veh]["type"] == "motorrad" else Vector2(2.2, 1.0)
+
+
+## Überlappung zweier gedrehter Rechtecke (Trennachsen-Test). Gibt [Tiefe, Richtung A->B] zurück, Tiefe <= 0 = frei.
+func obb_overlap(A: Kart, B: Kart) -> Array:
+	var ha := half_size(A)
+	var hb := half_size(B)
+	var fa := Vector2(cos(A.a), sin(A.a))
+	var fb := Vector2(cos(B.a), sin(B.a))
+	var axes := [fa, Vector2(-fa.y, fa.x), fb, Vector2(-fb.y, fb.x)]
+	var d := B.pos - A.pos
+	var best := 1e9
+	var bn := Vector2.ZERO
+	for ax: Vector2 in axes:
+		var ra := ha.x * absf(fa.dot(ax)) + ha.y * absf(Vector2(-fa.y, fa.x).dot(ax))
+		var rb := hb.x * absf(fb.dot(ax)) + hb.y * absf(Vector2(-fb.y, fb.x).dot(ax))
+		var dist := d.dot(ax)
+		var o := ra + rb - absf(dist)
+		if o <= 0.0:
+			return [0.0, Vector2.ZERO]
+		if o < best:
+			best = o
+			bn = ax * (1.0 if dist >= 0.0 else -1.0)
+	return [best, bn]
+
+
 func collide() -> void:
 	for ai in karts.size():
 		for bi in range(ai + 1, karts.size()):
@@ -919,18 +947,26 @@ func collide() -> void:
 			var B := karts[bi]
 			if A.ghost > 0.0 or B.ghost > 0.0 or A.strand > 0.0 or B.strand > 0.0 or air(A) or air(B):
 				continue
-			var dv := B.pos - A.pos
-			var d := dv.length()
-			if d < 2.0 * R and d > 0.0:
-				var n := dv / d
-				var ov := (2.0 * R - d) / 2.0
-				if not A.hold:
-					A.pos -= n * ov
-				if not B.hold:
-					B.pos += n * ov
+			if A.pos.distance_squared_to(B.pos) > 36.0:
+				continue
+			# andere Ebene (Brücke über Straße): keine Berührung
+			if absf(A.path.H[A.ti] - B.path.H[B.ti]) > 2.5:
+				continue
+			var ov_r := obb_overlap(A, B)
+			var depth: float = ov_r[0]
+			if depth > 0.0:
+				var n: Vector2 = ov_r[1]
+				var wa0: float = A.vs.get("weight", 1.0)
+				var wb0: float = B.vs.get("weight", 1.0)
+				# vollständig auseinanderschieben, schwerere Fahrzeuge bewegen sich weniger
+				var sa := 0.0 if A.hold else wb0 / (wa0 + wb0)
+				var sb := 0.0 if B.hold else wa0 / (wa0 + wb0)
+				if sa + sb > 0.0:
+					A.pos -= n * depth * sa / (sa + sb)
+					B.pos += n * depth * sb / (sa + sb)
 				var rv := (B.vel - A.vel).dot(n)
 				if rv < 0.0:
-					var im := -1.3 * rv / 2.0
+					var im := -1.25 * rv / 2.0
 					var wa: float = A.vs.get("weight", 1.0)
 					var wb: float = B.vs.get("weight", 1.0)
 					A.vel -= n * im * 2.0 * wb / (wa + wb)
@@ -941,7 +977,7 @@ func collide() -> void:
 					if dm > 0.0:
 						hit(A, dm, 0.0)
 						hit(B, dm, 0.0)
-						burst(A.pos + n * R, 0.7, Color("ffd27a"), 10)
+						burst((A.pos + B.pos) * 0.5, 0.7, Color("ffd27a"), 10)
 
 
 # ---------- Gadgets ----------
