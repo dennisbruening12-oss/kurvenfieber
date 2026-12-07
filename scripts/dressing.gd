@@ -46,6 +46,7 @@ func _run() -> void:
 		_chalets()
 	if bname == "kueste":
 		_palms()
+	_branches()
 	_flush()
 	Edges.build(race, T, S)
 	Grass.build(race, T, S, placed)
@@ -587,3 +588,132 @@ func _palms() -> void:
 				continue
 			var y := S.height(c.x, c.y) if S != null else T.H[i]
 			_add_batch("race", palms[rng.randi() % palms.size()], _xf(c, y - 0.2, rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.45, 0.65)))
+
+
+# ---------- Abkürzungen: Scheune über Holzabschnitten, Sichtschutz an der Einfahrt ----------
+func _branches() -> void:
+	for b: Track in T.branches:
+		_barn_over(b)
+		_hide_entry(b)
+
+
+## Holz-Abschnitt einer Abkürzung = Durchfahrt durch eine Scheune (Bretterwände + Satteldach)
+func _barn_over(b: Track) -> void:
+	var holz := Track.SURF_NAMES.find("holz")
+	var ids: Array[int] = []
+	for i in b.N:
+		if b.SURFI[i] == holz:
+			ids.append(i)
+	if ids.size() < 3:
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := b.hw + 1.2
+	var wall_h := 4.4
+	var ridge := 7.2
+	# Querschnitt von links unten über den Giebel nach rechts unten
+	var prof: Array[Vector2] = [Vector2(-w, -0.3), Vector2(-w, wall_h), Vector2(-w - 0.8, wall_h - 0.4), Vector2(0.0, ridge),
+		Vector2(w + 0.8, wall_h - 0.4), Vector2(w, wall_h), Vector2(w, -0.3)]
+	var cols: Array[Color] = [Color("7a4f2e"), Color("5b3a22"), Color("6e6a64"), Color("6e6a64"), Color("5b3a22"), Color("7a4f2e")]
+	for n in ids.size() - 1:
+		var i0: int = ids[n]
+		var i1: int = ids[n + 1]
+		for k in prof.size() - 1:
+			if k == 1 or k == 4:
+				continue   # Traufkante innen überspringen (Dachüberstand ist eigene Fläche)
+			var a0 := _bp(b, i0, prof[k])
+			var a1 := _bp(b, i0, prof[k + 1])
+			var c0 := _bp(b, i1, prof[k])
+			var c1 := _bp(b, i1, prof[k + 1])
+			st.set_color(cols[k].darkened(0.08 if (i0 / 2) % 2 == 0 else 0.0))
+			st.set_normal((a1 - a0).cross(c0 - a0).normalized())
+			for v: Vector3 in [a0, c0, a1, a1, c0, c1]:
+				st.add_vertex(v)
+	# Giebelwände an beiden Enden oberhalb der Durchfahrt
+	for e: int in [ids[0], ids[ids.size() - 1]]:
+		var g0 := _bp(b, e, Vector2(-w, wall_h))
+		var g1 := _bp(b, e, Vector2(w, wall_h))
+		var g2 := _bp(b, e, Vector2(0.0, ridge))
+		st.set_color(Color("6b4428"))
+		st.set_normal((g1 - g0).cross(g2 - g0).normalized())
+		for v: Vector3 in [g0, g1, g2]:
+			st.add_vertex(v)
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = Visuals._noise_tex("wood_a", 0.08, 3, false, 0.0, Visuals._ramp(Color(0.75, 0.68, 0.6), Color(1.0, 0.95, 0.9)))
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(0.4, 0.1, 0.4)
+	m.roughness = 0.9
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.add_to_group("dressing")
+	mi.add_to_group("branch_barn")
+	race.add_child(mi)
+
+
+func _bp(pth: Track, i: int, o: Vector2) -> Vector3:
+	var p := pth.P[i] + pth.normal_at(i) * o.x
+	return Vector3(p.x, pth.H[i] + o.y, p.y)
+
+
+## Sichtschutz vor der Einfahrt einer Abkürzung: Hütte/Fels/Bäume/Hecke auf der Abzweig-Seite,
+## damit die Abkürzung erst im letzten Moment zu sehen ist
+func _hide_entry(b: Track) -> void:
+	if b.N < 8:
+		return
+	var i0 := T.idx_at(b.s0)
+	var probe: Vector2 = b.P[mini(12, b.N - 1)] - T.P[i0]
+	var side := signf(probe.dot(T.normal_at(i0)))
+	if side == 0.0:
+		return
+	for d: float in [-9.0, -17.0, -25.0]:
+		var i := T.idx_at(fposmod(b.s0 + d, T.L))
+		var off := Track.HW + 5.0 + rng.randf_range(0.0, 2.0)
+		var c := T.P[i] + T.normal_at(i) * side * off
+		if road_dist(c) < Track.HW + 3.0:
+			continue
+		var y := (S.height(c.x, c.y) if S != null else T.H[i]) - 0.2
+		var yaw := _yaw(T, i)
+		match bname:
+			"alpin", "wald", "hochgebirge":
+				if d == -17.0 and road_dist(c) > Track.HW + 4.5:
+					var mi := MeshInstance3D.new()
+					mi.mesh = Chalet.mesh(2 if bname != "wald" else 0)
+					mi.transform = _xf(c + T.normal_at(i) * side * 2.0, y, yaw)
+					mi.add_to_group("dressing")
+					race.add_child(mi)
+					placed.append([c, 5.0])
+				else:
+					_entry_trees(c, y)
+			"canyon":
+				_entry_rock(c, y, 3.2)
+			_:
+				_entry_trees(c, y)
+
+
+func _entry_trees(c: Vector2, y: float) -> void:
+	var pines := Props.names("pine", "Pine_Sylvestris")
+	if pines.is_empty():
+		_entry_rock(c, y, 2.0)
+		return
+	for k in 3:
+		var q := c + Vector2(rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5))
+		var sc := rng.randf_range(0.8, 1.15)
+		_add_batch("pine", pines[rng.randi() % pines.size()], _xf(q, y, rng.randf() * TAU, Vector3.ONE * sc))
+
+
+func _entry_rock(c: Vector2, y: float, size: float) -> void:
+	if not ResourceLoader.exists(Scenery.ROCK_PATH):
+		return
+	var root: Node3D = (load(Scenery.ROCK_PATH) as PackedScene).instantiate()
+	var ext := 1.6
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var bb := mi.mesh.get_aabb()
+		ext = maxf(bb.size.x, bb.size.z) * maxf(mi.scale.x, 0.001)
+		break
+	var sc := size / maxf(ext, 0.01)
+	root.transform = _xf(c, y - size * 0.25, rng.randf() * TAU, Vector3(sc * 2.2, sc * 1.6, sc * 2.0))
+	root.add_to_group("dressing")
+	race.add_child(root)

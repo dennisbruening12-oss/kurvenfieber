@@ -411,7 +411,8 @@ static func _paint_bike(car: Node3D, col: Color) -> void:
 
 # ---------- Skins ----------
 const SKIN_SHADER := "res://shaders/car_skin.gdshader"
-const PATTERNS := {"rennstreifen": 1, "karo": 2, "camo": 3, "zickzack": 4, "flammen": 5, "sterne": 6, "streifen": 7}
+const PATTERNS := {"rennstreifen": 1, "karo": 2, "camo": 3, "zickzack": 4, "flammen": 5, "sterne": 6, "streifen": 7,
+	"graffiti": 8, "spritzer": 9, "blitze": 10, "punkte": 11, "waben": 12, "carbon": 13, "verlauf": 14, "tribal": 15, "pixel": 16, "wellen": 17}
 ## Finish: [metallic, rauheit, klarlack, perleffekt]
 const FINISH := {"glanz": [0.5, 0.24, 1.0, 0.0], "matt": [0.05, 0.72, 0.0, 0.0], "metallic": [0.85, 0.32, 0.8, 0.0],
 	"perl": [0.5, 0.2, 1.0, 1.0], "chrom": [1.0, 0.07, 0.4, 0.0]}
