@@ -416,7 +416,7 @@ func step(dt: float) -> void:
 				continue
 			if k.hop and k.hy > o.y + 0.8:
 				continue   # drübergesprungen
-			if o.kind == "nagelband" and k.slow <= 0.0 and absf((k.pos - o.pos).dot(Vector2(cos(o.a), sin(o.a)))) < 1.4 and absf((k.pos - o.pos).dot(Vector2(-sin(o.a), cos(o.a)))) < 3.6:
+			if o.kind == "nagelband" and k.slow <= 0.0 and absf((k.pos - o.pos).dot(Vector2(cos(o.a), sin(o.a)))) < 1.4 and absf((k.pos - o.pos).dot(Vector2(-sin(o.a), cos(o.a)))) < 2.8:
 				if k.shield > 0.0:
 					hit(k, 0.0, 0.0)
 				else:
@@ -995,6 +995,7 @@ func track_upd(k: Kart, dt: float) -> void:
 	if ((fall_d > 0.0 and d > fall_d) or pth.GAP[i]) and k.fall <= 0.0 and not k.hop and (k.ghost <= 0.0 or pth.GAP[i]):
 		k.fall = 1.3
 		k.falls += 1
+		if OS.get_environment("DBG") != "": print("%s STURZ t=%.1f s=%.0f sp=%.1f gap=%s lat=%.1f hop=%s jumps=%d" % [k.nick, t, k.s, k.sp, pth.GAP[i], lat, k.hop, k.jumps])
 		k.drift = false
 		if not pth.GAP[i]:
 			k.vel = nrm * signf(lat) * maxf(4.0, k.vel.length() * 0.5)
@@ -1272,7 +1273,10 @@ func use_item(k: Kart) -> void:
 			o2.node = Node3D.new()
 			o2.node.position = Vector3(o2.pos.x, o2.y, o2.pos.y)
 			o2.node.rotation.y = -k.a
-			if k.item == "nagelband":
+			var scp := "res://assets/props/%s.tscn" % k.item
+			if ResourceLoader.exists(scp):
+				o2.node.add_child((load(scp) as PackedScene).instantiate())
+			elif k.item == "nagelband":
 				var sm := mat(Color("b9bcc6"), 0.35, 0.8)
 				o2.node.add_child(mesh_inst(_box(0.5, 0.06, 7.0), mat(Color("2a2a30"), 0.6), Vector3(0, 0.03, 0)))
 				for q in 9:

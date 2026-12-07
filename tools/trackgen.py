@@ -31,6 +31,53 @@ def AUTO(r, **o):
     return ("AUTO", float(r), 0.0, o)
 
 
+def P(x, y, r=20.0, **o):
+    """Wegpunkt für poly(): Ecke mit Radius r, Optionen gelten für Ecke und das folgende Teilstück."""
+    return (float(x), float(y), float(r), o)
+
+
+def poly(pts):
+    """Rundkurs aus Wegpunkten: gerade Teilstücke, an jedem Punkt ein Bogen mit Radius r (tangential).
+    Punkt 0 ist der Start (keine Ecke): der letzte Punkt, Punkt 0 und Punkt 1 müssen auf einer Linie liegen.
+    Gibt Schildkröten-Segmente zurück, Start bei (x0, y0) mit Richtung zu Punkt 1 (siehe start_of)."""
+    n = len(pts)
+    segs = []
+    def dirv(a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        l = math.hypot(dx, dy)
+        return dx / l, dy / l, l
+    tl = [0.0] * n
+    turn = [0.0] * n
+    for i in range(1, n):
+        a, b, c = pts[i - 1], pts[i], pts[(i + 1) % n]
+        d0 = dirv(a, b)
+        d1 = dirv(b, c)
+        cr = d0[0] * d1[1] - d0[1] * d1[0]
+        dt = math.atan2(cr, d0[0] * d1[0] + d0[1] * d1[1])
+        turn[i] = dt
+        tl[i] = b[2] * math.tan(abs(dt) / 2)
+    for i in range(n):
+        a, b = pts[i], pts[(i + 1) % n]
+        l = dirv(a, b)[2] - tl[i] - (tl[(i + 1) % n] if (i + 1) % n != 0 else 0.0)
+        if l < -0.01:
+            raise ValueError("Wegpunkte %d-%d zu nah für die Radien (%.1f m fehlen)" % (i, (i + 1) % n, -l))
+        o = dict(a[3])
+        o.pop("corner", None)
+        oc = dict(a[3].get("corner", {}))
+        if i > 0 and abs(turn[i]) > 1e-4:
+            co = {k: v for k, v in a[3].items() if k not in ("mark", "mark0", "corner", "h")}
+            co.update(oc)
+            segs.append(("R" if turn[i] > 0 else "L", a[2], math.degrees(abs(turn[i])), co))
+        if l > 0.01:
+            segs.append(("S", l, 0.0, o))
+    return segs
+
+
+def start_of(pts):
+    d = math.degrees(math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]))
+    return (pts[0][0], pts[0][1], d)
+
+
 def resolve_auto(x, y, hdg_deg, segs, tx, ty, thdg):
     """Ersetzt ein AUTO-Segment durch Gerade + Bogen + Gerade, sodass Ziel-Pose erreicht wird."""
     k = [i for i, sg in enumerate(segs) if sg[0] == "AUTO"]
@@ -229,7 +276,7 @@ def build(t):
     P = resample(pts, d)
     Lm = d[-1]
     mk = marks(fr)
-    out = {k: v for k, v in t.items() if k not in ("segs", "start", "branch_defs", "pit_def", "pads_def", "boxes_def", "obst_def", "jumps_def", "traps_def")}
+    out = {k: v for k, v in t.items() if k not in ("segs", "start", "branch_defs", "pit_def", "pads_def", "boxes_def", "obst_def", "jumps_def", "traps_def", "wp")}
     out["pts"] = [[round(p[0], 2), round(p[1], 2)] for p in P]
     out["profile"] = profile(fr)
     out["surface"] = ranges(fr, "surf", "asphalt")
@@ -327,6 +374,40 @@ def build(t):
     return out, rep, info, fr, d
 
 
+def lint(out):
+    """Prüft, ob Boxen/Panels/Fallen/Hindernisse auf Schanzen, Lücken, Kanonen oder offenen Kanten liegen."""
+    Lm = out["length"]
+    msgs = []
+    busy = []
+    for j in out.get("jumps", []):
+        a = j["at"] * Lm
+        busy.append((a - 6, a + j["len"] + j.get("gap", 0.0) + 12, "Schanze"))
+    for c in out.get("cannons", []):
+        busy.append((c[0] * Lm - 10, c[1] * Lm + 10, "Kanone"))
+    def near(f, what):
+        m = (f * Lm) % Lm
+        for a, b, nm in busy:
+            for off in (0, Lm, -Lm):
+                if a <= m + off <= b:
+                    msgs.append("%s bei %.0f m liegt auf %s" % (what, m, nm))
+                    return
+    for b in out.get("boxes", []):
+        near(b, "Geschenke")
+    for p in out.get("pads", []):
+        near(p[0], "Panel")
+    for o in out.get("obstacles", []):
+        near(o["at"], o["kind"])
+    for tr in out.get("traps", []):
+        near(tr["at"], "Falle " + tr["kind"])
+        for f0, f1, l, r in out["bounds"]:
+            if f0 <= tr["at"] <= f1:
+                side = r if tr["side"] > 0 else l
+                if side in ("offen", "wasser", "feld", "strand"):
+                    msgs.append("Falle %s bei %.0f m an Rand '%s'" % (tr["kind"], tr["at"] * Lm, side))
+    st = sorted(set(round(x[0] * Lm) for x in [[j["at"]] for j in out.get("jumps", [])]))
+    return msgs
+
+
 def check(out):
     """Mindestabstand nicht benachbarter Abschnitte (gleiche Höhe)."""
     P = out["pts"]
@@ -378,7 +459,8 @@ def plot(out, path):
     for f0, f1 in out["tunnels"]:
         seg = P[int(f0 * n):int(f1 * n) + 1]
         ax.plot([p[0] for p in seg], [p[1] for p in seg], color="k", lw=8, alpha=0.4)
-    for f0, f1, _ in out["water"]:
+    for wd in out["water"]:
+        f0, f1 = wd[0], wd[1]
         seg = P[int(f0 * n):int(f1 * n) + 1]
         ax.plot([p[0] for p in seg], [p[1] for p in seg], color="b", lw=10, alpha=0.3)
     for f0, f1, _ in out["cannons"]:
@@ -442,6 +524,8 @@ def main():
         out, rep, info, fr, d = build(t)
         w, mr = check(out)
         print(rep)
+        for msg in lint(out):
+            print("  WARNUNG: " + msg)
         for s in info:
             print(s)
         print("  engster Abstand %.1f m bei %.2f / %.2f, kleinster Radius %.1f m bei %.2f" % (w[0], w[1], w[2], mr[0], mr[1]))

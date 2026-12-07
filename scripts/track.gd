@@ -275,7 +275,7 @@ func _fill(d: Dictionary) -> void:
 			var u := fposmod(SS[i] - js0, L)
 			if u <= js1 - js0:
 				jh = float(jd["h"]) * u / maxf(1.0, js1 - js0)
-			elif float(jd.get("gap", 0.0)) > 0.0 and u > js1 - js0 + 1.0 and u < js1 - js0 + float(jd["gap"]) - 1.0:
+			elif float(jd.get("gap", 0.0)) > 0.0 and u > js1 - js0 + 4.0 and u < js1 - js0 + float(jd["gap"]) + 2.0:
 				gap = true
 		JUMP.append(jh)
 		GAP.append(gap)
