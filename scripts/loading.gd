@@ -38,6 +38,7 @@ func _build(title: String, sub: String, track_id: String) -> void:
 	var cands := ["res://assets/ui/loading.png"]
 	if track_id != "":
 		cands.push_front("res://assets/ui/loading_%s.png" % track_id)
+		cands.push_front("res://assets/ui/loading_%s.jpg" % track_id)
 	for c in cands:
 		if ResourceLoader.exists(c):
 			p = c

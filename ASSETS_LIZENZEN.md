@@ -67,10 +67,11 @@ Vor dem Release: zu jeder Zeile oben die genaue CGTrader-URL und den Autor aus d
 | Regen-Effekt in scripts/visuals.gd | Partikel | prozedural |
 | assets/obstacles/trap_*.tscn, trap_model.gd | Fallen: Baugerüst, Baum, Container-Stapel, Werbetafel | prozedural; Baum nutzt maple.glb (CGTrader-Abo), Werbetafel mit fiktiver Werbung |
 | assets/props/boostpad.tscn, giftbox.tscn, nagelband.tscn, nebel.tscn, pickup_model.gd, shaders/boostpad.gdshader | Boost-Panel, Geschenkbox, Nagelband, Nebelwand | prozedural |
-| assets/ui/items/*.png (tools/item_icons.py) | 13 Geschenk-Symbole | selbst gezeichnet per Skript |
+| assets/ui/items/*.png (tools/item_icons.py) | 15 Geschenk-Symbole | selbst gezeichnet per Skript |
 | scripts/chalet.gd | Almhütten, Chalets, Scheunen | prozedural |
 | assets/ui/logo.png (tools/logo.py) | Logo-Schriftzug "KURVENFIEBER" | per Skript aus Schrift Exo 2 (OFL) |
-| assets/ui/tracks/*.jpg | Streckenbilder für Menü, Ladebildschirm, Siegerehrung | Screenshots aus dem Spiel |
+| assets/ui/tracks/*.jpg, assets/ui/loading_*.jpg (tools/track_images.py) | Streckenbilder für Menü, Ladebildschirm, Siegerehrung | Screenshots aus dem Spiel |
+| shaders/car_skin.gdshader | Lackmuster und Finish der Skins | prozedural |
 | assets/sfx/beep_kurz.wav, beep_lang.wav, mond_whoosh.wav | Countdown-Töne, Mond-Abstieg | synthetisiert per Skript |
 
 ## KI-Audio über idea.ai (ElevenLabs, erzeugt 07.12.2026)

@@ -272,7 +272,7 @@ func _refresh_car() -> void:
 	car_body = Node3D.new()
 	car_pivot.add_child(car_body)
 	var v: Dictionary = Vehicles.LIST[Game.vehicle]
-	if not Visuals.make_car(car_body, Game.paint, v["model"]):
+	if not Visuals.make_car(car_body, Game.paint, v["model"], Game.equipped):
 		# Platzhalter, falls kein Modell vorhanden ist
 		var m := StandardMaterial3D.new()
 		m.albedo_color = Game.paint

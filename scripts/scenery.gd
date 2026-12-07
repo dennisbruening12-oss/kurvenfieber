@@ -412,7 +412,7 @@ func _terrain_mesh() -> void:
 	for k in nx * nz:
 		if dist[k] < CORRIDOR + 30.0 and (nflag[k] & F_TUNNEL) == 0 and nh[k] > -1e5 and dist[k] < 1e5:
 			var road := (nlow[k] if nlow[k] < 1e5 else nh[k])
-			var cap := road + 0.5 + maxf(0.0, dist[k] - (Track.HW + 1.5)) * 1.2
+			var cap := road - 0.25 + maxf(0.0, dist[k] - (Track.HW + 4.0)) * 1.2
 			if hgt[k] > cap:
 				hgt[k] = cap
 	var verts := PackedVector3Array()
@@ -440,7 +440,11 @@ func _terrain_mesh() -> void:
 			var c := a + nx
 			var d := c + 1
 			# Fahrbahn-Korridor freilassen, wo Gelände die Strecke verdecken würde
-			if (dist[a] < CORRIDOR or dist[b] < CORRIDOR or dist[c] < CORRIDOR or dist[d] < CORRIDOR) and maxf(maxf(hgt[a], hgt[b]), maxf(hgt[c], hgt[d])) > _road_top(a, b, c, d):
+			# (nur noch nötig, wo der Hang nicht abgesenkt wird, z. B. am Tunnel; sonst entstünden Löcher)
+			if _pokes(a) or _pokes(b) or _pokes(c) or _pokes(d):
+				continue
+			var tun := ((nflag[a] | nflag[b] | nflag[c] | nflag[d]) & F_TUNNEL) != 0
+			if tun and (dist[a] < CORRIDOR or dist[b] < CORRIDOR or dist[c] < CORRIDOR or dist[d] < CORRIDOR) and maxf(maxf(hgt[a], hgt[b]), maxf(hgt[c], hgt[d])) > _road_top(a, b, c, d):
 				continue
 			idx.append_array([a, b, c, b, d, c])
 	var arr := []
@@ -457,6 +461,14 @@ func _terrain_mesh() -> void:
 	mi.material_override = _terrain_mat()
 	mi.add_to_group("terrain")
 	parent.add_child(mi)
+
+
+## Ragt dieser Geländepunkt im Fahrbahnbereich über die Straße?
+func _pokes(k: int) -> bool:
+	if dist[k] >= Track.HW + 3.0 or dist[k] >= 1e5:
+		return false
+	var road := (nlow[k] if nlow[k] < 1e5 else nh[k])
+	return hgt[k] > road + 0.05
 
 
 ## Höchster Fahrbahnpunkt in der Nähe der vier Ecken (+1 m): darüber würde Gelände die Strecke verdecken

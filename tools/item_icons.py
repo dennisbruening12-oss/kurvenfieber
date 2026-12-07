@@ -113,6 +113,31 @@ def magnet(d):
     d.rectangle([*P(0.28, 0.66), *P(0.39, 0.78)], fill=W)
     d.rectangle([*P(0.61, 0.66), *P(0.72, 0.78)], fill=W)
 
+def jagd(d):
+    # Fadenkreuz mit Rakete: zielt auf den Führenden
+    R = (255, 70, 60, 255)
+    d.ellipse([*P(0.2, 0.2), *P(0.8, 0.8)], outline=W, width=int(S * 0.035))
+    for (x0, y0, x1, y1) in [(0.5, 0.12, 0.5, 0.3), (0.5, 0.7, 0.5, 0.88), (0.12, 0.5, 0.3, 0.5), (0.7, 0.5, 0.88, 0.5)]:
+        d.line([P(x0, y0), P(x1, y1)], fill=W, width=int(S * 0.035))
+    poly(d, [(0.5, 0.3), (0.57, 0.4), (0.57, 0.6), (0.43, 0.6), (0.43, 0.4)], fill=W)
+    poly(d, [(0.43, 0.5), (0.36, 0.63), (0.43, 0.6)], fill=W); poly(d, [(0.57, 0.5), (0.64, 0.63), (0.57, 0.6)], fill=W)
+    d.ellipse([*P(0.47, 0.41), *P(0.53, 0.47)], fill=R)
+    poly(d, [(0.45, 0.61), (0.5, 0.72), (0.55, 0.61)], fill=(255, 200, 60, 255))
+
+def geist(d):
+    # Geist mit gewelltem Saum
+    pts = [P(0.28, 0.48)]
+    for i in range(31):
+        a = math.pi + i / 30 * math.pi
+        pts.append(P(0.5 + math.cos(a) * 0.22, 0.48 + math.sin(a) * 0.26))
+    for i in range(7):
+        x = 0.72 - i * (0.44 / 6)
+        pts.append(P(x, 0.78 if i % 2 == 0 else 0.7))
+    d.polygon(pts, fill=(245, 248, 255, 255))
+    d.ellipse([*P(0.39, 0.4), *P(0.46, 0.5)], fill=D)
+    d.ellipse([*P(0.54, 0.4), *P(0.61, 0.5)], fill=D)
+    d.ellipse([*P(0.46, 0.56), *P(0.54, 0.63)], fill=D)
+
 ITEMS = {
     "rakete": ((255, 110, 70), (200, 30, 40), rakete),
     "oel": ((150, 150, 160), (60, 60, 70), oel),
@@ -127,6 +152,8 @@ ITEMS = {
     "nebel": ((150, 165, 185), (70, 85, 110), nebel),
     "feder": ((120, 230, 230), (20, 150, 160), feder),
     "magnet": ((120, 140, 255), (40, 50, 170), magnet),
+    "jagd": ((255, 90, 90), (150, 20, 50), jagd),
+    "geist": ((170, 150, 230), (70, 50, 140), geist),
 }
 
 os.makedirs(OUT, exist_ok=True)

@@ -313,7 +313,9 @@ static func grass_mat(base: Color = Color("3f8f3c")) -> StandardMaterial3D:
 
 # ---------- Fahrzeug ----------
 ## Setzt das Auto-Modell in `body` (Fahrtrichtung +X). Gibt false zurück, wenn kein Modell da ist.
-static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR) -> bool:
+## skin: {lack, reifen, spur} mit Skin-IDs aus Skins.LIST (z. B. Game.equipped); leer = einfacher Lack in col.
+static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR, skin: Dictionary = {}) -> bool:
+	_skin = skin
 	var def: Dictionary = car_def(car_id)
 	if not _car_scenes.has(car_id):
 		if not ResourceLoader.exists(def.path):
@@ -331,6 +333,7 @@ static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR) -> 
 	# Volle Detailstufe: die automatischen LODs machen die Karosserie aus Verfolgerkamera-Distanz eckig
 	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
 		mi.lod_bias = 8.0
+	_car_box(car, susp)
 	if def.paint == "shader":
 		_paint_shader(car, col)
 		return true
@@ -385,15 +388,14 @@ static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR) -> 
 
 ## Motorrad (CGTrader Sport Bike): Lackteile (SB_Paint*) in Kart-Farbe, Rest bleibt
 static func _paint_bike(car: Node3D, col: Color) -> void:
-	var main := StandardMaterial3D.new()
-	main.albedo_color = col
-	main.metallic = 0.5
-	main.roughness = 0.3
-	main.clearcoat_enabled = true
-	main.clearcoat = 1.0
-	main.clearcoat_roughness = 0.05
-	var second := main.duplicate()
-	second.albedo_color = Color(0.92, 0.92, 0.94)
+	var susp: Node = car.get_parent()
+	var lk := Skins.get_skin(str(_skin.get("lack", "")))
+	var second := StandardMaterial3D.new()
+	second.albedo_color = Color(str(lk["color2"])) if lk.has("color2") else Color(0.92, 0.92, 0.94)
+	second.metallic = 0.5
+	second.roughness = 0.3
+	second.clearcoat_enabled = true
+	second.clearcoat = 1.0
 	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		for si in mi.mesh.get_surface_count():
@@ -402,22 +404,144 @@ static func _paint_bike(car: Node3D, col: Color) -> void:
 				continue
 			var nm := m.resource_name
 			if nm.begins_with("SB_PaintBlue"):
-				mi.set_surface_override_material(si, main)
+				mi.set_surface_override_material(si, skin_paint(col, mi, susp))
 			elif nm.begins_with("SB_PaintWhite"):
 				mi.set_surface_override_material(si, second)
+
+
+# ---------- Skins ----------
+const SKIN_SHADER := "res://shaders/car_skin.gdshader"
+const PATTERNS := {"rennstreifen": 1, "karo": 2, "camo": 3, "zickzack": 4, "flammen": 5, "sterne": 6, "streifen": 7}
+## Finish: [metallic, rauheit, klarlack, perleffekt]
+const FINISH := {"glanz": [0.5, 0.24, 1.0, 0.0], "matt": [0.05, 0.72, 0.0, 0.0], "metallic": [0.85, 0.32, 0.8, 0.0],
+	"perl": [0.5, 0.2, 1.0, 1.0], "chrom": [1.0, 0.07, 0.4, 0.0]}
+static var _skin: Dictionary = {}
+static var _box_min := Vector3(-2.2, 0.0, -1.0)
+static var _box_size := Vector3(4.4, 1.4, 2.0)
+
+
+## Transformation von n bis (ohne) top, ohne dass die Knoten im Szenenbaum sein müssen
+static func _rel(n: Node, top: Node) -> Transform3D:
+	var t := Transform3D()
+	var c: Node = n
+	while c != null and c != top:
+		if c is Node3D:
+			t = (c as Node3D).transform * t
+		c = c.get_parent()
+	return t
+
+
+## Quader des Fahrzeugs im Fahrzeug-Raum (für die Muster)
+static func _car_box(car: Node3D, top: Node) -> void:
+	var bb := AABB()
+	var first := true
+	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
+		var b := _rel(mi, top) * mi.mesh.get_aabb()
+		bb = b if first else bb.merge(b)
+		first = false
+	if not first:
+		_box_min = bb.position
+		_box_size = bb.size
+
+
+## Lack-Material für ein Mesh: Farbe + Muster + Finish aus dem aktuellen Skin
+static func skin_paint(col: Color, mi: MeshInstance3D, top: Node) -> ShaderMaterial:
+	var lk := Skins.get_skin(str(_skin.get("lack", "")))
+	var m := ShaderMaterial.new()
+	m.shader = load(SKIN_SHADER)
+	m.set_shader_parameter("paint_color", col)
+	m.set_shader_parameter("color2", Color(str(lk.get("color2", "eef1f4"))))
+	m.set_shader_parameter("pattern", int(PATTERNS.get(str(lk.get("pattern", "")), 0)))
+	var f: Array = FINISH.get(str(lk.get("finish", "glanz")), FINISH["glanz"])
+	m.set_shader_parameter("metal", f[0])
+	m.set_shader_parameter("rough", f[1])
+	m.set_shader_parameter("coat", f[2])
+	m.set_shader_parameter("pearl", f[3])
+	m.set_shader_parameter("to_car", Projection(_rel(mi, top)))
+	m.set_shader_parameter("car_min", _box_min)
+	m.set_shader_parameter("car_size", _box_size)
+	return m
+
+
+## Reifen-Skin: Reifenfarbe und Felge/Flanke in der zweiten Farbe (Neon leuchtet)
+static func _tire_skin(nm: String, lib: Material) -> Material:
+	var rf := Skins.get_skin(str(_skin.get("reifen", "")))
+	if rf.is_empty():
+		return lib
+	var is_tire := nm.contains("tire")
+	var is_rim := (nm.contains("wheel") or nm.contains("alloy")) and not is_tire
+	if not is_tire and not is_rim:
+		return lib
+	var m: StandardMaterial3D = (lib as StandardMaterial3D).duplicate()
+	if is_tire:
+		m.albedo_color = Color(str(rf.get("color", "1b1b1f"))).darkened(0.3)
+		if str(_skin.get("reifen", "")) == "reifen_profil":
+			m.roughness = 1.0
+		return m
+	if not rf.has("color2"):
+		return lib
+	var c2 := Color(str(rf["color2"]))
+	m.albedo_color = c2
+	m.metallic = 1.0 if str(_skin.get("reifen", "")) == "reifen_gold" else 0.5
+	m.roughness = 0.15
+	if str(_skin.get("reifen", "")) == "reifen_neon":
+		m.emission_enabled = true
+		m.emission = c2
+		m.emission_energy_multiplier = 1.6
+	return m
+
+
+## Boost-Flamme im Skin einfärben und eine Spur dahinter ziehen (spur = Skin-ID)
+static func style_flame(flame: MeshInstance3D, spur_id: String) -> void:
+	var sp := Skins.get_skin(spur_id)
+	if sp.is_empty():
+		return
+	var c := Color(str(sp.get("color", "ffb347")))
+	var c2 := Color(str(sp.get("color2", sp.get("color", "ffb347"))))
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.albedo_color = c.lightened(0.25)
+	fm.emission_enabled = true
+	fm.emission = c
+	fm.emission_energy_multiplier = 3.0
+	flame.material_override = fm
+	var trail := CPUParticles3D.new()
+	trail.name = "BoostSpur"
+	trail.amount = 60
+	trail.lifetime = 0.55
+	trail.local_coords = false
+	trail.direction = Vector3(0, 1, 0)   # Flamme liegt gedreht: lokales +Y zeigt nach hinten
+	trail.spread = 8.0
+	trail.initial_velocity_min = 2.0
+	trail.initial_velocity_max = 4.0
+	trail.gravity = Vector3.ZERO
+	trail.scale_amount_min = 0.5
+	trail.scale_amount_max = 0.9
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 1))
+	curve.add_point(Vector2(1, 0))
+	trail.scale_amount_curve = curve
+	var g := Gradient.new()
+	g.set_color(0, Color(c, 0.9))
+	g.set_color(1, Color(c2, 0.0))
+	trail.color_ramp = g
+	var q := QuadMesh.new()
+	q.size = Vector2(0.45, 0.45)
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pm.vertex_color_use_as_albedo = true
+	pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	q.material = pm
+	trail.mesh = q
+	flame.add_child(trail)
 
 
 ## Material-Bibliothek für die SHC-Autos: ersetzt die Blender-Materialien nach Namen
 static var _shc_mats := {}
 static func _paint_shc(car: Node3D, col: Color) -> void:
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = col
-	paint.metallic = 0.6
-	paint.roughness = 0.3
-	paint.clearcoat_enabled = true
-	paint.clearcoat = 1.0
-	paint.clearcoat_roughness = 0.04
-	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var susp: Node = car.get_parent()
 	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		for s in mi.mesh.get_surface_count():
@@ -426,11 +550,11 @@ static func _paint_shc(car: Node3D, col: Color) -> void:
 				continue
 			var nm := m.resource_name.to_lower()
 			if nm.contains("car_paint") or nm == "frontcolor":
-				mi.set_surface_override_material(s, paint)
+				mi.set_surface_override_material(s, skin_paint(col, mi, susp))
 				continue
 			var lib := _shc_lib(nm)
 			if lib:
-				mi.set_surface_override_material(s, lib)
+				mi.set_surface_override_material(s, _tire_skin(nm, lib))
 
 
 static func _shc_lib(nm: String) -> Material:

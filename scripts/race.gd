@@ -1999,7 +1999,7 @@ func _make_kart_node(k: Kart, tag: String) -> void:
 	root.add_child(body)
 	var paint := mat(k.col, 0.3, 0.35)
 	var dark := mat(Color("1a1d22"), 0.6)
-	var has_car := Visuals.make_car(body, k.col, Vehicles.LIST[k.veh]["model"])
+	var has_car := Visuals.make_car(body, k.col, Vehicles.LIST[k.veh]["model"], Game.equipped if k.i == 0 else {})
 	if not has_car:
 		body.add_child(mesh_inst(_box(2.5, 0.42, 1.3), paint, Vector3(0, 0.5, 0)))
 		body.add_child(mesh_inst(_box(0.9, 0.3, 1.0), paint, Vector3(1.45, 0.42, 0)))
@@ -2022,6 +2022,7 @@ func _make_kart_node(k: Kart, tag: String) -> void:
 	flame.rotation.z = PI / 2.0
 	flame.visible = false
 	root.add_child(flame)
+	Visuals.style_flame(flame, str(Game.equipped.get("spur", "spur_standard")) if k.i == 0 else "spur_standard")
 	var smoke := CPUParticles3D.new()
 	smoke.position = Vector3(-1.0, 0.9, 0)
 	smoke.emitting = false

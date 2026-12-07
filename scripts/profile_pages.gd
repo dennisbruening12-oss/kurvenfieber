@@ -235,9 +235,13 @@ func _rarity_style(b: Button, rar: int, owned: bool) -> void:
 
 func _preview_paint(id: String) -> void:
 	var keep := Game.paint
+	var keep_eq: Dictionary = Game.equipped.duplicate()
 	Game.paint = Skins.color_of(id)
+	var kind := str(Skins.get_skin(id).get("kind", "lack"))
+	Game.equipped[kind] = id
 	m._refresh_car()
 	Game.paint = keep
+	Game.equipped = keep_eq
 
 
 func _equip(id: String) -> void:
