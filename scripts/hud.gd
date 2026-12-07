@@ -380,8 +380,12 @@ func show_results() -> void:
 		if not Game.is_time_trial():
 			cup_title.text = ""
 		_clear(cup_grid)
-		res_mode = "again"
-		res_first.text = "Nochmal"
+		if ord.size() > 1 and not Game.is_time_trial():
+			res_mode = "ceremony"
+			res_first.text = "Zur Siegerehrung"
+		else:
+			res_mode = "again"
+			res_first.text = "Nochmal"
 	res_p.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	res_first.grab_focus()
@@ -407,12 +411,40 @@ func _fill_standings(big: bool) -> void:
 		cup_grid.add_child(Game.label(str(Game.cup_points[ki]), sz, col, 0))
 
 
+## Siegerehrung: Ergebnis ausblenden, Show abspielen, danach weiter mit after
+func _run_ceremony(order: Array, ttl: String, after: Callable) -> void:
+	res_p.visible = false
+	hud_root.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	var c: Ceremony = race.start_ceremony(order, ttl)
+	c.finished.connect(func() -> void:
+		hud_root.visible = true
+		for ch in hud_root.get_children():
+			if ch != res_p:
+				ch.visible = false
+		res_p.visible = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		after.call()
+		res_first.grab_focus(), CONNECT_ONE_SHOT)
+
+
 func _res_primary() -> void:
 	match res_mode:
+		"ceremony":
+			var ord := []
+			for k in race.rank_order():
+				ord.append(k.i)
+			_run_ceremony(ord, race.T.title, func() -> void:
+				res_mode = "again"
+				res_first.text = "Nochmal")
 		"next":
 			Game.cup_idx += 1
 			restart()
 		"final":
+			_run_ceremony(Game.standings(), Game.cups()[Game.cup_sel]["name"], func() -> void:
+				res_mode = "final2"
+				_res_primary())
+		"final2":
 			_clear(res_grid)
 			var st: Array = Game.standings()
 			var winner: int = st[0]

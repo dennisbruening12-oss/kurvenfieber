@@ -204,7 +204,7 @@ TRACKS.append({
 
 # 6 ---------------------------------------------------------------- Autobahnkreuz
 TRACKS.append({
-    "id": "autobahn", "name": "Autobahnkreuz", "kind": "lang", "biome": "autobahn", "laps": 2,
+    "id": "autobahn", "name": "Autobahnkreuz", "kind": "lang", "biome": "autobahn", "laps": 3,
     "chapter": 2, "story": "Vollgas auf der gesperrten Autobahn. Im Kreuz geht es über- und untereinander.",
     "sky": "6d9fd4", "horizon": "eaeef0", "grass": "6a8a4a", "sun": -50.0, "sun_energy": 1.2,
     "start": (0, 0, 0), "bounds_default": "leitplanke",
