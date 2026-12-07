@@ -20,9 +20,9 @@ const LINES := {
 	"platz2": ["Platz zwei, ganz knapp dran: {name}!", "Silber für {name}!"],
 	"trommel": ["Und jetzt der Moment, auf den alle warten. Der Sieger ist ...", "Trommelwirbel bitte ... der Sieger heißt ..."],
 	"sieger": ["{name}! Herzlichen Glückwunsch!", "{name}! Was für eine Fahrt!"],
-	"spieler_sieg": ["Die Nummer 8 macht es! Unglaublich!", "Der Neuling gewinnt! Velaria steht kopf!"],
-	"spieler_podest": ["Und auch die Nummer 8 steht auf dem Podest. Stark!"],
-	"spieler_raus": ["Die Nummer 8 hat es diesmal nicht aufs Podest geschafft. Beim nächsten Mal!"],
+	"neuling_sieg": ["{name} macht es! Unglaublich!", "{name} gewinnt! Velaria steht kopf!"],
+	"neuling_podest": ["Und auch {name} steht auf dem Podest. Stark!"],
+	"neuling_raus": ["{name} hat es diesmal nicht aufs Podest geschafft. Beim nächsten Mal!"],
 }
 
 var race
@@ -44,6 +44,7 @@ var events: Array = []      # [zeit, Callable]
 var ev_i := 0
 var done := false
 var voice: AudioStreamPlayer
+var sfx: AudioStreamPlayer
 var music: AudioStreamPlayer
 var rng := RandomNumberGenerator.new()
 var lights: Array[SpotLight3D] = []
@@ -65,6 +66,9 @@ func _ready() -> void:
 	voice.bus = Visuals.bus("Sprecher")
 	add_child(voice)
 	voice.finished.connect(_voice_next)
+	sfx = AudioStreamPlayer.new()
+	sfx.bus = Visuals.bus("Effekte")
+	add_child(sfx)
 	music = AudioStreamPlayer.new()
 	music.volume_db = -6.0
 	music.bus = Visuals.bus("Musik")
@@ -79,16 +83,16 @@ func _ready() -> void:
 		_at(5.8, func(): _reveal(1))
 	_at(8.4, func():
 		_say("trommel")
-		_play(voice, "res://assets/sfx/drumroll.ogg", false))
+		_play(sfx, "res://assets/sfx/drumroll.ogg", false))
 	_at(10.6, func(): _reveal(0))
 	_at(13.2, func():
 		if order.size() > 1:
 			if me_place == 1:
-				_say("spieler_sieg")
+				_say("neuling_sieg", Game.player_name(), false)
 			elif me_place <= 3:
-				_say("spieler_podest")
+				_say("neuling_podest", Game.player_name(), false)
 			else:
-				_say("spieler_raus"))
+				_say("neuling_raus", Game.player_name(), false))
 	show_len = 16.5
 
 
@@ -307,24 +311,33 @@ func _line(key: String, nm: String = "") -> String:
 	return s.replace("{name}", nm).replace("{title}", title)
 
 
-func _say(key: String, nm: String = "") -> void:
+func _say(key: String, nm: String = "", say_name: bool = true) -> void:
 	var txt := _line(key, nm)
 	sub_l.text = txt
 	sub_l.visible_ratio = 0.0
 	sub_p.visible = true
 	var tw := create_tween()
 	tw.tween_property(sub_l, "visible_ratio", 1.0, minf(1.6, txt.length() * 0.03))
+	_sub_until = Time.get_ticks_msec() / 1000.0 + 0.8 + txt.length() * 0.045
 	# Sprecher: Satz und Name als eigene Aufnahmen nacheinander (beim Sieger erst der Name)
 	var line_f := VOICE_DIR + key + ".ogg"
 	var name_f := ""
-	if nm != "":
-		var nk := "spieler" if nm.begins_with("Startnummer") else nm.to_lower()
+	if nm != "" and say_name:
+		# eigener Name: keine Aufnahme -> Sprecher sagt "unser Neuling" (name_spieler), Untertitel zeigt den Namen
+		var nk := "spieler" if nm == Game.player_name() else nm.to_lower()
 		name_f = VOICE_DIR + "name_" + nk + ".ogg"
 	_voice_q = [name_f, line_f] if key == "sieger" else [line_f, name_f]
 	_voice_next()
 
 
 var _voice_q: Array = []
+var hold_t := 0.0
+var _sub_until := 0.0
+
+
+## Ohne Aufnahme: Untertitel eine Lesezeit lang stehen lassen
+func sub_tw_running() -> bool:
+	return Time.get_ticks_msec() / 1000.0 < _sub_until
 
 
 func _voice_next() -> void:
@@ -360,14 +373,14 @@ func _reveal(place: int) -> void:
 	var sl: SpotLight3D = lights[place]
 	var tw2 := create_tween()
 	tw2.tween_property(sl, "light_energy", 14.0 if place == 0 else 9.0, 0.4)
-	big_l.text = ["SIEGER: ", "PLATZ 2: ", "PLATZ 3: "][place] + k.nick.to_upper()
+	big_l.text = ["SIEGER: ", "PLATZ 2: ", "PLATZ 3: "][place] + (Game.player_name() if k == race.me else k.nick).to_upper()
 	big_l.add_theme_color_override("font_color", [Game.YEL, Color("dfe6ee"), Color("e0a070")][place])
 	big_l.scale = Vector2(1.6, 1.6)
 	big_l.modulate.a = 0.0
 	var tw3 := create_tween().set_parallel(true)
 	tw3.tween_property(big_l, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw3.tween_property(big_l, "modulate:a", 1.0, 0.25)
-	_say(["sieger", "platz2", "platz3"][place], "Startnummer 8" if k == race.me else k.nick)
+	_say(["sieger", "platz2", "platz3"][place], Game.player_name() if k == race.me else k.nick)
 	if place == 0:
 		for c in confetti:
 			c.emitting = true
@@ -380,7 +393,13 @@ func _reveal(place: int) -> void:
 func _process(delta: float) -> void:
 	if done:
 		return
-	t += minf(delta, 1.0 / 20.0)
+	var dt := minf(delta, 1.0 / 20.0)
+	# Sprecher ausreden lassen: vor dem nächsten Ereignis warten, bis der Satz zu Ende ist
+	var talking := voice.playing or not _voice_q.is_empty() or sub_tw_running()
+	if talking and ev_i < events.size() and t + dt >= float(events[ev_i][0]):
+		dt = maxf(0.0, float(events[ev_i][0]) - 0.001 - t)
+		hold_t += delta
+	t += dt
 	while ev_i < events.size() and t >= events[ev_i][0]:
 		events[ev_i][1].call()
 		ev_i += 1
@@ -413,7 +432,7 @@ func _process(delta: float) -> void:
 	cam.look_at(STAGE + look)
 	cam.fov = 60.0
 	var skip := Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("item")
-	if t > show_len or (skip and t > 0.8):
+	if (t > show_len and not talking) or (skip and t > 0.8) or hold_t > 25.0:
 		_finish()
 
 

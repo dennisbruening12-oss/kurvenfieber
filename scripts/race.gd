@@ -14,10 +14,14 @@ const MISSED_STOP_PENALTY := 15.0
 const COLORS := [Color("f5c518"), Color("e5482f"), Color("2f7de5"), Color("2fbf71"), Color("b04be0"), Color("ff8a1f"), Color("19c3c9"), Color("f25fa8")]
 const NAMES := ["Du", "Funke", "Kolben", "Rost", "Turbine", "Nebel", "Schotter", "Flitz"]
 const ITEM_NAMES := {"rakete": "Funkenrakete", "oel": "Ölfleck", "turbo": "Turbo", "schild": "Schild", "mine": "Haftmine", "schock": "Schockwelle", "turbo3": "Dreifach-Turbo",
-	"reparatur": "Reparatur", "kanister": "Kanister", "nagelband": "Nagelband", "nebel": "Nebelwand", "feder": "Sprungfeder", "magnet": "Magnet"}
+	"reparatur": "Reparatur", "kanister": "Kanister", "nagelband": "Nagelband", "nebel": "Nebelwand", "feder": "Sprungfeder", "magnet": "Magnet",
+	"rakete3": "Funkenraketen", "jagd": "Jagdrakete", "geist": "Geisterfahrt"}
 const ITEM_COLS := {"rakete": Color("ff5a3c"), "oel": Color("8a8a99"), "turbo": Color("ffb347"), "schild": Color("8fd3ff"), "mine": Color("ff3a2f"),
 	"schock": Color("a98bff"), "turbo3": Color("ff8a1f"), "reparatur": Color("6fe38a"), "kanister": Color("f5c518"), "nagelband": Color("c0c0c8"),
-	"nebel": Color("d8dde6"), "feder": Color("7ff0e6"), "magnet": Color("ff6fae")}
+	"nebel": Color("d8dde6"), "feder": Color("7ff0e6"), "magnet": Color("ff6fae"),
+	"rakete3": Color("ff5a3c"), "jagd": Color("ff2f6d"), "geist": Color("c9b8ff")}
+## Mehrfach-Gadgets: Name beim Ziehen -> [Gadget beim Benutzen, Anzahl]
+const ITEM_PACKS := {"rakete3": ["rakete", 3], "turbo3": ["turbo3", 3]}
 const ROLL_TIME := 1.7    # so lange dreht das Geschenk-Rad, bevor man das Gadget nutzen kann
 const GRAV := 20.0        # Schwerkraft bei Sprüngen (m/s², etwas arcadig)
 const HOP_SP := 9.5       # Absprungtempo der Sprungfeder
@@ -68,6 +72,7 @@ class Kart:
 	var rpos := Vector2.ZERO   # interpolierte Position fürs Bild
 	var ra := 0.0
 	var item_n := 0
+	var item_max := 1    # Packgröße (für die Anzeige ×3/×2/×1)
 	var falls := 0
 	var veh := 0
 	var vs: Dictionary = {}   # Fahrzeugwerte (Vehicles.stats)
@@ -106,6 +111,7 @@ class Kart:
 	var roll := 0.0       # Geschenk-Rad dreht noch
 	var slow := 0.0       # Nagelband: platte Reifen
 	var magnet := 0.0     # Magnet zieht zum Vordermann
+	var magnet_tgt: Kart = null
 	var fog := 0.0        # steckt in der Nebelwand
 	var rev_hold := 0.0   # so lange steht der Fahrer schon auf der Bremse (Rückwärtsgang)
 	var trap_go := false  # KI: fährt gerade auf einen Fallen-Pfosten zu
@@ -119,6 +125,7 @@ class Kart:
 	var skip_time := false
 	var strand := 0.0
 	var ghost := 0.0
+	var out_t := 0.0     # Zeit neben der Strecke (Gras/Feld) bis zum Zurücksetzen
 	var done := false
 	var place := 0
 	var ftime := 0.0
@@ -145,6 +152,9 @@ class Kart:
 
 
 class Shot:
+	var kind := "rakete"
+	var tgt: Kart          # Jagdrakete: Ziel (Führender)
+	var s := 0.0           # Jagdrakete: Position auf der Strecke
 	var path: Track
 	var pos := Vector2.ZERO
 	var vel := Vector2.ZERO
@@ -177,7 +187,8 @@ var karts: Array[Kart] = []
 var shots: Array[Shot] = []
 var oils: Array[Oil] = []
 var boxes: Array[IBox] = []
-var state := "count"   # preview, count, race, done, ceremony
+var state := "count"   # loading, preview, count, race, done, ceremony
+var loader: Loading
 var count := 3.0
 var t := 0.0
 var fin := 0
@@ -261,6 +272,15 @@ func _ready() -> void:
 		state = "preview"
 		if Game.shot > 0.0:
 			preview.t = Game.shot - 0.1   # nur Tests: direkt zum Foto-Zeitpunkt
+		else:
+			# erst laden (verdeckter Kameraflug wärmt Shader/Modelle vor), dann Vorschauflug
+			state = "loading"
+			var sub := ""
+			if Game.is_cup() or Game.is_story():
+				sub = "%s · Rennen %d von %d" % [Game.CUP_NAMES[Game.cup_sel] if Game.cup_sel < Game.CUP_NAMES.size() else "Cup", Game.cup_idx + 1, Game.cup_tracks().size()]
+			else:
+				sub = "%d Runden" % laps
+			loader = Loading.make(self, T.title, sub, str(T.layout.get("id", "")))
 
 
 func _shot_t() -> float:
@@ -343,6 +363,10 @@ func _physics_process(delta: float) -> void:
 #  Simulation
 # =====================================================================
 func step(dt: float) -> void:
+	if OS.get_environment("DBGK") != "" and fmod(t, 1.0) < dt:
+		for k in karts:
+			if k.nick == OS.get_environment("DBGK") or (OS.get_environment("DBGK") == "*" and k.path.kind == "abkuerzung" and absf(k.sp) < 3.0):
+				print("K t=%.0f path=%s bs=%.1f s=%.0f sp=%.1f hy=%.1f lat=%.1f off=%s hop=%s ghost=%.1f out=%.1f" % [t, k.path.kind, k.bs, k.s, k.sp, k.hy, k.lat, k.off, k.hop, k.ghost, k.out_t])
 	if state == "count":
 		_start_boost_watch(me)
 		count -= dt
@@ -398,8 +422,11 @@ func step(dt: float) -> void:
 			for b in boxes:
 				if b.cd <= 0.0 and k.pos.distance_to(b.pos) < 2.4 and absf(k.hy - b.y - 0.5) < 2.6:
 					b.cd = 3.0
-					k.item = roll_item(k)
-					k.item_n = 3 if k.item == "turbo3" else 1
+					var got := roll_item(k)
+					var pack: Array = ITEM_PACKS.get(got, [got, 1])
+					k.item = pack[0]
+					k.item_n = pack[1]
+					k.item_max = pack[1]
 					k.item_t = 0.0
 					k.roll = ROLL_TIME
 					burst(b.pos, b.y + 1.0, Color("7ff0e6"), 14)
@@ -456,6 +483,13 @@ func step(dt: float) -> void:
 				if Game.autotest <= 0.0:
 					Game.last_credits = Game.race_reward(order.find(0) + 1, order.size())
 					Game.credits += Game.last_credits
+					# Loot-Box fürs Podest, Titel für Erfolge
+					var myp: int = order.find(0) + 1
+					if myp <= 3 and order.size() > 1:
+						Game.loot_boxes += 1
+						Game.unlock_title("kurvenkratzer")
+					if myp == 1 and order.size() >= 8:
+						Game.unlock_title("drifter")
 					Game.save_settings()
 			hud.show_results()
 
@@ -642,7 +676,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		mx *= 0.86
 		st = clampf(st + sin(t * 6.0 + k.i * 1.7) * 0.45, -1.0, 1.0)
 	if k.magnet > 0.0:
-		mx *= 1.2
+		mx *= 1.35
 	if k.in_pit:
 		mx = minf(mx, PITLIM)
 	# Unter Wasser: weniger Endtempo, träger, weniger Grip
@@ -708,11 +742,27 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		g = minf(1.0, 1.2 * dt)   # in der Luft kaum Haftung: Richtung bleibt, Lenken dreht nur das Auto
 	k.vel += (dir * k.sp - k.vel) * g
 	if k.magnet > 0.0:
-		var tg := _kart_ahead(k, 90.0)
-		if tg != null:
+		var tg: Kart = k.magnet_tgt
+		if tg == null or tg.done or fposmod(tg.s - k.s, T.L) > 120.0:
+			k.magnet = 0.0
+		else:
 			var to := (tg.pos - k.pos)
 			var nrm := Vector2(-sin(k.a), cos(k.a))
-			k.vel += nrm * clampf(to.dot(nrm), -4.0, 4.0) * 2.2 * dt
+			k.vel += nrm * clampf(to.dot(nrm), -5.0, 5.0) * 3.0 * dt
+			# angekommen: Gadget klauen und vorbei
+			if to.length() < 5.5:
+				k.magnet = 0.0
+				k.boost = maxf(k.boost, 0.8)
+				if tg.item != "" and tg.roll <= 0.0 and k.item == "":
+					k.item = tg.item
+					k.item_n = tg.item_n
+					k.item_max = tg.item_max
+					tg.item = ""
+					tg.item_n = 0
+					say(k, "Gadget von %s geklaut!" % tg.nick, 1.6)
+					say(tg, "%s hat dein Gadget geklaut!" % k.nick, 1.6)
+				else:
+					say(k, "Vorbeigezogen!", 1.0)
 	k.py = k.pos.y
 	k.pos += k.vel * dt
 	# Schräglaufwinkel (für die Optik: Heck schwenkt aus)
@@ -952,9 +1002,13 @@ func _switch_path(k: Kart) -> void:
 		var wanted := cur == k.route and u < cur.join   # gewollt eingefahren: nicht zurückspringen
 		if (u < cur.join or u > cur.L - cur.join) and not wanted:
 			var nr := T.nearest(k.pos, T.idx_at(cur.main_s(u)))
-			if nr[1] < bd:
+			var same_h: bool = k.hop or absf(T.height_at(k.pos, nr[0]) - k.hy) < 2.5
+			if nr[1] < bd and same_h:
 				best = T
 				bi = nr[0]
+			elif not same_h and u < cur.join and cur.is_branch:
+				k.route = cur   # schon oben auf der Abkürzung: dann auch weiterfahren
+
 	if best != null:
 		if OS.get_environment("DBG") != "": print("%s wechsel %s -> %s t=%.1f s=%.0f mode=%s" % [k.nick, cur.kind, best.kind, t, k.s, k.mode])
 		if best.is_pit and not cur.is_pit:
@@ -976,12 +1030,19 @@ func _try_join(k: Kart, b: Track, bd: float) -> void:
 	var u: float = b.SS[nr[0]]
 	if u > b.join and u < b.L - b.join:
 		return
+	# übereinander liegende Wege (Dach über dem Tunnel): nur auf gleicher Höhe wechseln
+	if not k.hop and absf(b.height_at(k.pos, nr[0]) - k.hy) > 2.5:
+		return
 	# gewollte Abzweigung (Boxengasse, Abkürzung) bevorzugen, damit Gedränge die Einfahrt nicht verhindert
 	var lim := (bd + (2.5 if k.route == b else 0.0)) if k.route_join == null else k.route_join_d
 	if nr[1] < lim:
 		k.route_join = b
 		k.route_join_i = nr[0]
 		k.route_join_d = nr[1]
+
+
+const OUT_D := Track.HW + 9.0   # so weit ins Gras, dann zurück
+const OUT_T := 2.5
 
 
 func track_upd(k: Kart, dt: float) -> void:
@@ -1018,6 +1079,19 @@ func track_upd(k: Kart, dt: float) -> void:
 		return
 	if k.fall > 0.0:
 		return
+	# Neben der Strecke ohne Wand: nach ein paar Metern zurücksetzen (ohne Schaden)
+	var btype: String = pth.BR[i] if lat > 0.0 else pth.BL[i]
+	var open_side := wall <= 0.0 or wall > OUT_D or btype == "feld" or btype == "strand"
+	if open_side and not pth.is_pit and not k.hop and d > Track.HW + 1.5:
+		k.out_t += dt
+		if d > OUT_D or k.out_t > OUT_T:
+			k.out_t = 0.0
+			respawn_on_track(k)
+			if k == me:
+				Game.rumble(0.2, 0.3, 0.2)
+			return
+	else:
+		k.out_t = 0.0
 	if wall > 0.0 and d > wall - R * 0.5:
 		var n := nrm * signf(lat)
 		k.pos = p + nrm * lat / d * (wall - R * 0.5) + (k.pos - p - nrm * lat)
@@ -1223,7 +1297,8 @@ func roll_item(k: Kart) -> String:
 	var w := {"rakete": 1.0 + 3.0 * f, "oel": 3.0 - 2.2 * f, "turbo": 1.0 + 2.0 * f, "schild": 2.6 - 1.8 * f,
 		"mine": 2.6 - 1.8 * f, "schock": 0.5 + 2.0 * f, "turbo3": 0.2 + 2.3 * f,
 		"reparatur": 0.2 + k.dmg / 30.0, "kanister": 0.2 + (2.5 if k.fuel < 35.0 else 0.0),
-		"nagelband": 2.4 - 1.6 * f, "nebel": 1.6 - 0.6 * f, "feder": 1.4, "magnet": 0.3 + 2.4 * f}
+		"nagelband": 2.4 - 1.6 * f, "nebel": 1.6 - 0.6 * f, "feder": 1.4, "magnet": 0.3 + 2.4 * f,
+		"rakete3": 0.1 + 1.8 * f, "jagd": 2.2 * f * f, "geist": 0.4 + 1.2 * f}
 	var sum := 0.0
 	for key in w:
 		sum += w[key]
@@ -1285,8 +1360,37 @@ func use_item(k: Kart) -> void:
 				k.drift = false
 				say(k, "Hopp!", 0.8)
 		"magnet":
-			k.magnet = 3.0
-			say(k, "Magnet!", 1.0)
+			var mt := _kart_ahead(k, 90.0)
+			if mt == null:
+				say(k, "Magnet: niemand vor dir in Reichweite", 1.2)
+				return
+			k.magnet = 4.0
+			k.magnet_tgt = mt
+			say(k, "Magnet zieht dich zu %s!" % mt.nick, 1.5)
+			say(mt, "%s hängt mit dem Magnet an dir!" % k.nick, 1.5)
+		"jagd":
+			var lead: Kart = rank_order()[0]
+			if lead == k:
+				say(k, "Du führst schon, die Jagdrakete wartet", 1.2)
+				return
+			var js := Shot.new()
+			js.kind = "jagd"
+			js.tgt = lead
+			js.o = k
+			js.t = 25.0
+			js.s = k.s + 3.0
+			js.pos = k.pos + dir * 2.4
+			js.path = T
+			js.ti = T.idx_at(js.s)
+			js.node = make_shot_node()
+			add_child(js.node)
+			shots.append(js)
+			say(k, "Jagdrakete auf %s!" % lead.nick, 1.4)
+			say(lead, "Achtung: Jagdrakete kommt!", 2.0)
+		"geist":
+			k.ghost = maxf(k.ghost, 4.0)
+			k.shield = maxf(k.shield, 4.0)
+			say(k, "Geisterfahrt: 4 s unverwundbar", 1.2)
 		"nagelband", "nebel":
 			var o2 := Oil.new()
 			o2.kind = k.item
@@ -1336,6 +1440,9 @@ func use_item(k: Kart) -> void:
 func _update_shots(dt: float) -> void:
 	for sh in shots:
 		sh.t -= dt
+		if sh.kind == "jagd":
+			_jagd_step(sh, dt)
+			continue
 		var va := sh.vel.angle()
 		var tg: Kart = null
 		var td := 32.0
@@ -1372,6 +1479,66 @@ func _update_shots(dt: float) -> void:
 		if shots[idx].t <= 0.0:
 			shots[idx].node.queue_free()
 			shots.remove_at(idx)
+
+
+var beams := {}
+
+## Magnet: sichtbarer Strahl vom Kart zum Ziel
+func _magnet_beams() -> void:
+	for k in karts:
+		var on: bool = k.magnet > 0.0 and k.magnet_tgt != null
+		var b: MeshInstance3D = beams.get(k.i)
+		if not on:
+			if b != null:
+				b.visible = false
+			continue
+		if b == null:
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.12, 0.12, 1.0)
+			var m := mat(Color("ff6fae"), 0.2, 0.0, 3.0)
+			b = mesh_inst(bm, m, Vector3.ZERO)
+			add_child(b)
+			beams[k.i] = b
+		var a := Vector3(k.rpos.x, k.y + 0.9, k.rpos.y)
+		var tg: Kart = k.magnet_tgt
+		var c := Vector3(tg.rpos.x, tg.y + 0.9, tg.rpos.y)
+		var len := a.distance_to(c)
+		if len < 0.5:
+			b.visible = false
+			continue
+		b.visible = true
+		b.position = (a + c) * 0.5
+		b.look_at(c, Vector3.UP)
+		b.scale = Vector3(1.0 + 0.4 * sin(t * 30.0), 1.0, len)
+
+
+## Jagdrakete: fliegt die Strecke entlang zum Führenden, die letzten Meter direkt auf ihn zu
+func _jagd_step(sh: Shot, dt: float) -> void:
+	var tg := sh.tgt
+	if tg == null or tg.done or sh.t <= 0.0:
+		sh.t = 0.0
+		return
+	var ds := fposmod(tg.s - sh.s, T.L)
+	var old := sh.pos
+	if ds > 22.0:
+		sh.s += 82.0 * dt
+		sh.path = T
+		sh.ti = T.idx_at(sh.s)
+		var want := T.point_at(sh.s)
+		sh.pos = sh.pos.lerp(want, minf(1.0, 8.0 * dt)) if sh.pos.distance_to(want) < 30.0 else want
+	else:
+		var to := tg.pos - sh.pos
+		var stepv := minf(to.length(), 82.0 * dt)
+		sh.pos += to.normalized() * stepv
+		sh.s = tg.s - 1.0
+		sh.path = tg.path
+		sh.ti = tg.ti
+	sh.vel = (sh.pos - old) / maxf(dt, 0.001)
+	if sh.pos.distance_to(tg.pos) < 2.4 and not air(tg):
+		hit(tg, 20.0, 1.3, sh.vel.normalized() * 6.0)
+		say(tg, "Von der Jagdrakete erwischt!", 1.6)
+		burst(sh.pos, tg.y + 0.8, Color("ff2f6d"), 30)
+		sh.t = 0.0
 
 
 # ---------- KI ----------
@@ -1565,6 +1732,16 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 					o["use"] = true
 			"schild":
 				o["use"] = k.item_t > 0.6
+			"jagd":
+				o["use"] = k.item_t > 1.0 and rank_order()[0] != k
+			"geist":
+				var danger := k.item_t > 8.0
+				if obst != null:
+					for ob in obst.list:
+						var dso := fposmod(ob.s - k.s, T.L)
+						if dso < 40.0 and dso > 5.0 and (ob.active or ob.soon < 2.0):
+							danger = true
+				o["use"] = danger
 			"turbo", "turbo3":
 				o["use"] = k.item_t > 1.0 and curv < 0.25 and tsp >= MAXSP * 0.9 and k.boost <= 0.0 and not k.in_pit
 			"schock":
@@ -1653,9 +1830,16 @@ func _process(delta: float) -> void:
 			b.node.position.y = b.y + 1.0 + sin(tt * 2.0 + b.pos.x) * 0.15
 	for sh in shots:
 		sh.node.position = Vector3(sh.pos.x, sh.path.height_at(sh.pos, sh.ti) + 0.7, sh.pos.y)
+	_magnet_beams()
 	pit_block.visible = me.lap >= laps and not me.done
 	if obst != null:
 		obst.update_nodes(t)
+	if state == "loading":
+		_loading_cam()
+		if loader.tick(delta):
+			loader.finish()
+			state = "preview"
+		return
 	if state == "preview":
 		_preview_cam(delta)
 		return
@@ -1708,6 +1892,22 @@ func _preview_cam(delta: float) -> void:
 		state = "count"
 		cam.global_position = cam_pos
 		cam.look_at(kp + fwd * 3.0 + Vector3.UP * 0.8)
+
+
+## Ladebildschirm: Kamera springt verdeckt die Strecke ab, damit alles einmal gerendert wurde
+func _loading_cam() -> void:
+	var n := Loading.MIN_FRAMES
+	var f := float(loader.frames % n) / n
+	var s := f * T.L
+	var i := T.idx_at(s)
+	var p := T.point_at(s)
+	var fw := Vector2(cos(T.TA[i]), sin(T.TA[i]))
+	var nrm := T.normal_at(i)
+	var side := -1.0 if loader.frames % 2 == 0 else 1.0
+	var pos := p - fw * 6.0 + nrm * side * 4.0
+	cam.global_position = Vector3(pos.x, T.H[i] + 3.5, pos.y)
+	var look := p + fw * 30.0
+	cam.look_at(Vector3(look.x, T.H[i] + 1.0, look.y))
 
 
 func mat(c: Color, rough: float = 0.8, metal: float = 0.0, emis: float = 0.0) -> StandardMaterial3D:

@@ -60,6 +60,64 @@ const START_CREDITS := 1500
 const RACE_CREDITS := [500, 400, 330, 270, 220, 180, 150, 120]   # pro Platz im Rennen gegen Bots
 const UPGRADE_KEYS := [["acc", "Beschleunigung"], ["top", "Höchsttempo"], ["handling", "Handling"], ["weight", "Robustheit"], ["fuel", "Sparsamkeit"]]
 var credits := START_CREDITS
+## Profil (statt Garage): Name, Bild, Titel, Bannerfarbe
+var profile := {"name": "", "avatar": 0, "title": "neuling", "banner": "f5c518"}
+const TITLES := {"neuling": "Neuling", "kurvenkratzer": "Kurvenkratzer", "boxenprofi": "Boxenprofi", "drifter": "Drift-König", "champion": "Champion von Velaria"}
+const BANNERS := ["f5c518", "e5482f", "2fbf71", "3d8bfd", "a35bff", "ff6fae", "1fd1c1", "f08a24"]
+
+
+var inventory: Array = Skins.START_OWNED.duplicate()
+var equipped: Dictionary = Skins.START_EQUIPPED.duplicate()
+var loot_boxes := 1
+var titles_unlocked: Array = ["neuling"]
+
+
+func equip(id: String) -> void:
+	var sk := Skins.get_skin(id)
+	if sk.is_empty() or not inventory.has(id):
+		return
+	equipped[sk["kind"]] = id
+	if sk["kind"] == "lack":
+		paint = Skins.color_of(id)   # Farbe hängt am Lack-Skin
+	save_settings()
+
+
+## Loot-Box öffnen: Ergebnis {id, rarity, neu, credits}
+func open_box(rng: RandomNumberGenerator) -> Dictionary:
+	if loot_boxes <= 0:
+		return {}
+	loot_boxes -= 1
+	var res := Skins.roll(inventory, rng)
+	res["credits"] = 0
+	if res["neu"]:
+		inventory.append(res["id"])
+	else:
+		res["credits"] = Skins.DUPLICATE_CREDITS[res["rarity"]]
+		credits += res["credits"]
+	save_settings()
+	return res
+
+
+func buy_box() -> bool:
+	if credits < Skins.BOX_PRICE:
+		return false
+	credits -= Skins.BOX_PRICE
+	loot_boxes += 1
+	save_settings()
+	return true
+
+
+func unlock_title(key: String) -> bool:
+	if titles_unlocked.has(key) or not TITLES.has(key):
+		return false
+	titles_unlocked.append(key)
+	save_settings()
+	return true
+
+
+func player_name() -> String:
+	var n: String = str(profile.get("name", "")).strip_edges()
+	return n if n != "" else "Spieler"
 var upgrades := {}        # Fahrzeug-id -> {acc: Stufe, top: ..., handling, weight, fuel}
 var last_credits := 0     # Credits aus dem letzten Rennen (für die Ergebnisanzeige)
 var cup_idx := 0
@@ -266,6 +324,11 @@ func finish_cup(place: int) -> bool:
 	if place <= 3 and cup_sel + 1 > story_done and cup_sel + 1 < cups().size():
 		story_done = cup_sel + 1
 		unlocked = true
+	if place == 1 and cup_sel == cups().size() - 1:
+		if not titles_unlocked.has("champion"):
+			titles_unlocked.append("champion")
+	if place <= 3:
+		loot_boxes += 1
 	save_settings()
 	return unlocked
 
@@ -466,6 +529,11 @@ func save_settings() -> void:
 	c.set_value("settings", "vol", vol)
 	c.set_value("settings", "gfx", gfx)
 	c.set_value("garage", "upgrades", upgrades)
+	c.set_value("profile", "data", profile)
+	c.set_value("profile", "inventory", inventory)
+	c.set_value("profile", "equipped", equipped)
+	c.set_value("profile", "boxes", loot_boxes)
+	c.set_value("profile", "titles", titles_unlocked)
 	c.save(SAVE_PATH)
 
 
@@ -499,6 +567,21 @@ func load_settings() -> void:
 			if gf.has(k):
 				gfx[k] = gf[k]
 		upgrades = c.get_value("garage", "upgrades", {})
+		var pr: Dictionary = c.get_value("profile", "data", {})
+		for k in profile:
+			if pr.has(k):
+				profile[k] = pr[k]
+		inventory = c.get_value("profile", "inventory", inventory)
+		equipped = c.get_value("profile", "equipped", equipped)
+		loot_boxes = int(c.get_value("profile", "boxes", loot_boxes))
+		titles_unlocked = c.get_value("profile", "titles", titles_unlocked)
+		for id in inventory.duplicate():
+			if Skins.get_skin(id).is_empty():
+				inventory.erase(id)
+		for kk in Skins.START_EQUIPPED:
+			if not inventory.has(str(equipped.get(kk, ""))):
+				equipped[kk] = Skins.START_EQUIPPED[kk]
+		paint = Skins.color_of(equipped["lack"])
 		var w: String = c.get_value("race", "weather", "auto")
 		if w in ["auto", "tag", "abend", "nacht", "regen"]:
 			weather = w

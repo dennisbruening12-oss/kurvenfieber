@@ -51,6 +51,7 @@ var listen: Dictionary = {}     # {action, slot, t, button}
 var credits_l: Label
 var tune_box: VBoxContainer
 var tune_veh := 0
+var prof: ProfilePages
 const WEATHERS := [["Abwechselnd", "auto"], ["Tag", "tag"], ["Abend", "abend"], ["Nacht", "nacht"], ["Regen", "regen"]]
 
 
@@ -78,8 +79,16 @@ func _test_shot(pg: String) -> void:
 		_open_setup(pg)
 	elif pg == "garage":
 		_show_page("garage")
-	elif pg in ["video", "audio", "local"]:
+	elif pg in ["video", "audio", "local", "profil", "main"]:
 		_show_page(pg)
+	elif pg == "skins":
+		prof.fill_skins()
+		_show_page("skins")
+	elif pg == "shop":
+		Game.loot_boxes = maxi(Game.loot_boxes, 1)
+		_show_page("shop")
+		prof._open_box()
+		await get_tree().create_timer(2.5).timeout
 	elif pg == "controls":
 		_open_controls()
 	elif pg == "bike":
@@ -274,8 +283,9 @@ func _refresh_car() -> void:
 		car_body.add_child(_mi(b, m, Vector3(0, 0.5, 0)))
 	car_body.scale = Vector3.ONE * 1.15
 	if ring_mat:
-		ring_mat.albedo_color = Game.paint
-		ring_mat.emission = Game.paint
+		var rc := Skins.rarity_col(str(Game.equipped.get("lack", "lack_gelb")))
+		ring_mat.albedo_color = rc
+		ring_mat.emission = rc
 
 
 func _place_camera() -> void:
@@ -384,7 +394,8 @@ func _build_ui() -> void:
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 40)
 	top.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	add_child(top)
-	top.add_child(_chip("Stufe 1"))
+	prof = ProfilePages.new(self)
+	top.add_child(prof.make_chip())
 	var cc := _chip("Credits %d" % Game.credits)
 	credits_l = cc.get_child(0)
 	top.add_child(cc)
@@ -493,8 +504,9 @@ func _build_pages() -> void:
 	var m := _page("main")
 	_entry(m, "LOKALES SPIEL", func(): _show_page("local"))
 	_entry(m, "ONLINE", func(): _show_page("online"))
+	_entry(m, "PROFIL", func(): _show_page("profil"))
 	_entry(m, "GARAGE", func(): _show_page("garage"))
-	_soon(m, "SHOP")
+	_entry(m, "SHOP", func(): _show_page("shop"), "LOOT-BOXEN")
 	_entry(m, "EINSTELLUNGEN", func(): _show_page("settings"))
 	_entry(m, "BEENDEN", func(): get_tree().quit())
 
@@ -512,6 +524,10 @@ func _build_pages() -> void:
 	o.add_child(Game.label("Online kommt in einer späteren Version.\nRanked mit Rang und Punkteschnitt, Turnier mit K.-o.-System.", 22, Color(1, 1, 1, 0.6), 0))
 
 	var g := _page("garage")
+	var skb := _entry(g, "SKINS", func():
+		prof.fill_skins()
+		_show_page("skins"), "LACK · REIFEN · SPUR")
+	skb.add_theme_color_override("font_color", Game.YEL)
 	for i in Vehicles.LIST.size():
 		var v: Dictionary = Vehicles.LIST[i]
 		var b := _entry(g, v["name"].to_upper(), _open_tuning.bind(i), "MOTORRAD" if v["type"] == "motorrad" else "")
@@ -521,6 +537,9 @@ func _build_pages() -> void:
 	g.add_child(Game.label("Kreuz: Fahrzeug tunen und auswählen", 20, Color(1, 1, 1, 0.55), 0))
 
 	tune_box = _page("tuning")
+	prof.build_profile(_page("profil"))
+	prof.build_skins(_page("skins"))
+	prof.build_shop(_page("shop"))
 
 	var s := _page("settings")
 	_entry(s, "VIDEO", func(): _show_page("video"))
@@ -749,21 +768,11 @@ func _fill_tuning(focus_key: String = "") -> void:
 			b.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
 		if key == focus_key:
 			focus_b = b
-	var prow := HBoxContainer.new()
-	prow.add_theme_constant_override("separation", 8)
-	tune_box.add_child(prow)
-	for c in PAINTS:
-		var sw := Button.new()
-		sw.custom_minimum_size = Vector2(46, 46)
-		var st := Game.sb(Color(c), 23, 3, Color(1, 1, 1, 0.25), 0.0)
-		var stf := Game.sb(Color(c), 23, 5, Color.WHITE, 0.0)
-		sw.add_theme_stylebox_override("normal", st)
-		sw.add_theme_stylebox_override("hover", stf)
-		sw.add_theme_stylebox_override("focus", stf)
-		sw.add_theme_stylebox_override("pressed", stf)
-		sw.pressed.connect(_pick_paint.bind(Color(c)))
-		sw.focus_entered.connect(_pick_paint.bind(Color(c)))
-		prow.add_child(sw)
+	var lk: String = Game.equipped.get("lack", "lack_gelb")
+	var sk_b := _entry(tune_box, "LACK: " + str(Skins.get_skin(lk).get("name", "")).to_upper(), func():
+		prof.fill_skins()
+		_show_page("skins"), Skins.RARITY_NAMES[Skins.rarity_of(lk)].to_upper())
+	sk_b.add_theme_color_override("font_color", Skins.rarity_col(lk))
 	var go := _entry(tune_box, "MIT DIESEM FAHRZEUG FAHREN", _confirm_vehicle.bind(i), "AKTIV" if Game.vehicle == i else "")
 	go.custom_minimum_size.y = 62
 	go.add_theme_color_override("font_color", Game.YEL)
@@ -804,14 +813,18 @@ func _show_page(id: String, push: bool = true) -> void:
 	page = id
 	for k in pages:
 		pages[k].visible = k == id
-	var titles := {"main": "HAUPTMENÜ", "local": "LOKALES SPIEL", "online": "ONLINE", "garage": "GARAGE", "settings": "EINSTELLUNGEN", "setup": "RENNEN EINSTELLEN", "story": "STORY", "tuning": "TUNING", "video": "VIDEO", "audio": "AUDIO", "controls": "STEUERUNG"}
+	var titles := {"main": "HAUPTMENÜ", "local": "LOKALES SPIEL", "online": "ONLINE", "garage": "GARAGE", "settings": "EINSTELLUNGEN", "setup": "RENNEN EINSTELLEN", "story": "STORY", "tuning": "TUNING", "video": "VIDEO", "audio": "AUDIO", "controls": "STEUERUNG", "profil": "PROFIL", "skins": "SKINS", "shop": "SHOP"}
 	page_title.text = titles.get(id, "")
 	var parts := PackedStringArray()
 	for h in history:
 		parts.append(titles.get(h, ""))
 	crumb.text = " / ".join(parts)
 	stats_panel.visible = id == "garage" or id == "tuning"
-	cam_near_to = 1.0 if id == "garage" or id == "tuning" else 0.0
+	cam_near_to = 1.0 if id in ["garage", "tuning", "skins"] else 0.0
+	if id == "shop" and prof != null:
+		prof.refresh_shop()
+	if id == "profil" and prof != null:
+		prof.refresh()
 	if credits_l != null:
 		credits_l.text = "Credits %d" % Game.credits
 	if setup_card != null:
@@ -964,7 +977,13 @@ func _start() -> void:
 	add_child(fade)
 	var tw := create_tween()
 	tw.tween_property(fade, "color:a", 1.0, 0.35)
-	tw.tween_callback(func(): get_tree().change_scene_to_file("res://scenes/race.tscn"))
+	tw.tween_callback(func():
+		# Ladebildschirm schon hier zeigen, damit der Aufbau der Strecke nicht wie ein Hänger aussieht
+		var lay: Dictionary = Track.LAYOUTS[Game.current_track()]
+		Loading.make(self, str(lay.get("name", "")), "Strecke wird aufgebaut …", str(lay.get("id", "")))
+		await get_tree().process_frame
+		await get_tree().process_frame
+		get_tree().change_scene_to_file("res://scenes/race.tscn"))
 
 
 func _toast(msg: String) -> void:
