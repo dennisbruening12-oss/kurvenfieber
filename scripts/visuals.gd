@@ -402,6 +402,7 @@ func _init(r: Node = null) -> void:
 func _ready() -> void:
 	if race == null:
 		return
+	_weather_fx()
 	var eng: AudioStream = _stream(SND_ENGINE, true)
 	if eng:
 		for k in race.karts:
@@ -510,6 +511,58 @@ func _process(delta: float) -> void:
 
 var _wet := false
 var _bubbles: CPUParticles3D
+var _rain: GPUParticles3D
+
+
+## Regen: Tropfen um die Kamera, nasse spiegelnde Fahrbahn, dichterer grauer Dunst
+func _weather_fx() -> void:
+	var el = race.get("env_layout")
+	if not (el is Dictionary) or el.get("weather", "klar") != "regen":
+		return
+	for g in ["road", "road_soft", "kerbs", "road_lines", "road_edge"]:
+		for n in race.get_tree().get_nodes_in_group(g):
+			if n is GeometryInstance3D and n.material_override is BaseMaterial3D:
+				var m: BaseMaterial3D = n.material_override.duplicate()
+				m.roughness = 0.12 if g != "road_edge" else 0.45
+				m.albedo_color = m.albedo_color.darkened(0.3)
+				m.roughness_texture = null
+				m.metallic_specular = 0.8
+				n.material_override = m
+	if env_ref != null:
+		env_ref.fog_light_color = Color("8f99a3")
+		env_ref.fog_depth_begin = 40.0
+		env_ref.fog_depth_end = 320.0
+		env_ref.ssr_max_steps = 64
+		_fog_dry = {"c": env_ref.fog_light_color, "b": env_ref.fog_depth_begin, "e": env_ref.fog_depth_end, "d": env_ref.fog_density}
+	_rain = GPUParticles3D.new()
+	_rain.amount = 6000
+	_rain.lifetime = 1.1
+	_rain.visibility_aabb = AABB(Vector3(-40, -40, -40), Vector3(80, 80, 80))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(28, 2, 28)
+	pm.direction = Vector3(0.08, -1, 0.04)
+	pm.spread = 3.0
+	pm.initial_velocity_min = 24.0
+	pm.initial_velocity_max = 30.0
+	pm.gravity = Vector3(0, -9.8, 0)
+	_rain.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.025, 0.7)
+	var rm := StandardMaterial3D.new()
+	rm.albedo_color = Color(0.8, 0.85, 0.95, 0.35)
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	rm.billboard_keep_scale = true
+	q.material = rm
+	_rain.draw_pass_1 = q
+	_rain.local_coords = false
+	_rain.position = Vector3(0, 16, -8)
+	if race.cam != null:
+		race.cam.add_child(_rain)
+	else:
+		race.add_child(_rain)
 
 
 ## Unterwasser: dichter blaugrüner Nebel und aufsteigende Blasen vor der Kamera

@@ -56,3 +56,11 @@ Vor dem Release: zu jeder Zeile oben die genaue CGTrader-URL und den Autor aus d
 | assets/sky/tag.hdr | kloofendal_48d_partly_cloudy_puresky (2048×1024) |
 | assets/sky/regen.hdr | overcast_soil_puresky (2048×1024) |
 | assets/sky/abend.hdr, nacht.hdr | venice_sunset, dikhololo_night – zurzeit nicht benutzt (Foto zeigt Häuser/Bäume am Horizont) |
+
+## Selbst gebaut im Code (keine Fremdlizenz)
+
+| Datei | Inhalt | Hinweis |
+|---|---|---|
+| assets/obstacles/*.tscn, obstacle_model.gd | Zug, Tram, Bus, Kranlast, Welle, Felsbrocken, Schranke | prozedural; Kranlast nutzt Container aus port.glb (CGTrader-Abo), Felsbrocken nutzt rock_1.glb (idea.ai) |
+| scenes/podium.tscn, scripts/podium.gd | Gameshow-Bühne für die Siegerehrung | prozedural, fiktive Beschriftung "KURVENFIEBER" |
+| Regen-Effekt in scripts/visuals.gd | Partikel | prozedural |
