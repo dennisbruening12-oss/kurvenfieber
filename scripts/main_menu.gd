@@ -41,6 +41,13 @@ var setup_card: PanelContainer
 var setup_card_t: Label
 var setup_go: Button
 var story_box: VBoxContainer
+var accent: ColorRect
+var title_line: ColorRect
+var dust: CPUParticles3D
+var strips: Array[MeshInstance3D] = []
+var ctl_box: VBoxContainer
+var ctl_dev := "pad"
+var listen: Dictionary = {}     # {action, slot, t, button}
 var credits_l: Label
 var tune_box: VBoxContainer
 var tune_veh := 0
@@ -71,6 +78,10 @@ func _test_shot(pg: String) -> void:
 		_open_setup(pg)
 	elif pg == "garage":
 		_show_page("garage")
+	elif pg in ["video", "audio", "local"]:
+		_show_page(pg)
+	elif pg == "controls":
+		_open_controls()
 	elif pg == "bike":
 		_open_tuning(6)
 	elif pg == "tuning":
@@ -161,8 +172,43 @@ func _build_3d() -> void:
 	for i in 7:
 		var b := BoxMesh.new()
 		b.size = Vector3(0.12, 7.0, 0.12)
-		var strip := _mi(b, strip_m, Vector3(-14.0 + i * 4.5, 3.5, -12.0 - (i % 2) * 2.0))
+		var sm2: StandardMaterial3D = strip_m.duplicate()
+		var strip := _mi(b, sm2, Vector3(-14.0 + i * 4.5, 3.5, -12.0 - (i % 2) * 2.0))
 		world.add_child(strip)
+		strips.append(strip)
+	# schwebender Staub im Scheinwerferlicht
+	dust = CPUParticles3D.new()
+	dust.amount = 220
+	dust.lifetime = 9.0
+	dust.preprocess = 9.0
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	dust.emission_box_extents = Vector3(9, 4, 6)
+	dust.position = Vector3(0, 3, 0)
+	dust.direction = Vector3(0.3, 0.2, 0)
+	dust.spread = 180.0
+	dust.gravity = Vector3.ZERO
+	dust.initial_velocity_min = 0.05
+	dust.initial_velocity_max = 0.25
+	var dq := QuadMesh.new()
+	dq.size = Vector2(0.05, 0.05)
+	dust.mesh = dq
+	var dm := StandardMaterial3D.new()
+	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.albedo_color = Color(1, 0.95, 0.8, 0.45)
+	var rg := Gradient.new()
+	rg.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var rt := GradientTexture2D.new()
+	rt.gradient = rg
+	rt.fill = GradientTexture2D.FILL_RADIAL
+	rt.fill_from = Vector2(0.5, 0.5)
+	rt.fill_to = Vector2(1.0, 0.5)
+	rt.width = 32
+	rt.height = 32
+	dm.albedo_texture = rt
+	dust.material_override = dm
+	world.add_child(dust)
 	var wall_m := StandardMaterial3D.new()
 	wall_m.albedo_color = Color("101a15")
 	wall_m.roughness = 0.6
@@ -246,6 +292,12 @@ func _place_camera() -> void:
 func _process(delta: float) -> void:
 	t += delta
 	car_pivot.rotation.y += delta * 0.35
+	# Leuchtstreifen pulsieren als Lauflicht
+	for i in strips.size():
+		var m: StandardMaterial3D = strips[i].material_override
+		m.emission_energy_multiplier = 1.2 + 1.6 * pow(0.5 + 0.5 * sin(t * 1.6 - i * 0.7), 3.0)
+	if not listen.is_empty():
+		_listen_tick(delta)
 	cam_near = lerpf(cam_near, cam_near_to, 1.0 - exp(-3.0 * delta))
 	_place_camera()
 	var n := Game.pad_name()
@@ -261,28 +313,45 @@ func _process(delta: float) -> void:
 # =====================================================================
 func _menu_theme() -> Theme:
 	var th := Game.make_theme()
-	var normal := Game.sb(PANEL, 6, 0, Color.TRANSPARENT, 18.0)
-	normal.skew = Vector2(0.22, 0)
-	normal.border_width_left = 6
-	normal.border_color = Color(1, 1, 1, 0.08)
-	var focus := Game.sb(Game.YEL, 6, 0, Color.TRANSPARENT, 18.0)
-	focus.skew = Vector2(0.22, 0)
-	var hover := focus.duplicate()
+	var normal := Game.sb(Color(1, 1, 1, 0.0), 12, 0, Color.TRANSPARENT, 18.0)
+	normal.content_margin_top = 10
+	normal.content_margin_bottom = 10
+	var focus := Game.sb(Color(1, 1, 1, 0.11), 12, 0, Color.TRANSPARENT, 18.0)
+	focus.content_margin_top = 10
+	focus.content_margin_bottom = 10
+	focus.border_width_left = 5
+	focus.border_color = Game.YEL
+	focus.shadow_color = Color(0, 0, 0, 0.35)
+	focus.shadow_size = 14
+	var pressed := focus.duplicate()
+	pressed.bg_color = Color(Game.YEL, 0.85)
 	th.set_stylebox("normal", "Button", normal)
-	th.set_stylebox("hover", "Button", hover)
-	th.set_stylebox("pressed", "Button", focus)
-	th.set_stylebox("hover_pressed", "Button", focus)
+	th.set_stylebox("hover", "Button", focus)
+	th.set_stylebox("pressed", "Button", pressed)
+	th.set_stylebox("hover_pressed", "Button", pressed)
 	th.set_stylebox("focus", "Button", focus)
 	th.set_stylebox("disabled", "Button", normal)
-	th.set_color("font_color", "Button", Color.WHITE)
-	th.set_color("font_hover_color", "Button", INK)
+	th.set_color("font_color", "Button", Color(1, 1, 1, 0.78))
+	th.set_color("font_hover_color", "Button", Color.WHITE)
 	th.set_color("font_pressed_color", "Button", INK)
 	th.set_color("font_hover_pressed_color", "Button", INK)
-	th.set_color("font_focus_color", "Button", INK)
+	th.set_color("font_focus_color", "Button", Color.WHITE)
 	th.set_color("font_disabled_color", "Button", Color(1, 1, 1, 0.35))
-	th.set_font_size("font_size", "Button", 34)
+	th.set_font_size("font_size", "Button", 30)
 	th.set_constant("outline_size", "Button", 0)
+	# Schieberegler (Audio)
+	th.set_stylebox("slider", "HSlider", Game.sb(Color(1, 1, 1, 0.14), 4, 0, Color.TRANSPARENT, 3.0))
+	th.set_stylebox("grabber_area", "HSlider", Game.sb(Game.YEL, 4, 0, Color.TRANSPARENT, 3.0))
+	th.set_stylebox("grabber_area_highlight", "HSlider", Game.sb(Game.YEL, 4, 0, Color.TRANSPARENT, 3.0))
 	return th
+
+
+## Glas-Panel (Infokarten)
+func _glass(margin: float = 24.0) -> StyleBoxFlat:
+	var st := Game.sb(Color(0.03, 0.05, 0.07, 0.72), 18, 1, Color(1, 1, 1, 0.09), margin)
+	st.shadow_color = Color(0, 0, 0, 0.4)
+	st.shadow_size = 24
+	return st
 
 
 func _build_ui() -> void:
@@ -329,6 +398,17 @@ func _build_ui() -> void:
 	page_title = Game.label("", 46, Color.WHITE, 0)
 	page_title.position = Vector2(72, 224)
 	add_child(page_title)
+	title_line = ColorRect.new()
+	title_line.color = Game.YEL
+	title_line.position = Vector2(76, 290)
+	title_line.size = Vector2(0, 4)
+	add_child(title_line)
+	accent = ColorRect.new()
+	accent.color = Game.YEL
+	accent.size = Vector2(5, 40)
+	accent.position = Vector2(56, 330)
+	accent.modulate.a = 0.0
+	add_child(accent)
 	col_box = Control.new()
 	col_box.position = Vector2(72, 310)
 	col_box.size = Vector2(620, 700)
@@ -339,9 +419,10 @@ func _build_ui() -> void:
 	foot.add_theme_constant_override("separation", 40)
 	foot.position = Vector2(76, 1020)
 	add_child(foot)
-	foot.add_child(Game.label("Kreuz  Auswählen", 22, Color(1, 1, 1, 0.75), 0))
-	foot.add_child(Game.label("Kreis  Zurück", 22, Color(1, 1, 1, 0.75), 0))
-	foot.add_child(Game.label("F11  Vollbild", 22, Color(1, 1, 1, 0.75), 0))
+	foot.add_theme_constant_override("separation", 18)
+	foot.add_child(_chip("✕  Auswählen"))
+	foot.add_child(_chip("◯  Zurück"))
+	foot.add_child(_chip("F11  Vollbild"))
 	pad_l = Game.label("", 22, Game.YEL, 0)
 	foot.add_child(pad_l)
 
@@ -351,10 +432,11 @@ func _build_ui() -> void:
 
 func _chip(txt: String) -> PanelContainer:
 	var p := PanelContainer.new()
-	var s := Game.sb(PANEL, 6, 0, Color.TRANSPARENT, 12.0)
-	s.skew = Vector2(0.22, 0)
-	p.add_theme_stylebox_override("panel", s)
-	p.add_child(Game.label(txt, 24, Color.WHITE, 0))
+	var st := Game.sb(Color(1, 1, 1, 0.07), 22, 1, Color(1, 1, 1, 0.12), 10.0)
+	st.content_margin_left = 18
+	st.content_margin_right = 18
+	p.add_theme_stylebox_override("panel", st)
+	p.add_child(Game.label(txt, 22, Color.WHITE, 0))
 	return p
 
 
@@ -372,7 +454,8 @@ func _entry(parent: Control, txt: String, cb: Callable, tag: String = "") -> But
 	var b := Button.new()
 	b.text = "  " + txt + ("    " + tag if tag != "" else "")
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(560, 74)
+	b.custom_minimum_size = Vector2(560, 66)
+	b.pivot_offset = Vector2(0, 33)
 	b.pressed.connect(cb)
 	b.focus_entered.connect(_on_focus.bind(b))
 	b.focus_exited.connect(_on_unfocus.bind(b))
@@ -388,15 +471,22 @@ func _soon(parent: Control, txt: String) -> Button:
 
 
 func _on_focus(b: Button) -> void:
+	b.pivot_offset = Vector2(0, b.size.y * 0.5)
 	var tw := create_tween()
-	tw.tween_property(b, "position:x", 18.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(b, "scale", Vector2(1.035, 1.035), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if accent != null:
+		# Leuchtstreifen links folgt dem gewählten Eintrag
+		var y := b.get_global_rect().position.y + b.size.y * 0.5 - 20.0
+		var ta := create_tween()
+		ta.tween_property(accent, "global_position:y", y, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ta.parallel().tween_property(accent, "modulate:a", 1.0, 0.12)
 	if page == "garage" and b.has_meta("veh"):
 		_pick_vehicle(b.get_meta("veh"))
 
 
 func _on_unfocus(b: Button) -> void:
 	var tw := create_tween()
-	tw.tween_property(b, "position:x", 0.0, 0.12)
+	tw.tween_property(b, "scale", Vector2.ONE, 0.14)
 
 
 func _build_pages() -> void:
@@ -433,9 +523,12 @@ func _build_pages() -> void:
 	tune_box = _page("tuning")
 
 	var s := _page("settings")
-	_entry(s, "VOLLBILD AN/AUS", Game.toggle_fullscreen)
-	_soon(s, "AUDIO")
-	_soon(s, "TASTENBELEGUNG")
+	_entry(s, "VIDEO", func(): _show_page("video"))
+	_entry(s, "AUDIO", func(): _show_page("audio"))
+	_entry(s, "STEUERUNG", func(): _open_controls())
+	_build_video(_page("video"))
+	_build_audio(_page("audio"))
+	ctl_box = _page("controls")
 
 	var st := _page("story")
 	story_box = st
@@ -465,7 +558,7 @@ func _build_pages() -> void:
 		return 0, _set_weather)
 	# Infokarte rechts unten: Strecke bzw. Cup, Story-Text
 	setup_card = PanelContainer.new()
-	setup_card.add_theme_stylebox_override("panel", Game.sb(PANEL, 10, 0, Color.TRANSPARENT, 24.0))
+	setup_card.add_theme_stylebox_override("panel", _glass())
 	setup_card.position = Vector2(1240, 640)
 	setup_card.custom_minimum_size = Vector2(620, 0)
 	add_child(setup_card)
@@ -532,13 +625,15 @@ func _choice_row(parent: Control, title: String, opts: Array, cur: int, setter: 
 		b.custom_minimum_size = Vector2(0, 46)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 24)
-		var sel := Game.sb(Game.RED, 6, 0, Color.TRANSPARENT, 12.0)
-		sel.skew = Vector2(0.22, 0)
+		b.add_theme_stylebox_override("normal", Game.sb(Color(1, 1, 1, 0.06), 23, 1, Color(1, 1, 1, 0.1), 12.0))
+		var sel := Game.sb(Color(Game.YEL, 0.2), 23, 2, Game.YEL, 12.0)
 		b.add_theme_stylebox_override("pressed", sel)
-		b.add_theme_color_override("font_pressed_color", Color.WHITE)
-		var foc := Game.sb(PANEL, 6, 4, Game.YEL, 12.0)
-		foc.skew = Vector2(0.22, 0)
+		b.add_theme_stylebox_override("hover_pressed", sel)
+		b.add_theme_color_override("font_pressed_color", Game.YEL)
+		b.add_theme_color_override("font_hover_pressed_color", Game.YEL)
+		var foc := Game.sb(Color(1, 1, 1, 0.12), 23, 2, Color.WHITE, 12.0)
 		b.add_theme_stylebox_override("focus", foc)
+		b.add_theme_stylebox_override("hover", foc)
 		b.button_pressed = (o[1] == cur)
 		b.pressed.connect(setter.bind(o[1]))
 		hb.add_child(b)
@@ -577,7 +672,7 @@ func _set_weather(v: int) -> void:
 
 func _build_stats_panel() -> void:
 	stats_panel = PanelContainer.new()
-	stats_panel.add_theme_stylebox_override("panel", Game.sb(PANEL, 10, 0, Color.TRANSPARENT, 24.0))
+	stats_panel.add_theme_stylebox_override("panel", _glass())
 	stats_panel.position = Vector2(1320, 660)
 	stats_panel.custom_minimum_size = Vector2(560, 0)
 	add_child(stats_panel)
@@ -709,7 +804,7 @@ func _show_page(id: String, push: bool = true) -> void:
 	page = id
 	for k in pages:
 		pages[k].visible = k == id
-	var titles := {"main": "HAUPTMENÜ", "local": "LOKALES SPIEL", "online": "ONLINE", "garage": "GARAGE", "settings": "EINSTELLUNGEN", "setup": "RENNEN EINSTELLEN", "story": "STORY", "tuning": "TUNING"}
+	var titles := {"main": "HAUPTMENÜ", "local": "LOKALES SPIEL", "online": "ONLINE", "garage": "GARAGE", "settings": "EINSTELLUNGEN", "setup": "RENNEN EINSTELLEN", "story": "STORY", "tuning": "TUNING", "video": "VIDEO", "audio": "AUDIO", "controls": "STEUERUNG"}
 	page_title.text = titles.get(id, "")
 	var parts := PackedStringArray()
 	for h in history:
@@ -725,10 +820,28 @@ func _show_page(id: String, push: bool = true) -> void:
 		_pick_vehicle(Game.vehicle)
 	var p: Control = pages[id]
 	p.modulate.a = 0.0
-	p.position.x = -40.0
+	p.position.x = -60.0
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(p, "modulate:a", 1.0, 0.22)
-	tw.tween_property(p, "position:x", 0.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(p, "modulate:a", 1.0, 0.28)
+	tw.tween_property(p, "position:x", 0.0, 0.38).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	# Einträge nacheinander einblenden
+	var i := 0
+	for ch in p.get_children():
+		if ch is CanvasItem:
+			ch.modulate.a = 0.0
+			var tc := create_tween()
+			tc.tween_interval(0.035 * i)
+			tc.tween_property(ch, "modulate:a", 1.0, 0.22)
+			i += 1
+	# Titel und Linie
+	page_title.modulate.a = 0.0
+	page_title.position.x = 52.0
+	var tt := create_tween().set_parallel(true)
+	tt.tween_property(page_title, "modulate:a", 1.0, 0.25)
+	tt.tween_property(page_title, "position:x", 72.0, 0.35).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	title_line.size.x = 0.0
+	tt.tween_property(title_line, "size:x", 120.0, 0.5).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	accent.modulate.a = 0.0
 	_focus_first(p, id == "garage")
 
 
@@ -905,3 +1018,235 @@ func _end_intro() -> void:
 	var tw := create_tween()
 	tw.tween_property(i, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(i.queue_free)
+
+
+# =====================================================================
+#  Einstellungen: Video, Audio, Steuerung
+# =====================================================================
+## Kompakte Zeile: Bezeichnung links, Blätter-Button rechts (links/rechts oder Kreuz)
+func _opt_row(parent: Control, title: String, names: Array, getter: Callable, setter: Callable) -> Button:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	var l := Game.label(title, 22, Color(1, 1, 1, 0.8), 0)
+	l.custom_minimum_size = Vector2(250, 0)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hb.add_child(l)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(320, 50)
+	b.add_theme_font_size_override("font_size", 22)
+	b.add_theme_stylebox_override("normal", Game.sb(Color(1, 1, 1, 0.06), 23, 1, Color(1, 1, 1, 0.1), 10.0))
+	var foc := Game.sb(Color(1, 1, 1, 0.12), 23, 2, Game.YEL, 10.0)
+	b.add_theme_stylebox_override("focus", foc)
+	b.add_theme_stylebox_override("hover", foc)
+	b.add_theme_color_override("font_focus_color", Game.YEL)
+	b.add_theme_color_override("font_hover_color", Game.YEL)
+	var upd := func() -> void:
+		b.text = "◀   " + str(names[getter.call()]) + "   ▶"
+	upd.call()
+	var step := func(d: int) -> void:
+		setter.call(posmod(getter.call() + d, names.size()))
+		upd.call()
+		Game.save_settings()
+		_refresh_opts()
+	b.pressed.connect(step.bind(1))
+	b.gui_input.connect(func(e: InputEvent) -> void:
+		if e.is_action_pressed("ui_left"):
+			step.call(-1)
+			b.accept_event()
+		elif e.is_action_pressed("ui_right"):
+			step.call(1)
+			b.accept_event())
+	b.mouse_entered.connect(b.grab_focus)
+	b.set_meta("refresh", upd)
+	b.add_to_group("opt_btn")
+	hb.add_child(b)
+	parent.add_child(hb)
+	return b
+
+
+func _refresh_opts() -> void:
+	for b in get_tree().get_nodes_in_group("opt_btn"):
+		b.get_meta("refresh").call()
+
+
+func _scroll_page(p: VBoxContainer) -> VBoxContainer:
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(620, 640)
+	sc.follow_focus = true
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	p.add_child(sc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	return v
+
+
+const RESOLUTIONS := [[1280, 720], [1600, 900], [1920, 1080], [2560, 1440], [3840, 2160]]
+const QUAL := ["niedrig", "mittel", "hoch", "ultra"]
+
+
+func _gfx_idx(key: String, vals: Array) -> int:
+	var i := vals.find(Game.gfx[key])
+	return maxi(0, i)
+
+
+func _gfx_set(key: String, vals: Array, i: int) -> void:
+	Game.gfx[key] = vals[i]
+	if key != "quality" and Game.QUALITY.has(Game.gfx["quality"]) and Game.QUALITY[Game.gfx["quality"]].has(key):
+		Game.gfx["quality"] = "eigene"
+	Game.apply_video()
+
+
+func _build_video(p: VBoxContainer) -> void:
+	var v := _scroll_page(p)
+	_opt_row(v, "Grafikqualität", ["Niedrig", "Mittel", "Hoch", "Ultra", "Eigene"], func() -> int:
+		var i := QUAL.find(Game.gfx["quality"])
+		return i if i >= 0 else 4, func(i: int) -> void:
+			if i < 4:
+				Game.set_quality(QUAL[i]))
+	_opt_row(v, "Anzeige", ["Vollbild", "Randloses Fenster", "Fenster"], func() -> int: return _gfx_idx("window", ["vollbild", "randlos", "fenster"]), func(i: int) -> void: _gfx_set("window", ["vollbild", "randlos", "fenster"], i))
+	var rn := []
+	for r in RESOLUTIONS:
+		rn.append("%d × %d" % r)
+	_opt_row(v, "Fenstergröße", rn, func() -> int:
+		for i in RESOLUTIONS.size():
+			if int(RESOLUTIONS[i][0]) == int(Game.gfx["res"][0]):
+				return i
+		return 2, func(i: int) -> void: _gfx_set("res", RESOLUTIONS, i))
+	_opt_row(v, "VSync", ["An", "Aus"], func() -> int: return 0 if Game.gfx["vsync"] else 1, func(i: int) -> void: _gfx_set("vsync", [true, false], i))
+	_opt_row(v, "Bildrate begrenzen", ["Frei", "60", "120", "144", "165", "240"], func() -> int: return _gfx_idx("fps", [0, 60, 120, 144, 165, 240]), func(i: int) -> void: _gfx_set("fps", [0, 60, 120, 144, 165, 240], i))
+	_opt_row(v, "Kantenglättung", ["TAA", "MSAA 4×", "FXAA", "Aus"], func() -> int: return _gfx_idx("aa", ["taa", "msaa", "fxaa", "aus"]), func(i: int) -> void: _gfx_set("aa", ["taa", "msaa", "fxaa", "aus"], i))
+	_opt_row(v, "Render-Auflösung", ["100 %", "85 % (FSR)", "75 % (FSR)", "60 % (FSR)"], func() -> int: return _gfx_idx("scale", [1.0, 0.85, 0.75, 0.6]), func(i: int) -> void: _gfx_set("scale", [1.0, 0.85, 0.75, 0.6], i))
+	_opt_row(v, "Schatten", ["Niedrig", "Mittel", "Hoch", "Ultra"], func() -> int: return clampi(int(Game.gfx["shadows"]), 0, 3), func(i: int) -> void: _gfx_set("shadows", [0, 1, 2, 3], i))
+	_opt_row(v, "Umgebungsverdeckung", ["An", "Aus"], func() -> int: return 0 if Game.gfx["ssao"] else 1, func(i: int) -> void: _gfx_set("ssao", [true, false], i))
+	_opt_row(v, "Spiegelungen", ["An", "Aus"], func() -> int: return 0 if Game.gfx["ssr"] else 1, func(i: int) -> void: _gfx_set("ssr", [true, false], i))
+	_opt_row(v, "Leuchteffekte", ["An", "Aus"], func() -> int: return 0 if Game.gfx["glow"] else 1, func(i: int) -> void: _gfx_set("glow", [true, false], i))
+	_opt_row(v, "Indirektes Licht", ["An", "Aus"], func() -> int: return 0 if Game.gfx["gi"] else 1, func(i: int) -> void: _gfx_set("gi", [true, false], i))
+	_opt_row(v, "Volumennebel", ["An", "Aus"], func() -> int: return 0 if Game.gfx["fog"] else 1, func(i: int) -> void: _gfx_set("fog", [true, false], i))
+	_opt_row(v, "Sichtweite", ["Nah", "Mittel", "Weit", "Sehr weit"], func() -> int: return _gfx_idx("view", [0.6, 0.8, 1.0, 1.3]), func(i: int) -> void: _gfx_set("view", [0.6, 0.8, 1.0, 1.3], i))
+
+
+func _build_audio(p: VBoxContainer) -> void:
+	for kv in [["master", "Gesamtlautstärke"], ["music", "Musik"], ["sfx", "Effekte und Motoren"], ["voice", "Sprecher"]]:
+		var key: String = kv[0]
+		var box := VBoxContainer.new()
+		var hl := HBoxContainer.new()
+		var l := Game.label(kv[1], 22, Color(1, 1, 1, 0.8), 0)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hl.add_child(l)
+		var val := Game.label("%d %%" % roundi(Game.vol[key] * 100.0), 22, Game.YEL, 0)
+		hl.add_child(val)
+		box.add_child(hl)
+		var sl := HSlider.new()
+		sl.min_value = 0
+		sl.max_value = 100
+		sl.step = 5
+		sl.value = roundf(Game.vol[key] * 100.0)
+		sl.custom_minimum_size = Vector2(580, 36)
+		sl.focus_mode = Control.FOCUS_ALL
+		sl.add_theme_stylebox_override("focus", Game.sb(Color(1, 1, 1, 0.0), 8, 2, Game.YEL, 2.0))
+		sl.value_changed.connect(func(x: float) -> void:
+			Game.vol[key] = x / 100.0
+			val.text = "%d %%" % roundi(x)
+			Game.apply_audio())
+		sl.drag_ended.connect(func(_c: bool) -> void: Game.save_settings())
+		sl.focus_exited.connect(Game.save_settings)
+		box.add_child(sl)
+		p.add_child(box)
+	p.add_child(Game.label("Links/rechts ändert den Wert.", 19, Color(1, 1, 1, 0.5), 0))
+
+
+# ---------- Steuerung ----------
+func _open_controls() -> void:
+	_fill_controls()
+	_show_page("controls")
+
+
+func _fill_controls(focus_name: String = "") -> void:
+	for ch in ctl_box.get_children():
+		ctl_box.remove_child(ch)
+		ch.queue_free()
+	ctl_box.add_theme_constant_override("separation", 6)
+	var dev_row := _choice_row(ctl_box, "Gerät", [["Controller", 0], ["Tastatur", 1]], 0 if ctl_dev == "pad" else 1, func(i: int) -> void:
+		ctl_dev = "pad" if i == 0 else "key"
+		_fill_controls("dev"))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	for h in [["Aktion", 230], ["Haupt", 180], ["Alternativ", 180]]:
+		var hl := Game.label(h[0], 18, Color(1, 1, 1, 0.5), 0)
+		hl.custom_minimum_size = Vector2(h[1], 0)
+		head.add_child(hl)
+	ctl_box.add_child(head)
+	var focus_b: Control = dev_row.find_children("*", "Button", true, false)[0 if ctl_dev == "pad" else 1] if focus_name == "dev" else null
+	for a in Controls.ACTIONS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var l := Game.label(a[1], 21, Color.WHITE, 0)
+		l.custom_minimum_size = Vector2(230, 0)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(l)
+		for slot in 2:
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(180, 48)
+			b.add_theme_font_size_override("font_size", 20)
+			b.add_theme_stylebox_override("normal", Game.sb(Color(1, 1, 1, 0.06), 12, 1, Color(1, 1, 1, 0.1), 8.0))
+			var foc := Game.sb(Color(1, 1, 1, 0.12), 12, 2, Game.YEL, 8.0)
+			b.add_theme_stylebox_override("focus", foc)
+			b.add_theme_stylebox_override("hover", foc)
+			b.add_theme_color_override("font_focus_color", Game.YEL)
+			b.text = Controls.label(Game.binds[ctl_dev][a[0]][slot])
+			b.clip_text = true
+			b.pressed.connect(_start_listen.bind(a[0], slot, b))
+			b.mouse_entered.connect(b.grab_focus)
+			row.add_child(b)
+			if focus_name == "%s:%d" % [a[0], slot]:
+				focus_b = b
+		ctl_box.add_child(row)
+	var info := Game.label("Feld wählen, dann die neue Taste drücken. Jede Taste gilt nur für eine Aktion: wird sie neu vergeben, wird sie bei der alten Aktion entfernt.", 18, Color(1, 1, 1, 0.55), 0)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD
+	info.custom_minimum_size = Vector2(600, 0)
+	ctl_box.add_child(info)
+	var rs := _entry(ctl_box, "STANDARD WIEDERHERSTELLEN", func() -> void:
+		Game.binds[ctl_dev] = Controls.defaults()[ctl_dev]
+		Controls.apply(Game.binds)
+		Game.save_settings()
+		_toast("Standardbelegung wiederhergestellt")
+		_fill_controls())
+	rs.custom_minimum_size.y = 54
+	rs.add_theme_font_size_override("font_size", 22)
+	if focus_b != null:
+		focus_b.grab_focus.call_deferred()
+
+
+func _start_listen(action: String, slot: int, b: Button) -> void:
+	listen = {"action": action, "slot": slot, "t": 0.0, "b": b}
+	b.text = "Taste drücken …"
+
+
+func _listen_tick(delta: float) -> void:
+	listen["t"] += delta
+	var b: Button = listen["b"]
+	var left := 5.0 - float(listen["t"])
+	b.text = "Taste drücken … %d" % ceili(left)
+	if left <= 0.0:
+		var key := "%s:%d" % [listen["action"], listen["slot"]]
+		listen = {}
+		_fill_controls(key)
+
+
+func _input(e: InputEvent) -> void:
+	if listen.is_empty():
+		return
+	get_viewport().set_input_as_handled()
+	if float(listen["t"]) < 0.3:
+		return
+	var bnd := Controls.from_event(e, ctl_dev)
+	if bnd.is_empty():
+		return
+	var key := "%s:%d" % [listen["action"], listen["slot"]]
+	Controls.assign(Game.binds, ctl_dev, listen["action"], listen["slot"], bnd)
+	Controls.apply(Game.binds)
+	Game.save_settings()
+	listen = {}
+	_fill_controls(key)

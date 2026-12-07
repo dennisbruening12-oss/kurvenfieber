@@ -78,3 +78,9 @@ Für die Steam-Angabe zu KI-Inhalten: Sprecher, Musik und zwei Effekte sind KI-g
 | assets/sfx/drumroll.mp3, fanfare.mp3 | Trommelwirbel, Fanfare mit Jubel | ElevenLabs Sound Effects |
 
 Links zu allen Dateien: tools/audio_links.tsv (Laden mit tools/audio_holen.bat).
+
+## Schrift
+
+| Datei | Inhalt | Lizenz |
+|---|---|---|
+| assets/fonts/Exo2-Medium.ttf, Exo2-Bold.ttf, Exo2-ExtraBold.ttf | Schrift Exo 2 (Google Fonts) | SIL Open Font License 1.1, siehe assets/fonts/OFL.txt |

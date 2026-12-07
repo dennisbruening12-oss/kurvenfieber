@@ -36,6 +36,14 @@ static func kit(k: String) -> Dictionary:
 			var root := ps.instantiate()
 			_collect(root, out)
 			root.free()
+			if k == "city":
+				# Stadt-Bausatz: Dächer (und einzelne Wände) haben nach innen zeigende Normalen ->
+				# beidseitig rendern, sonst sind Häuser von oben "offen"
+				for m: Mesh in out.values():
+					for si in m.get_surface_count():
+						var mat := m.surface_get_material(si)
+						if mat is BaseMaterial3D:
+							(mat as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
 	_cache[k] = out
 	return out
 

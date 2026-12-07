@@ -62,10 +62,12 @@ func _ready() -> void:
 	_build_stage()
 	_build_ui()
 	voice = AudioStreamPlayer.new()
+	voice.bus = Visuals.bus("Sprecher")
 	add_child(voice)
 	voice.finished.connect(_voice_next)
 	music = AudioStreamPlayer.new()
 	music.volume_db = -6.0
+	music.bus = Visuals.bus("Musik")
 	add_child(music)
 	_play(music, "res://assets/music/podium.ogg")
 	var n := mini(3, order.size())

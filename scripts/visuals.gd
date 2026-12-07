@@ -38,6 +38,61 @@ var _impact_pool: Array[AudioStreamPlayer] = []
 var _impact_i := 0
 
 
+# ---------- Grafik-Qualität (aus Game.gfx, Video-Menü des Prototyp-Threads) ----------
+## Game setzt Fenster, VSync, Kantenglättung, Auflösung und Schatten-Atlas selbst.
+## Visuals liest daraus: Qualitätsstufe, shadows (Schattendistanz), ssao, ssr, glow, gi (indirektes Licht), fog (Volumennebel), view (Sichtweite).
+const QUALITY_IDX := {"niedrig": 0, "mittel": 1, "hoch": 2, "ultra": 3}
+
+
+static func _gfx() -> Dictionary:
+	var g = Engine.get_main_loop().root.get_node_or_null("Game") if Engine.get_main_loop() is SceneTree else null
+	return g.gfx if g != null else {}
+
+
+static func level() -> int:
+	return QUALITY_IDX.get(String(_gfx().get("quality", "hoch")), 2)
+
+
+static func q(key: String):
+	var g := _gfx()
+	var lv := level()
+	var view: float = float(g.get("view", 1.0))
+	match key:
+		"shadow_dist": return [80.0, 140.0, 200.0, 300.0][clampi(int(g.get("shadows", 2)), 0, 3)]
+		"ssao": return bool(g.get("ssao", true))
+		"ssr": return bool(g.get("ssr", true))
+		"glow": return bool(g.get("glow", true))
+		"ssil": return bool(g.get("gi", false)) or lv >= 3
+		"volfog": return bool(g.get("fog", true))
+		"grass": return [0.0, 0.6, 1.0, 1.5][lv]
+		"grass_r": return [0.0, 26.0, 38.0, 52.0][lv] * clampf(view, 0.7, 1.5)
+		"sky_rad": return [128, 256, 256, 512][lv]
+		"view": return view
+	return null
+
+
+## Render-Qualität der Bildschirmeffekte (Rest stellt Game.apply_video ein)
+static func apply_global(_vp: Viewport = null) -> void:
+	var lv := level()
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH if lv >= 2 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_HIGH if lv >= 3 else RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4, 50.0, 300.0)
+	RenderingServer.environment_set_volumetric_fog_volume_size(96 if lv >= 3 else 64, 64)
+
+
+## Live-Änderung aus dem Menü (auch im Rennen): Umgebung und Sonne nachziehen
+static var sun_ref: DirectionalLight3D
+static func refresh_env() -> void:
+	apply_global()
+	if env_ref != null:
+		env_ref.ssao_enabled = q("ssao")
+		env_ref.ssil_enabled = q("ssil")
+		env_ref.ssr_enabled = q("ssr")
+		env_ref.glow_enabled = q("glow")
+		env_ref.volumetric_fog_enabled = q("volfog") and env_ref.volumetric_fog_density > 0.0
+	if sun_ref != null and is_instance_valid(sun_ref):
+		sun_ref.directional_shadow_max_distance = q("shadow_dist")
+
+
 # ---------- Licht, Himmel, Nachbearbeitung ----------
 ## layout: Werte der Strecke aus Track.LAYOUTS (sky, horizon, sun, sun_energy); fehlt etwas, gelten Standardwerte
 static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
@@ -69,7 +124,8 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 		pm.set_shader_parameter("cut", {"tag": 0.0, "abend": 0.06, "nacht": 0.05, "regen": 0.0}.get(sky_key, 0.03))
 		pm.set_shader_parameter("below", hor_c)
 		sky.sky_material = pm
-	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.radiance_size = {128: Sky.RADIANCE_SIZE_128, 256: Sky.RADIANCE_SIZE_256, 512: Sky.RADIANCE_SIZE_512}.get(int(q("sky_rad")), Sky.RADIANCE_SIZE_256)
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY if level() >= 2 else Sky.PROCESS_MODE_AUTOMATIC
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -77,24 +133,37 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 	if layout.get("night", false):
 		env.ambient_light_energy = 0.55
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
-	env.tonemap_white = 6.0
-	# Kontaktschatten und Spiegelungen
-	env.ssao_enabled = true
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.6
-	env.ssr_enabled = true
-	env.ssr_max_steps = 48
+	# Filmischer Tonwert (AgX): natürliche Lichter, keine ausgebrannten Farben
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 12.0
+	# Kontaktschatten (SSAO), indirektes Licht (SSIL) und Spiegelungen (SSR)
+	env.ssao_enabled = q("ssao")
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 2.2
+	env.ssao_power = 1.6
+	env.ssao_detail = 0.6
+	env.ssao_light_affect = 0.15
+	env.ssil_enabled = q("ssil")
+	env.ssil_radius = 6.0
+	env.ssil_intensity = 0.8
+	env.ssr_enabled = q("ssr")
+	env.ssr_max_steps = 64
 	env.ssr_fade_in = 0.15
 	env.ssr_fade_out = 2.0
+	env.ssr_depth_tolerance = 0.3
 	# Leuchten (Boost, Funken, Boxen)
 	env.glow_enabled = true
-	env.glow_intensity = 0.7
+	env.glow_enabled = q("glow")
+	env.glow_intensity = 0.55
 	env.glow_strength = 1.0
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.1
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.glow_bloom = 0.03
+	env.glow_hdr_threshold = 1.2
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.set_glow_level(0, 0.0)
+	env.set_glow_level(2, 1.0)
+	env.set_glow_level(4, 0.6)
+	env.set_glow_level(5, 0.3)
 	# leichter Dunst in der Ferne
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -102,30 +171,53 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 	if hdri:
 		env.fog_sky_affect = 0.0
 		env.fog_aerial_perspective = 0.6
-	env.fog_depth_begin = 120.0
-	env.fog_depth_end = 520.0
+	env.fog_depth_begin = 120.0 * float(q("view"))
+	env.fog_depth_end = 520.0 * float(q("view"))
 	env.fog_density = 0.6
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.06
+	# Volumetrischer Nebel: Lichtstrahlen der Sonne, Lichtkegel der Laternen
+	if true:
+		var night: bool = layout.get("night", false)
+		var rain: bool = layout.get("weather", "klar") == "regen"
+		env.volumetric_fog_enabled = q("volfog")
+		env.volumetric_fog_density = 0.008 if rain else (0.006 if night else 0.0035)
+		env.volumetric_fog_albedo = hor_c.lerp(Color.WHITE, 0.5)
+		env.volumetric_fog_anisotropy = 0.6
+		env.volumetric_fog_length = 160.0
+		env.volumetric_fog_detail_spread = 2.0
+		env.volumetric_fog_ambient_inject = 0.2
+		env.volumetric_fog_sky_affect = 0.0
+		env.volumetric_fog_temporal_reprojection_enabled = true
 	env_ref = env
 	_fog_dry = {"c": env.fog_light_color, "b": env.fog_depth_begin, "e": env.fog_depth_end, "d": env.fog_density}
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
+	apply_global()
 	var sun := DirectionalLight3D.new()
 	var sun_deg: float = layout.get("sun", -38.0)
 	sun.rotation_degrees = Vector3(sun_deg, -35, 0)
 	# flache Sonne = Abendlicht: wärmer
 	sun.light_color = Color("fff1dc").lerp(Color("ffb46b"), clampf((sun_deg + 40.0) / 15.0, 0.0, 1.0))
 	sun.light_energy = float(layout.get("sun_energy", 1.2)) * 1.3
-	sun.light_angular_distance = 0.6
+	sun.light_angular_distance = 0.5      # weiche Schattenkanten (PCSS)
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.2
+	sun.shadow_blur = 1.0
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.2
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 160.0
+	sun.directional_shadow_max_distance = float(q("shadow_dist"))
+	sun.directional_shadow_split_1 = 0.06
+	sun.directional_shadow_split_2 = 0.18
+	sun.directional_shadow_split_3 = 0.45
+	sun.directional_shadow_blend_splits = level() >= 2
+	sun.directional_shadow_fade_start = 0.85
+	sun.light_volumetric_fog_energy = 1.4
 	parent.add_child(sun)
+	sun_ref = sun
 
 
 # ---------- prozedurale Texturen (keine Dateien nötig) ----------
@@ -430,6 +522,10 @@ func _init(r: Node = null) -> void:
 func _ready() -> void:
 	if race == null:
 		return
+	apply_global()
+	var game := get_node_or_null("/root/Game")
+	if game != null and game.has_signal("gfx_changed"):
+		game.gfx_changed.connect(Visuals.refresh_env)
 	_weather_fx()
 	_start_music()
 	var eng: AudioStream = _stream(SND_ENGINE, true)
@@ -449,7 +545,7 @@ func _ready() -> void:
 				k.node.add_child(a3)
 				p = a3
 			p.stream = eng
-			p.bus = "Master"
+			p.bus = bus("Effekte")
 			if p.get_parent() == null:
 				add_child(p)
 			p.play(randf() * 0.5)
@@ -459,6 +555,7 @@ func _ready() -> void:
 		_skid = AudioStreamPlayer.new()
 		_skid.stream = sk
 		_skid.volume_db = -80.0
+		_skid.bus = bus("Effekte")
 		add_child(_skid)
 		_skid.play()
 	var im: AudioStream = _stream(SND_IMPACT, false)
@@ -466,8 +563,14 @@ func _ready() -> void:
 		for i in 4:
 			var a := AudioStreamPlayer.new()
 			a.stream = im
+			a.bus = bus("Effekte")
 			add_child(a)
 			_impact_pool.append(a)
+
+
+## Audio-Bus aus den Einstellungen (Musik, Effekte, Sprecher), sonst Master
+static func bus(n: String) -> StringName:
+	return StringName(n) if AudioServer.get_bus_index(n) >= 0 else &"Master"
 
 
 ## Streckenmusik: res://assets/music/<biome>.ogg (Schleife), fehlt sie, bleibt es still.
@@ -483,6 +586,7 @@ func _start_music() -> void:
 	_music = AudioStreamPlayer.new()
 	_music.stream = st
 	_music.volume_db = MUSIC_DB
+	_music.bus = bus("Musik")
 	add_child(_music)
 	_music.play()
 
@@ -587,7 +691,11 @@ func _weather_fx() -> void:
 		return
 	for g in ["road", "road_soft", "kerbs", "road_lines", "road_edge"]:
 		for n in race.get_tree().get_nodes_in_group(g):
-			if n is GeometryInstance3D and n.material_override is BaseMaterial3D:
+			if n is GeometryInstance3D and n.material_override is ShaderMaterial:
+				var smw: ShaderMaterial = n.material_override.duplicate()
+				smw.set_shader_parameter("wet", 0.55)
+				n.material_override = smw
+			elif n is GeometryInstance3D and n.material_override is BaseMaterial3D:
 				var m: BaseMaterial3D = n.material_override.duplicate()
 				m.roughness = 0.12 if g != "road_edge" else 0.45
 				m.albedo_color = m.albedo_color.darkened(0.3)

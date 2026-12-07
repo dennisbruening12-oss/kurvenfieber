@@ -401,10 +401,17 @@ func lateral(p: Vector2, i: int) -> float:
 
 ## Höhe der Fahrbahn an einer Position (Index als Startwert für die Suche)
 func height_at(p: Vector2, i: int) -> float:
+	# Liegt der Punkt hinter dem nächsten Stützpunkt, gilt das Segment davor (sonst Treppenstufen an Steigungen)
 	var j := (i + 1) % N if closed else mini(i + 1, N - 1)
 	var seg := P[j] - P[i]
-	var u := clampf((p - P[i]).dot(seg) / maxf(0.0001, seg.length_squared()), 0.0, 1.0)
-	return lerpf(H[i], H[j], u)
+	var u := (p - P[i]).dot(seg) / maxf(0.0001, seg.length_squared())
+	if u < 0.0:
+		var h := posmod(i - 1, N) if closed else maxi(0, i - 1)
+		if h != i:
+			var sg := P[i] - P[h]
+			var v := clampf((p - P[h]).dot(sg) / maxf(0.0001, sg.length_squared()), 0.0, 1.0)
+			return lerpf(H[h], H[i], v)
+	return lerpf(H[i], H[j], clampf(u, 0.0, 1.0))
 
 
 ## Steigung (Höhe pro Meter) in Fahrtrichtung der Strecke

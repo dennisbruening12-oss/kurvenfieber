@@ -1,4 +1,5 @@
 shader_type spatial;
+render_mode cull_disabled;
 // Gebäude bei Nacht: dunkle Glasflächen leuchten zufällig warm (beleuchtete Fenster).
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 albedo_col : source_color = vec4(1.0);

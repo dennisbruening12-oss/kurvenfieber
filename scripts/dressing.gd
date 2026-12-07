@@ -44,6 +44,8 @@ func _run() -> void:
 	if bname == "kueste":
 		_palms()
 	_flush()
+	Edges.build(race, T, S)
+	Grass.build(race, T, S, placed)
 
 
 func _add_batch(kit: String, name: String, xf: Transform3D) -> void:
