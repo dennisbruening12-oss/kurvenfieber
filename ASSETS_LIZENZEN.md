@@ -53,3 +53,6 @@ Vor dem Release: zu jeder Zeile oben die genaue CGTrader-URL und den Autor aus d
 | assets/textures/sand.jpg | coast_sand_rocks_02 (1024 px) |
 | assets/textures/cobble.jpg | cobblestone_floor_08 (1024 px) |
 | assets/textures/concrete.jpg | concrete_floor_worn_001 (1024 px) |
+| assets/sky/tag.hdr | kloofendal_48d_partly_cloudy_puresky (2048×1024) |
+| assets/sky/regen.hdr | overcast_soil_puresky (2048×1024) |
+| assets/sky/abend.hdr, nacht.hdr | venice_sunset, dikhololo_night – zurzeit nicht benutzt (Foto zeigt Häuser/Bäume am Horizont) |

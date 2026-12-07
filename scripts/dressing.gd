@@ -28,7 +28,8 @@ static func build(r: Node3D, track: Track, scenery: Scenery) -> Dressing:
 
 func _run() -> void:
 	bname = T.layout.get("biome", "alpin")
-	night = T.layout.get("night", false)
+	var el = race.get("env_layout")
+	night = (el is Dictionary and el.get("night", false)) or T.layout.get("night", false)
 	rng.seed = T.title.hash() + 99
 	for pth in T.paths():
 		_edges(pth)
@@ -68,15 +69,15 @@ func _night_windows(m: Mesh) -> void:
 	if _lit.has(m):
 		return
 	_lit[m] = true
+	var sh: Shader = load("res://shaders/building_night.gdshader")
 	for s in m.get_surface_count():
 		var mat := m.surface_get_material(s)
-		if mat is StandardMaterial3D:
-			var b: StandardMaterial3D = mat.duplicate()
-			b.emission_enabled = true
-			b.emission_texture = b.albedo_texture
-			b.emission = Color(1.0, 0.82, 0.55)
-			b.emission_energy_multiplier = 0.2
-			m.surface_set_material(s, b)
+		if mat is StandardMaterial3D and mat.albedo_texture != null:
+			var sm := ShaderMaterial.new()
+			sm.shader = sh
+			sm.set_shader_parameter("albedo_tex", mat.albedo_texture)
+			sm.set_shader_parameter("albedo_col", mat.albedo_color)
+			m.surface_set_material(s, sm)
 
 
 func _hide(group: String) -> void:
@@ -185,7 +186,11 @@ func _house_pool() -> Array:
 	var out: Array = []
 	var euro := Props.names("euro", "BAKED-BUILDING")
 	var city := Props.names("city")
-	if bname in ["altstadt", "alpin", "kueste", "wald"]:
+	if bname in ["alpin", "kueste", "wald"]:
+		# Dorf: nur Altbauten (keine modernen Bürohäuser)
+		for n in euro:
+			out.append(["euro", n, 0.85])
+	elif bname == "altstadt":
 		for n in euro:
 			out.append(["euro", n, 1.0])
 		# kleine Stadthäuser (bis 18 m hoch) dazu
@@ -283,9 +288,10 @@ func _back_rows() -> void:
 					var n := pth.normal_at(i) * side
 					var c := pth.P[i] + n * (w + off + maxf(sz.x, sz.z) * 0.5)
 					var r := maxf(sz.x, sz.z) * 0.5
-					if _free(c, r * 0.85, w + 6.0 + r * 0.7) and S.ni_ok(c.x, c.y):
+					var flat_ok := absf(S.height(c.x + r * 0.7, c.y) - S.height(c.x - r * 0.7, c.y)) < 2.5 and absf(S.height(c.x, c.y + r * 0.7) - S.height(c.x, c.y - r * 0.7)) < 2.5
+					if flat_ok and _free(c, r * 0.85, w + 6.0 + r * 0.7) and S.ni_ok(c.x, c.y):
 						placed.append([c, r * 0.85])
-						var y := S.height(c.x, c.y) - 0.4
+						var y := minf(minf(S.height(c.x + r * 0.7, c.y), S.height(c.x - r * 0.7, c.y)), minf(S.height(c.x, c.y + r * 0.7), S.height(c.x, c.y - r * 0.7))) - 0.4
 						_add_batch(pick[0], pick[1], _xf(c, y, _yaw(pth, i) + (PI if side < 0.0 else 0.0) + rng.randf_range(-0.08, 0.08), Vector3.ONE * pick[2]))
 					s += maxf(sz.x, 8.0) + rng.randf_range(1.0, 6.0)
 

@@ -54,11 +54,27 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 	sm.sun_curve = 0.08
 	sm.energy_multiplier = 1.15
 	sky.sky_material = sm
+	# Echter Himmel (HDRI) je Tageszeit/Wetter, falls vorhanden
+	var tod: String = layout.get("time_of_day", "nacht" if layout.get("night", false) else "tag")
+	var sky_key: String = "regen" if layout.get("weather", "klar") == "regen" else tod
+	var sky_path := "res://assets/sky/%s.hdr" % sky_key
+	# Nur Himmel ohne Boden im Foto (Tag, bewölkt); Abend/Nacht bleiben prozedural
+	var hdri := ResourceLoader.exists(sky_path) and sky_key in ["tag", "regen"]
+	if hdri:
+		var pm := ShaderMaterial.new()
+		pm.shader = load("res://shaders/sky_hdri.gdshader")
+		pm.set_shader_parameter("panorama", load(sky_path))
+		pm.set_shader_parameter("energy", {"tag": 1.0, "abend": 1.0, "nacht": 0.45, "regen": 1.1}.get(sky_key, 1.0))
+		pm.set_shader_parameter("cut", {"tag": 0.0, "abend": 0.06, "nacht": 0.05, "regen": 0.0}.get(sky_key, 0.03))
+		pm.set_shader_parameter("below", hor_c)
+		sky.sky_material = pm
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.75
+	if layout.get("night", false):
+		env.ambient_light_energy = 0.55
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.05
@@ -82,6 +98,9 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = hor_c
+	if hdri:
+		env.fog_sky_affect = 0.0
+		env.fog_aerial_perspective = 0.6
 	env.fog_depth_begin = 120.0
 	env.fog_depth_end = 520.0
 	env.fog_density = 0.6

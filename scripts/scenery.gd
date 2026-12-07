@@ -281,7 +281,7 @@ func _heights() -> void:
 				# Felswand direkt hinter der Begrenzung
 				fz = Track.WALL + 0.5
 				rp = 26.0
-				mountain = maxf(mountain, 16.0 + ridge * 20.0)
+				mountain = maxf(mountain * 0.7, 14.0 + ridge * 8.0)
 			var f := smoothstep(fz, fz + rp, d)
 			var in_tunnel := has and (fl & F_TUNNEL) != 0
 			if in_tunnel and d < 70.0:
@@ -455,7 +455,8 @@ func _terrain_mat() -> ShaderMaterial:
 	sm.set_shader_parameter("rock_tint", biome.rock)
 	sm.set_shader_parameter("snow_h", biome.snow)
 	sm.set_shader_parameter("strata", biome.get("strata", 0.0))
-	if T.layout.get("night", false):
+	var el = parent.get("env_layout")
+	if (el is Dictionary and el.get("night", false)) or T.layout.get("night", false):
 		sm.set_shader_parameter("grass_col", Color(gc).darkened(0.2))
 	for pair in [["rock", "rock_tex", "use_rock_tex"], ["grass", "grass_tex", "use_grass_tex"], ["sand", "sand_tex", "use_sand_tex"]]:
 		var t := _tex(pair[0])
@@ -659,7 +660,8 @@ func _water_mat(is_sea: bool) -> Material:
 		sm.set_shader_parameter("deep_col", Color("0d3b52") if is_sea else Color("123f4a"))
 		sm.set_shader_parameter("shallow_col", Color("2a8f9a") if is_sea else Color("2f6f6a"))
 		sm.set_shader_parameter("uv_scale", 0.02 if is_sea else 0.04)
-		sm.set_shader_parameter("night", 1.0 if T.layout.get("night", false) else 0.0)
+		var el = parent.get("env_layout")
+		sm.set_shader_parameter("night", 1.0 if (el is Dictionary and el.get("night", false)) else 0.0)
 		return sm
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(0.1, 0.33, 0.45, 0.8) if is_sea else Color(0.12, 0.38, 0.5, 0.62)
