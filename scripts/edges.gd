@@ -86,9 +86,9 @@ func _jumps() -> void:
 					var x1 := -hw + 2.0 * hw * (k + 1) / 8.0
 					var c := Color("f5c518") if k % 2 == 0 else Color("161616")
 					lip_st.set_color(c)
-					var hb: float = pth.H[i] + ji + 0.03
+					var hb: float = pth.H[i] + ji + 0.07
 					var back := maxi(i - 1, 0)
-					var hk: float = pth.H[back] + pth.JUMP[back] + 0.03
+					var hk: float = pth.H[back] + pth.JUMP[back] + 0.07
 					for v: Vector3 in [_pp(pth, back, x0, hk), _pp(pth, i, x0, hb), _pp(pth, back, x1, hk),
 							_pp(pth, i, x0, hb), _pp(pth, i, x1, hb), _pp(pth, back, x1, hk)]:
 						lip_st.add_vertex(v)

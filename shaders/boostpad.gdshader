@@ -8,7 +8,7 @@ uniform float speed = 1.6;
 void fragment() {
 	vec2 uv = UV;                       // x: 0..1 entlang, y: 0..1 quer
 	float y = abs(uv.y - 0.5) * 2.0;
-	float ph = fract(uv.x * 3.0 - y * 0.55 - TIME * speed);
+	float ph = fract(uv.x * 3.0 + y * 0.55 - TIME * speed);
 	float chev = smoothstep(0.0, 0.06, ph) * (1.0 - smoothstep(0.32, 0.4, ph));
 	float edge = step(0.9, y) + step(uv.x, 0.03) + step(0.97, uv.x);
 	vec3 base = vec3(0.05, 0.05, 0.06);

@@ -521,6 +521,23 @@ func _terrain_mat() -> ShaderMaterial:
 
 
 # ---------- Tunnel ----------
+## Punkt auf dem Rand der Portal-Stirnwand in Richtung o (vom Portalmittelpunkt aus)
+func _wall_pt(o: Vector2) -> Vector2:
+	var c := Vector2(0.0, 3.0)
+	var d := o - c
+	var hx := TUN_W * 3.2
+	var top := TUN_H + 9.0
+	var bot := -4.0
+	var t := 1e9
+	if absf(d.x) > 1e-4:
+		t = minf(t, hx / absf(d.x))
+	if d.y > 1e-4:
+		t = minf(t, (top - c.y) / d.y)
+	elif d.y < -1e-4:
+		t = minf(t, (c.y - bot) / -d.y)
+	return c + d * t
+
+
 func _arch() -> Array[Vector2]:
 	# Querschnitt: [seitlicher Versatz, Höhe], von links unten über die Decke nach rechts unten
 	var a: Array[Vector2] = [Vector2(-TUN_W, 0.0), Vector2(-TUN_W, 4.5)]
@@ -601,8 +618,25 @@ func _tunnels(pth: Track) -> void:
 				st.add_vertex(q1)
 				st.add_vertex(q2)
 				st.add_vertex(q3)
+				# Stirnwand um das Portal: schließt das Loch im Hang, durch das man sonst in den Berg sieht
+				if city:
+					continue
+				var r0 := _wall_pt(o0)
+				var r1 := _wall_pt(o1)
+				st.set_color(Color(0.6, 0.58, 0.55))
+				var w0 := _ptp(pth, e, r0)
+				var w1 := _ptp(pth, e, r1)
+				st.set_normal((q3 - q2).cross(w0 - q2).normalized())
+				st.add_vertex(q2)
+				st.add_vertex(w0)
+				st.add_vertex(q3)
+				st.add_vertex(q3)
+				st.add_vertex(w0)
+				st.add_vertex(w1)
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
+		concrete = concrete.duplicate()
+		concrete.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mi.material_override = concrete
 		mi.add_to_group("tunnel")
 		parent.add_child(mi)

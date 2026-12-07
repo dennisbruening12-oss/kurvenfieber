@@ -14,6 +14,8 @@ uniform vec3 tip_col : source_color = vec3(0.45, 0.62, 0.25);
 uniform vec3 dry_col : source_color = vec3(0.72, 0.64, 0.36);
 uniform float night = 0.0;
 uniform float wind = 1.0;
+// Karts (xyz = Position, w = 1 aktiv): Gras unter und neben den Autos wird flachgedrückt
+uniform vec4 karts[8];
 
 varying float hgt;
 varying float var_n;
@@ -33,6 +35,12 @@ void vertex() {
 	float dcam = distance(org.xz, cam_pos.xz);
 	float fade = 1.0 - smoothstep(radius * 0.6, radius, dcam);
 	float s = clamp(grow * 1.3 - var_n * 0.35, 0.0, 1.0) * fade;
+	for (int i = 0; i < 8; i++) {
+		if (karts[i].w > 0.5) {
+			float dk = distance(org.xz, karts[i].xz);
+			s *= mix(1.0, smoothstep(1.8, 3.2, dk), step(abs(ground - karts[i].y), 3.0));
+		}
+	}
 	// Wind: große Böen + kleines Flattern, nur oben
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX * vec3(1.0, s, 1.0), 1.0)).xyz;
 	float gust = sin(TIME * 1.3 + org.x * 0.05 + org.z * 0.04) * 0.5 + 0.5;
