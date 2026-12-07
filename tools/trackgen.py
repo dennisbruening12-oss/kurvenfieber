@@ -6,7 +6,7 @@ Das Skript schließt den Rundkurs, berechnet Bereiche (Untergrund, Begrenzung, T
 als Anteile der Runde und schreibt data/tracks.json, das track.gd beim Start lädt.
 Aufruf:  python3 tools/trackgen.py [--plot DIR]
 """
-import json, math, sys, os
+import json, math, sys, os, re
 
 STEP = 2.5          # Abstand der Mittellinienpunkte (m)
 CLEAR = 25.0        # Mindestabstand zweier Streckenteile ohne Höhenunterschied (Wand zu Wand)
@@ -304,7 +304,12 @@ def build(t):
     def fm(v):
         if isinstance(v, str) and v.startswith("m:"):
             return (float(v[2:]) / Lm) % 1.0
-        return mk[v] if isinstance(v, str) else float(v)
+        if isinstance(v, str):
+            m = re.match(r"^(\w+)([+-]\d+(?:\.\d+)?)$", v)
+            if m and m.group(1) in mk:
+                return (mk[m.group(1)] + float(m.group(2)) / Lm) % 1.0
+            return mk[v]
+        return float(v)
     pit = t.get("pit_def")
     if pit:
         out["pit"] = {"from": fm(pit["from"]), "to": fm(pit["to"]), "side": pit.get("side", 1), "style": pit.get("style", "rennstrecke")}

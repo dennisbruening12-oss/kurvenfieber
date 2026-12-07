@@ -48,6 +48,8 @@ class Trap:
 	var pivot: Node3D          # Platzhalter: kippender Teil
 	var model: Node            # Modell vom Grafik-Thread (trigger()/reset())
 	var cd := {}
+	var stuck := {}            # Kart -> Sekunden eingeklemmt
+	var org := Vector2.ZERO    # Fuß der Falle am Straßenrand
 	var hits := 0
 	var triggers := 0
 
@@ -95,6 +97,7 @@ func _init(r, track: Track) -> void:
 		tr.block_len = sz[0]
 		tr.block_w = sz[1]
 		var org := base + tr.n * tr.side * EDGE_LAT
+		tr.org = org
 		var inward := -tr.n * tr.side
 		# Auslöser (Pfosten) kurz vor der Falle, 0,6 m in die Fahrbahn hinein (wie im Modell)
 		var trig := Vector3(-tr.block_len * 0.5 - 0.8, 0.0, 0.6)
@@ -152,8 +155,8 @@ func step(t: float, dt: float) -> void:
 				o.soon = 0.0 if o.active else o.period - u
 				o.lat = lerpf(-28.0, 28.0, u / dur)
 				o.along = lerpf(-6.0, 6.0, u / dur)
-				o.hx = 1.7
-				o.hy = 1.7
+				o.hx = 2.1
+				o.hy = 2.1
 			"schranke":
 				# sperrt abwechselnd die linke und rechte Fahrbahnhälfte; beim Wechsel kurz offen (Schranke hoch)
 				o.lat = _schranke_lat(o, u)
@@ -176,7 +179,7 @@ func _trap_step(tr: Trap, dt: float) -> void:
 			for k in race.karts:
 				if race.air(k) or k.ghost > 0.0 or k.path != T or k.hy > tr.h + 2.0:
 					continue
-				if k.pos.distance_to(tr.post) < POST_R + race.R:
+				if _trap_touch(tr, k):
 					tr.state = "falling"
 					tr.t = 0.0
 					tr.by = k.nick
@@ -195,7 +198,15 @@ func _trap_step(tr: Trap, dt: float) -> void:
 			if tr.t >= FALL_T:
 				tr.state = "down"
 				tr.t = 0.0
+				tr.stuck.clear()
 				race.burst(tr.c, tr.h + 0.5, Color("c8b89a"), 30)
+				# wer beim Umfallen darunter ist: Treffer, aber nicht eingeklemmt (fährt durch)
+				for k in race.karts:
+					if _in_block(tr, k, 0.0):
+						race.hit(k, 9.0, 0.5)
+						race.say(k, "Erwischt!", 1.0)
+						k.ghost = maxf(k.ghost, 1.0)
+						tr.cd[k.i] = 1.5
 		"down":
 			tr.t += dt
 			_trap_collide(tr)
@@ -218,6 +229,13 @@ func _trap_collide(tr: Trap) -> void:
 		var px: float = hx + race.R - absf(lx)
 		var py: float = hy + race.R - absf(ly)
 		if px <= 0.0 or py <= 0.0:
+			tr.stuck.erase(k.i)
+			continue
+		# eingeklemmt (z. B. zwischen Falle und Wand): kurz durchlassen statt festhängen
+		tr.stuck[k.i] = tr.stuck.get(k.i, 0.0) + 1.0 / 120.0
+		if tr.stuck[k.i] > 0.5:
+			k.ghost = maxf(k.ghost, 0.8)
+			tr.stuck.erase(k.i)
 			continue
 		if px < py:
 			k.pos += tr.f * signf(lx) * px
@@ -236,6 +254,23 @@ func _trap_collide(tr: Trap) -> void:
 		race.hit(k, 7.0, 0.4)
 		race.say(k, "In die Falle gekracht!", 1.2)
 		k.sp *= 0.45
+
+
+## Berührt das Kart die stehende Falle (Pfosten oder Aufbau am Rand)?
+func _trap_touch(tr: Trap, k) -> bool:
+	if k.pos.distance_to(tr.post) < POST_R + race.R:
+		return true
+	var d: Vector2 = k.pos - tr.org
+	var along := absf(d.dot(tr.f))
+	var inward := d.dot(-tr.n * tr.side)   # > 0: Richtung Fahrbahn
+	return along < tr.block_len * 0.5 + race.R and inward < 1.3 + race.R
+
+
+func _in_block(tr: Trap, k, pad: float) -> bool:
+	if race.air(k) or k.path != T:
+		return false
+	var d: Vector2 = k.pos - tr.c
+	return absf(d.dot(tr.f)) < tr.block_len * 0.5 + race.R + pad and absf(d.dot(tr.n)) < tr.block_w * 0.5 + race.R + pad
 
 
 ## Liegt eine ausgelöste Falle in der Nähe (für Testfotos)?
@@ -294,7 +329,9 @@ func _collide(o: Obst) -> void:
 			"kran":
 				race.hit(k, 10.0, 0.6, o.n * signf(ly) * 9.0)
 			"felsbrocken":
-				race.hit(k, 12.0, 0.7, o.n * 8.0)
+				race.hit(k, 22.0, 1.3, o.n * 12.0)
+				race.say(k, "Felsbrocken!", 1.4)
+				k.sp *= 0.5
 			"schranke":
 				race.hit(k, 5.0, 0.0)
 		k.sp *= 0.5
@@ -318,6 +355,9 @@ func ai_limit(k, tsp: float) -> float:
 		var arrive: float = ds / maxf(5.0, absf(k.sp))
 		match o.kind:
 			"zug", "tram", "bus":
+				if _ramp_before(o, k, ds):
+					tsp = maxf(tsp, 27.0)   # über die Rampe drüberspringen statt warten
+					continue
 				var busy := o.active and absf(o.lat) < o.hy + 9.0 + 6.0
 				var coming := not o.active and o.soon < arrive + 1.2
 				if busy or coming:
@@ -372,6 +412,17 @@ func ai_limit(k, tsp: float) -> float:
 			k.lane = tr.side * (POST_LAT - 0.4)
 			tsp = minf(tsp, 28.0)
 	return tsp
+
+
+## Liegt kurz vor dem Hindernis eine Schanze, die das Kart noch erreicht? (Sprung über den Zug)
+func _ramp_before(o: Obst, k, ds: float) -> bool:
+	for j in T.jumps:
+		var lip_to_o := fposmod(o.s - float(j["s1"]), T.L)
+		var to_ramp := fposmod(float(j["s0"]) - k.s, T.L)
+		var on_it := fposmod(k.s - float(j["s0"]), T.L) < float(j["s1"]) - float(j["s0"]) + lip_to_o
+		if lip_to_o < 25.0 and (to_ramp < ds or on_it):
+			return true
+	return false
 
 
 func _make_node(o: Obst) -> void:

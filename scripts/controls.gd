@@ -11,6 +11,7 @@ const ACTIONS := [
 	["steer_right", "Rechts lenken", 0.15],
 	["drift", "Driften", 0.5],
 	["item", "Gadget benutzen", 0.5],
+	["look_back", "Nach hinten schauen", 0.5],
 	["pause", "Pause", 0.5],
 ]
 
@@ -18,11 +19,12 @@ static func defaults() -> Dictionary:
 	return {
 		"pad": {
 			"gas": [_ax(JOY_AXIS_TRIGGER_RIGHT, 1), _bt(JOY_BUTTON_A)],
-			"brake": [_ax(JOY_AXIS_TRIGGER_LEFT, 1), _bt(JOY_BUTTON_X)],
+			"brake": [_ax(JOY_AXIS_TRIGGER_LEFT, 1), {}],
 			"steer_left": [_ax(JOY_AXIS_LEFT_X, -1), _bt(JOY_BUTTON_DPAD_LEFT)],
 			"steer_right": [_ax(JOY_AXIS_LEFT_X, 1), _bt(JOY_BUTTON_DPAD_RIGHT)],
-			"drift": [_bt(JOY_BUTTON_B), _bt(JOY_BUTTON_LEFT_SHOULDER)],
-			"item": [_bt(JOY_BUTTON_LEFT_STICK), _bt(JOY_BUTTON_RIGHT_SHOULDER)],
+			"drift": [_bt(JOY_BUTTON_X), _bt(JOY_BUTTON_LEFT_SHOULDER)],
+			"item": [_bt(JOY_BUTTON_LEFT_STICK), _bt(JOY_BUTTON_B)],
+			"look_back": [_bt(JOY_BUTTON_RIGHT_STICK), {}],
 			"pause": [_bt(JOY_BUTTON_START), {}],
 		},
 		"key": {
@@ -32,6 +34,7 @@ static func defaults() -> Dictionary:
 			"steer_right": [_ky(KEY_D), _ky(KEY_RIGHT)],
 			"drift": [_ky(KEY_SHIFT), _ky(KEY_Q)],
 			"item": [_ky(KEY_SPACE), _ky(KEY_E)],
+			"look_back": [_ky(KEY_C), {}],
 			"pause": [_ky(KEY_ESCAPE), _ky(KEY_P)],
 		},
 	}

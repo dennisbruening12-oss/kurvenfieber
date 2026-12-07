@@ -400,7 +400,7 @@ func _pit() -> void:
 	root.add_child(lb)
 	# Sperre der Einfahrt in der letzten Runde
 	pit_block = Node3D.new()
-	var e0 := pit.idx_at(pit.join * 0.5)
+	var e0 := pit.idx_at(Track.PIT_RAMP * 0.85)
 	for k in 5:
 		var off := -Track.PIT_HW + k * 1.9
 		var q: Vector2 = pit.P[e0] + pit.normal_at(e0) * off

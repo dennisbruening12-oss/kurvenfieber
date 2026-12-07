@@ -129,7 +129,7 @@ func _item_display(me) -> void:
 	var tex := _icon(show)
 	item_icon.texture = tex
 	item_icon.visible = tex != null
-	item_l.text = race.ITEM_NAMES.get(show, "–") + (" ×%d" % me.item_n if me.item_n > 1 and not rolling else "")
+	item_l.text = race.ITEM_NAMES.get(show, "–") + (" ×%d" % me.item_n if me.item_max > 1 and not rolling else "")
 	var c: Color = race.ITEM_COLS.get(show, Color("7ff0e6"))
 	item_l.add_theme_color_override("font_color", c)
 	item_l.modulate = Color(1, 1, 1, 0.75 if rolling else 1.0)
@@ -138,6 +138,8 @@ func _item_display(me) -> void:
 func _icon(item: String) -> Texture2D:
 	if not icons.has(item):
 		var p := "res://assets/ui/items/%s.png" % item
+		if not ResourceLoader.exists(p) and race.ITEM_PACKS.has(item):
+			p = "res://assets/ui/items/%s.png" % race.ITEM_PACKS[item][0]
 		icons[item] = load(p) if ResourceLoader.exists(p) else null
 	return icons[item]
 
