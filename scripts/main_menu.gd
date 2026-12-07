@@ -41,6 +41,9 @@ var setup_card: PanelContainer
 var setup_card_t: Label
 var setup_go: Button
 var story_box: VBoxContainer
+var credits_l: Label
+var tune_box: VBoxContainer
+var tune_veh := 0
 const WEATHERS := [["Abwechselnd", "auto"], ["Tag", "tag"], ["Abend", "abend"], ["Nacht", "nacht"], ["Regen", "regen"]]
 
 
@@ -66,6 +69,12 @@ func _test_shot(pg: String) -> void:
 		_open_story()
 	elif pg in ["cup", "single", "time"]:
 		_open_setup(pg)
+	elif pg == "garage":
+		_show_page("garage")
+	elif pg == "tuning":
+		Game.credits = maxi(Game.credits, 1500)
+		_open_tuning(1)
+		_buy("acc")
 	elif pg.begins_with("story"):
 		_pick_story(pg.substr(5).to_int())
 	await get_tree().create_timer(1.2).timeout
@@ -305,7 +314,9 @@ func _build_ui() -> void:
 	top.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	add_child(top)
 	top.add_child(_chip("Stufe 1"))
-	top.add_child(_chip("Credits 0"))
+	var cc := _chip("Credits %d" % Game.credits)
+	credits_l = cc.get_child(0)
+	top.add_child(cc)
 	top.add_child(_chip("Rang: ungewertet"))
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 40)
 
@@ -411,25 +422,13 @@ func _build_pages() -> void:
 	var g := _page("garage")
 	for i in Vehicles.LIST.size():
 		var v: Dictionary = Vehicles.LIST[i]
-		var b := _entry(g, v["name"].to_upper(), _confirm_vehicle.bind(i), "MOTORRAD" if v["type"] == "motorrad" else "")
+		var b := _entry(g, v["name"].to_upper(), _open_tuning.bind(i), "MOTORRAD" if v["type"] == "motorrad" else "")
 		b.custom_minimum_size.y = 62
 		b.add_theme_font_size_override("font_size", 28)
 		b.set_meta("veh", i)
-	var prow := HBoxContainer.new()
-	prow.add_theme_constant_override("separation", 8)
-	g.add_child(prow)
-	for c in PAINTS:
-		var sw := Button.new()
-		sw.custom_minimum_size = Vector2(48, 48)
-		var st := Game.sb(Color(c), 24, 3, Color(1, 1, 1, 0.25), 0.0)
-		var stf := Game.sb(Color(c), 24, 5, Color.WHITE, 0.0)
-		sw.add_theme_stylebox_override("normal", st)
-		sw.add_theme_stylebox_override("hover", stf)
-		sw.add_theme_stylebox_override("focus", stf)
-		sw.add_theme_stylebox_override("pressed", stf)
-		sw.pressed.connect(_pick_paint.bind(Color(c)))
-		sw.focus_entered.connect(_pick_paint.bind(Color(c)))
-		prow.add_child(sw)
+	g.add_child(Game.label("Kreuz: Fahrzeug tunen und auswählen", 20, Color(1, 1, 1, 0.55), 0))
+
+	tune_box = _page("tuning")
 
 	var s := _page("settings")
 	_entry(s, "VOLLBILD AN/AUS", Game.toggle_fullscreen)
@@ -604,12 +603,12 @@ func _build_stats_panel() -> void:
 		row.add_child(bar)
 		v.add_child(row)
 		stat_bars[key[0]] = bar
-	v.add_child(Game.label("Upgrades und Skins: bald in der Garage", 20, Color(1, 1, 1, 0.5), 0))
+	v.add_child(Game.label("Upgrade-Stufe: +2 %, max. 5. Credits pro Rennen.", 20, Color(1, 1, 1, 0.5), 0))
 	stats_panel.visible = false
 
 
 func _pick_vehicle(i: int) -> void:
-	var v: Dictionary = Vehicles.LIST[i]
+	var v: Dictionary = Vehicles.stats(i, Game.veh_upgrades(i))
 	veh_name.text = v["name"] + ("  · Motorrad (Modell folgt)" if v["type"] == "motorrad" else "")
 	veh_desc.text = v["desc"]
 	for key in stat_bars:
@@ -621,6 +620,72 @@ func _pick_vehicle(i: int) -> void:
 	if Game.vehicle != i:
 		Game.vehicle = i
 		_refresh_car()
+
+
+## Tuning-Seite: Upgrades kaufen, Lack wählen, Fahrzeug übernehmen
+func _open_tuning(i: int) -> void:
+	tune_veh = i
+	_pick_vehicle(i)
+	_fill_tuning()
+	_show_page("tuning")
+
+
+func _fill_tuning(focus_key: String = "") -> void:
+	for ch in tune_box.get_children():
+		tune_box.remove_child(ch)
+		ch.queue_free()
+	var i := tune_veh
+	var v: Dictionary = Vehicles.LIST[i]
+	tune_box.add_child(Game.label(v["name"] + ("  ·  Motorrad" if v["type"] == "motorrad" else ""), 30, Game.YEL, 0))
+	var up: Dictionary = Game.veh_upgrades(i)
+	var focus_b: Button = null
+	for kv in Game.UPGRADE_KEYS:
+		var key: String = kv[0]
+		var lv: int = up.get(key, 0)
+		var cost := Game.upgrade_cost(i, key)
+		var dots := "■".repeat(lv) + "□".repeat(Vehicles.UPGRADE_MAX - lv)
+		var tag := ("%d C" % cost) if cost > 0 else "MAX"
+		var b := _entry(tune_box, "%s   %s" % [kv[1].to_upper(), dots], _buy.bind(key), tag)
+		b.custom_minimum_size.y = 58
+		b.add_theme_font_size_override("font_size", 24)
+		if cost <= 0 or cost > Game.credits:
+			b.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
+		if key == focus_key:
+			focus_b = b
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 8)
+	tune_box.add_child(prow)
+	for c in PAINTS:
+		var sw := Button.new()
+		sw.custom_minimum_size = Vector2(46, 46)
+		var st := Game.sb(Color(c), 23, 3, Color(1, 1, 1, 0.25), 0.0)
+		var stf := Game.sb(Color(c), 23, 5, Color.WHITE, 0.0)
+		sw.add_theme_stylebox_override("normal", st)
+		sw.add_theme_stylebox_override("hover", stf)
+		sw.add_theme_stylebox_override("focus", stf)
+		sw.add_theme_stylebox_override("pressed", stf)
+		sw.pressed.connect(_pick_paint.bind(Color(c)))
+		sw.focus_entered.connect(_pick_paint.bind(Color(c)))
+		prow.add_child(sw)
+	var go := _entry(tune_box, "MIT DIESEM FAHRZEUG FAHREN", _confirm_vehicle.bind(i), "AKTIV" if Game.vehicle == i else "")
+	go.custom_minimum_size.y = 62
+	go.add_theme_color_override("font_color", Game.YEL)
+	if focus_b != null:
+		focus_b.grab_focus.call_deferred()
+
+
+func _buy(key: String) -> void:
+	var cost := Game.upgrade_cost(tune_veh, key)
+	if cost <= 0:
+		_toast("Schon auf Maximalstufe")
+		return
+	if not Game.buy_upgrade(tune_veh, key):
+		_toast("Nicht genug Credits (%d nötig)" % cost)
+		return
+	credits_l.text = "Credits %d" % Game.credits
+	_toast("Upgrade gekauft: -%d Credits" % cost)
+	_pick_vehicle(tune_veh)
+	_fill_tuning(key)
 
 
 func _confirm_vehicle(i: int) -> void:
@@ -642,14 +707,16 @@ func _show_page(id: String, push: bool = true) -> void:
 	page = id
 	for k in pages:
 		pages[k].visible = k == id
-	var titles := {"main": "HAUPTMENÜ", "local": "LOKALES SPIEL", "online": "ONLINE", "garage": "GARAGE", "settings": "EINSTELLUNGEN", "setup": "RENNEN EINSTELLEN", "story": "STORY"}
+	var titles := {"main": "HAUPTMENÜ", "local": "LOKALES SPIEL", "online": "ONLINE", "garage": "GARAGE", "settings": "EINSTELLUNGEN", "setup": "RENNEN EINSTELLEN", "story": "STORY", "tuning": "TUNING"}
 	page_title.text = titles.get(id, "")
 	var parts := PackedStringArray()
 	for h in history:
 		parts.append(titles.get(h, ""))
 	crumb.text = " / ".join(parts)
-	cam_near_to = 1.0 if id == "garage" else 0.0
-	stats_panel.visible = id == "garage"
+	stats_panel.visible = id == "garage" or id == "tuning"
+	cam_near_to = 1.0 if id == "garage" or id == "tuning" else 0.0
+	if credits_l != null:
+		credits_l.text = "Credits %d" % Game.credits
 	if setup_card != null:
 		setup_card.visible = id == "setup"
 	if id == "garage":

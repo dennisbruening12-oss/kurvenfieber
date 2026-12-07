@@ -40,6 +40,13 @@ var cup_sel := 0          # gewählter Cup (Index in cups())
 var story_done := 0       # Anzahl freigeschalteter Kapitel über 1 hinaus (Podest im Cup schaltet den nächsten frei)
 var cup_best := {}        # Cup-Index -> bester Gesamtplatz
 var weather := "auto"     # auto, tag, abend, nacht, regen
+# ---------- Garage: Credits und Upgrades ----------
+const START_CREDITS := 1500
+const RACE_CREDITS := [500, 400, 330, 270, 220, 180, 150, 120]   # pro Platz im Rennen gegen Bots
+const UPGRADE_KEYS := [["acc", "Beschleunigung"], ["top", "Höchsttempo"], ["handling", "Handling"], ["weight", "Robustheit"], ["fuel", "Sparsamkeit"]]
+var credits := START_CREDITS
+var upgrades := {}        # Fahrzeug-id -> {acc: Stufe, top: ..., handling, weight, fuel}
+var last_credits := 0     # Credits aus dem letzten Rennen (für die Ergebnisanzeige)
 var cup_idx := 0
 var cup_points: Array[int] = []
 var cup_log: Array = []   # pro Rennen: Array der Kart-Indizes in Zielreihenfolge
@@ -194,6 +201,41 @@ func finish_cup(place: int) -> bool:
 	return unlocked
 
 
+func veh_upgrades(index: int) -> Dictionary:
+	return upgrades.get(Vehicles.LIST[index]["id"], {})
+
+
+## Kosten der nächsten Stufe (0 = schon maximal)
+func upgrade_cost(index: int, key: String) -> int:
+	var lv: int = veh_upgrades(index).get(key, 0)
+	if lv >= Vehicles.UPGRADE_MAX:
+		return 0
+	return 250 * (lv + 1)
+
+
+func buy_upgrade(index: int, key: String) -> bool:
+	var c := upgrade_cost(index, key)
+	if c <= 0 or credits < c:
+		return false
+	var id: String = Vehicles.LIST[index]["id"]
+	var u: Dictionary = upgrades.get(id, {}).duplicate()
+	u[key] = int(u.get(key, 0)) + 1
+	upgrades[id] = u
+	credits -= c
+	save_settings()
+	return true
+
+
+## Credits für ein Rennen: nach Platz, Zeitrennen pauschal, allein ohne Gegner weniger
+func race_reward(place: int, field: int) -> int:
+	if is_time_trial() or field <= 1:
+		return 100
+	var base: int = RACE_CREDITS[clampi(place - 1, 0, RACE_CREDITS.size() - 1)]
+	if field < 8:
+		base = int(base * 0.6)
+	return int(base * [0.8, 1.0, 1.3][clampi(difficulty, 0, 2)])
+
+
 ## Tageszeit/Wetter einer Strecke: Einstellung oder abwechselnd (Strecke gibt Nacht vor)
 func weather_for(track_id: int) -> String:
 	if weather != "auto":
@@ -291,6 +333,8 @@ func save_settings() -> void:
 	c.set_value("story", "cup_best", cup_best)
 	c.set_value("race", "cup", cup_sel)
 	c.set_value("race", "weather", weather)
+	c.set_value("garage", "credits", credits)
+	c.set_value("garage", "upgrades", upgrades)
 	c.save(SAVE_PATH)
 
 
@@ -314,6 +358,8 @@ func load_settings() -> void:
 		story_done = clampi(c.get_value("story", "done", 0), 0, CUP_NAMES.size() - 1)
 		cup_best = c.get_value("story", "cup_best", {})
 		cup_sel = clampi(c.get_value("race", "cup", 0), 0, CUP_NAMES.size() - 1)
+		credits = maxi(0, c.get_value("garage", "credits", START_CREDITS))
+		upgrades = c.get_value("garage", "upgrades", {})
 		var w: String = c.get_value("race", "weather", "auto")
 		if w in ["auto", "tag", "abend", "nacht", "regen"]:
 			weather = w

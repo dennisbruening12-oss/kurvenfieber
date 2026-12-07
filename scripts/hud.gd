@@ -386,6 +386,8 @@ func show_results() -> void:
 		else:
 			res_mode = "again"
 			res_first.text = "Nochmal"
+	if Game.last_credits > 0:
+		res_title.text += "  ·  +%d Credits" % Game.last_credits
 	res_p.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	res_first.grab_focus()

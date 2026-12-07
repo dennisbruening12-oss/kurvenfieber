@@ -178,6 +178,7 @@ func _ready() -> void:
 	if Game.is_cup() and Game.cup_points.size() != Game.race_bots() + 1:
 		Game.start_cup()
 	track_id = Game.current_track()
+	Game.last_credits = 0
 	T = Track.new(track_id)
 	laps = Game.laps_for(track_id)
 	weather = Game.weather_for(track_id)
@@ -369,12 +370,17 @@ func step(dt: float) -> void:
 		res_t -= dt
 		if res_t <= 0.0:
 			state = "done"
-			if Game.is_cup() and not awarded:
+			if not awarded:
 				awarded = true
 				var order := []
 				for k in rank_order():
 					order.append(k.i)
-				Game.award(order)
+				if Game.is_cup():
+					Game.award(order)
+				if Game.autotest <= 0.0:
+					Game.last_credits = Game.race_reward(order.find(0) + 1, order.size())
+					Game.credits += Game.last_credits
+					Game.save_settings()
 			hud.show_results()
 
 
@@ -1384,7 +1390,7 @@ func make_kart(i: int) -> Kart:
 	k.lane = rng.randf_range(-2.6, 2.6)
 	k.skill = rng.randf_range(0.95, 1.0) * Game.bot_skill()
 	k.veh = Game.vehicle if i == 0 else rng.randi_range(0, Vehicles.LIST.size() - 1)
-	k.vs = Vehicles.stats(k.veh)
+	k.vs = Vehicles.stats(k.veh, Game.veh_upgrades(k.veh) if i == 0 else {})
 	_make_kart_node(k, "" if i == 0 else k.nick)
 	return k
 
