@@ -32,3 +32,24 @@ Nur im privaten Repo verwenden, nicht weitergeben (Lizenz: https://www.cgtrader.
 |---|---|---|
 | assets/cars/shc/car_a01..a10.glb | Generic 10 car pack (https://www.cgtrader.com/3d-models/car/sport-car/generic-10-car-pack-cd15dcd5-64c2-438f-8cb5-333e35065cce), umgewandelt: Rumpf + 4 Räder, auf 70.000 Dreiecke reduziert | denniswoo1993 |
 | assets/cars/shc/car_b01..b05.glb | Generic 5 car pack (https://www.cgtrader.com/3d-models/car/sport-car/generic-5-car-pack), umgewandelt wie oben | denniswoo1993 |
+| assets/props/road.glb | Highway Signs and Road Furniture Kit (Leitplanken, Schilder, Laternen, Schilderbrücke), umgewandelt, Texturen WebP | CGTrader-Abo (Einkaufsliste im Plan-Doc) |
+| assets/props/port.glb | Shipping Containers and Port Kit (Container, Kran, Kaimauer, Poller) | CGTrader-Abo |
+| assets/props/rail.glb | RailGuard 01 (Leitplanken-Bausatz) | CGTrader-Abo |
+| assets/props/raceprops.glb | RaceTrack Prop Collection Vol1 – ohne Werbetafeln/Fahnen/Tribünen mit echten Markenlogos (Brands_Color.png aussortiert) | CGTrader-Abo |
+| assets/props/street.glb | Urban Street Props Pack | CGTrader-Abo |
+| assets/props/city.glb | Lowpoly Photorealistic City Buildings 2020 (×10 skaliert) | CGTrader-Abo |
+| assets/props/eu_buildings.glb | European Buildings Asset Pack (10 Altbauten, gebackene Texturen 1024 px) | CGTrader-Abo |
+| assets/props/towers.glb | MUNKMADE Skyscraper Asset Pack | CGTrader-Abo |
+| assets/props/pine.glb | Pine Sylvestris (SpeedTree, LOD1, Nadel-Atlas) | CGTrader-Abo |
+| assets/props/maple.glb | Maple Tree Pack (auf 30.000 Dreiecke reduziert) | CGTrader-Abo |
+
+Vor dem Release: zu jeder Zeile oben die genaue CGTrader-URL und den Autor aus der Einkaufsliste eintragen.
+
+## Poly Haven (CC0, https://polyhaven.com/license)
+
+| Datei | Quelle |
+|---|---|
+| assets/textures/forest_floor.jpg | brown_mud_leaves_01 (1024 px) |
+| assets/textures/sand.jpg | coast_sand_rocks_02 (1024 px) |
+| assets/textures/cobble.jpg | cobblestone_floor_08 (1024 px) |
+| assets/textures/concrete.jpg | concrete_floor_worn_001 (1024 px) |

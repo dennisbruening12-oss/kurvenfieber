@@ -1,0 +1,440 @@
+class_name Dressing
+extends RefCounted
+## Ausstattung entlang der Strecke aus den Bausätzen (assets/props, siehe props.gd):
+## echte Häuser statt Klötzen (gebaeude), Containerstapel (container), Stahl-Leitplanken (leitplanke),
+## Straßenlaternen, Schilderbrücken (Autobahn), Kräne/Kaimauer (Hafen), Palmen (Küste), Reifenstapel.
+## Ersetzt die Platzhalter-Gruppen aus world.gd nur, wenn der passende Bausatz vorhanden ist.
+
+var race: Node3D
+var T: Track
+var S: Scenery
+var bname := ""
+var night := false
+var rng := RandomNumberGenerator.new()
+var placed: Array = []          # [Vector2 Mitte, Radius] aller Gebäude (gegen Überlappung)
+var lights := 0                 # Zahl der echten Lichtquellen (Nacht), begrenzt
+const MAX_LIGHTS := 48
+var batches := {}               # "kit|name" -> Array[Transform3D]
+
+
+static func build(r: Node3D, track: Track, scenery: Scenery) -> Dressing:
+	var d := Dressing.new()
+	d.race = r
+	d.T = track
+	d.S = scenery
+	d._run()
+	return d
+
+
+func _run() -> void:
+	bname = T.layout.get("biome", "alpin")
+	night = T.layout.get("night", false)
+	rng.seed = T.title.hash() + 99
+	for pth in T.paths():
+		_edges(pth)
+	if bname in ["altstadt", "stadt_nacht", "hauptstadt", "hafen", "kueste"] or bname == "alpin":
+		_back_rows()
+	if bname in ["autobahn"]:
+		_gantries()
+	if bname in ["stadt_nacht", "hauptstadt", "autobahn", "hafen", "altstadt", "kueste"]:
+		_street_lights()
+	if bname == "hafen":
+		_harbor()
+	if bname == "kueste":
+		_palms()
+	_flush()
+
+
+func _add_batch(kit: String, name: String, xf: Transform3D) -> void:
+	var key := kit + "|" + name
+	if not batches.has(key):
+		batches[key] = []
+	batches[key].append(xf)
+
+
+func _flush() -> void:
+	for key: String in batches:
+		var parts := key.split("|")
+		var m := Props.mesh(parts[0], parts[1])
+		var mmi := Props.multi(race, m, batches[key], true, "dressing")
+		if mmi != null and night and parts[0] in ["city", "euro", "towers"]:
+			mmi.material_override = null
+			_night_windows(m)
+
+
+## Nachts leuchten die Fassaden schwach (Fenster), damit die Stadt nicht schwarz ist
+var _lit := {}
+func _night_windows(m: Mesh) -> void:
+	if _lit.has(m):
+		return
+	_lit[m] = true
+	for s in m.get_surface_count():
+		var mat := m.surface_get_material(s)
+		if mat is StandardMaterial3D:
+			var b: StandardMaterial3D = mat.duplicate()
+			b.emission_enabled = true
+			b.emission_texture = b.albedo_texture
+			b.emission = Color(1.0, 0.82, 0.55)
+			b.emission_energy_multiplier = 0.2
+			m.surface_set_material(s, b)
+
+
+func _hide(group: String) -> void:
+	for n in race.get_tree().get_nodes_in_group(group) if race.is_inside_tree() else []:
+		n.visible = false
+	# vor dem Einhängen in den Baum: direkt unter race suchen
+	for c in race.get_children():
+		if c.is_in_group(group):
+			c.visible = false
+
+
+func _xf(p: Vector2, y: float, yaw: float, s: Vector3 = Vector3.ONE) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, yaw).scaled(s), Vector3(p.x, y, p.y))
+
+
+func _yaw(pth: Track, i: int) -> float:
+	return -pth.TA[i]
+
+
+## Ist an dieser Stelle Platz (keine Fahrbahn, kein anderes Gebäude)?
+func _free(c: Vector2, r: float, min_road: float) -> bool:
+	if S != null and S.dist_at(c.x, c.y) < min_road:
+		return false
+	for q: Array in placed:
+		if c.distance_to(q[0]) < r + q[1]:
+			return false
+	return true
+
+
+# ---------- Begrenzungen ----------
+func _edges(pth: Track) -> void:
+	var have_city := Props.has_kit("city") or Props.has_kit("euro")
+	var have_port := Props.has_kit("port")
+	var have_rail := Props.has_kit("road")
+	if have_city or have_port:
+		_hide("buildings")
+	if have_rail:
+		_hide("bounds_leitplanke")
+	for side: float in [-1.0, 1.0]:
+		var next_s := -1.0
+		var next_rail := -1.0
+		var next_tire := -1.0
+		for i in pth.N:
+			var j := (i + 1) % pth.N if pth.closed else i + 1
+			if j >= pth.N:
+				break
+			var w: float = pth.WL[i] if side < 0.0 else pth.WR[i]
+			var bt: String = pth.BL[i] if side < 0.0 else pth.BR[i]
+			if w <= 0.0 or pth.GAP[i] or pth.TUNNEL[i]:
+				continue
+			var s := pth.SS[i]
+			var n := pth.normal_at(i) * side
+			var f := Vector2(cos(pth.TA[i]), sin(pth.TA[i]))
+			var base := pth.P[i] + n * w
+			if bt == "leitplanke" and have_rail and s >= next_rail:
+				var m := Props.mesh("road", "RK_Guardrail_W_Beam_4m")
+				if m != null:
+					var c := base + n * 0.25 + f * 2.0
+					_add_batch("road", "RK_Guardrail_W_Beam_4m", _xf(c, pth.height_at(c, i) - 0.02, _yaw(pth, i) + (PI if side < 0.0 else 0.0)))
+					next_rail = s + 3.95
+			elif bt == "gebaeude" and have_city and s >= next_s:
+				next_s = s + _house(pth, i, side, w)
+			elif bt == "container" and have_port and s >= next_s:
+				next_s = s + _containers(pth, i, side, w)
+			elif bt == "bande" and s >= next_tire and Props.mesh("race", "TireRack") != null and absf(wrapf(pth.TA[j] - pth.TA[i], -PI, PI)) > 0.02 and not pth.is_pit:
+				# Reifenstapel außen in Kurven
+				var c2 := base + n * 2.6
+				if _free(c2, 2.0, Track.HW + 2.0):
+					_add_batch("race", "TireRack", _xf(c2, pth.H[i], _yaw(pth, i)))
+				next_tire = s + 18.0
+
+
+## Ein Haus an die Bauflucht setzen, gibt die belegte Länge zurück
+func _house(pth: Track, i: int, side: float, w: float) -> float:
+	var pool := _house_pool()
+	if pool.is_empty():
+		return 12.0
+	var pick: Array = pool[rng.randi() % pool.size()]
+	var sz: Vector3 = Props.size(pick[0], pick[1]) * float(pick[2])
+	# Bausatz-Teile: Länge entlang X, Tiefe entlang Z
+	var along := sz.x
+	var depth := sz.z
+	var rot := 0.0
+	if depth > along * 1.4:
+		var t := along
+		along = depth
+		depth = t
+		rot = PI / 2.0
+	var n := pth.normal_at(i) * side
+	var f := Vector2(cos(pth.TA[i]), sin(pth.TA[i]))
+	var c := pth.P[i] + n * (w + 0.6 + depth * 0.5) + f * along * 0.5
+	var r := minf(along, depth) * 0.45
+	if not _free(c, r, w - 0.4 + depth * 0.25):
+		return 4.0
+	placed.append([c, r])
+	var yaw := _yaw(pth, i) + rot + (PI if side < 0.0 else 0.0)
+	_add_batch(pick[0], pick[1], _xf(c, pth.H[i] - 0.3, yaw, Vector3.ONE * pick[2]))
+	return along + rng.randf_range(0.4, 2.5)
+
+
+## Häuser je Landschaft: [Bausatz, Name, Skalierung]
+var _pool_cache: Array = []
+func _house_pool() -> Array:
+	if not _pool_cache.is_empty():
+		return _pool_cache
+	var out: Array = []
+	var euro := Props.names("euro", "BAKED-BUILDING")
+	var city := Props.names("city")
+	if bname in ["altstadt", "alpin", "kueste", "wald"]:
+		for n in euro:
+			out.append(["euro", n, 1.0])
+		# kleine Stadthäuser (bis 18 m hoch) dazu
+		for n in city:
+			var sz := Props.size("city", n)
+			if not _good_house(n, sz):
+				continue
+			if sz.y > 6.0 and sz.y < 18.0 and sz.x > 7.0 and sz.z > 7.0:
+				out.append(["city", n, 1.0])
+	else:
+		for n in city:
+			var sz := Props.size("city", n)
+			var hi := sz.y
+			if not _good_house(n, sz):
+				continue
+			if sz.x < 8.0 or sz.z < 8.0:
+				continue
+			if bname == "hafen" and hi > 20.0:
+				continue
+			if bname in ["stadt_nacht", "hauptstadt"] and hi < 10.0:
+				continue
+			out.append(["city", n, 1.0])
+		if out.is_empty():
+			for n in euro:
+				out.append(["euro", n, 1.0])
+	_pool_cache = out
+	return out
+
+
+## Bausatz-Teile, die keine Häuser sind (Baum, dünne Scheiben), aussortieren
+func _good_house(n: String, sz: Vector3) -> bool:
+	if n in ["01", "02", "03"]:
+		return false
+	var lo := minf(sz.x, sz.z)
+	var hi := maxf(sz.x, sz.z)
+	return lo > 6.0 and lo > hi * 0.22
+
+
+## Containerstapel (1-3 hoch) an der Begrenzung
+func _containers(pth: Track, i: int, side: float, w: float) -> float:
+	var names := ["CT_Container_40ft_High_Cube_Blue", "CT_Container_40ft_High_Cube_Orange", "CT_Container_40ft_Standard_Green", "CT_Container_40ft_Reefer_High_Cube", "CT_Container_20ft_Standard_Red"]
+	var n := pth.normal_at(i) * side
+	var f := Vector2(cos(pth.TA[i]), sin(pth.TA[i]))
+	var c := pth.P[i] + n * (w + 1.6) + f * 6.2
+	if not _free(c, 2.0, w - 0.5):
+		return 4.0
+	var hgt := 1 + rng.randi() % 3
+	var yb := pth.H[i] - 0.05
+	for lv in hgt:
+		var nm: String = names[rng.randi() % names.size()]
+		var sz := Props.size("port", nm)
+		var jitter := Vector2(rng.randf_range(-0.15, 0.15), rng.randf_range(-0.1, 0.1))
+		_add_batch("port", nm, _xf(c + jitter, yb, _yaw(pth, i) + rng.randf_range(-0.02, 0.02)))
+		yb += sz.y
+	# zweite Reihe dahinter
+	if rng.randf() < 0.6:
+		var c2 := c + n * 2.7
+		var nm2: String = names[rng.randi() % names.size()]
+		for lv in 1 + rng.randi() % 3:
+			_add_batch("port", nm2, _xf(c2, pth.H[i] - 0.05 + lv * 2.9, _yaw(pth, i)))
+	placed.append([c, 3.0])
+	return 12.6
+
+
+# ---------- Häuser in zweiter und dritter Reihe (Stadtbild) ----------
+func _back_rows() -> void:
+	if S == null:
+		return
+	var city: bool = bname in ["altstadt", "stadt_nacht", "hauptstadt"]
+	var rows := [24.0, 44.0, 70.0] if city else [26.0]
+	if bname == "alpin":
+		rows = [24.0]
+	if bname == "hafen":
+		rows = []
+	var pool := _house_pool()
+	var towers := Props.names("towers", "SM_TrimBuilding")
+	if pool.is_empty():
+		return
+	for pth: Track in [T]:
+		for ri in rows.size():
+			var off: float = rows[ri]
+			for side: float in [-1.0, 1.0]:
+				var s := rng.randf() * 10.0
+				while s < pth.L:
+					var i := pth.idx_at(s)
+					var bt: String = pth.BL[i] if side < 0.0 else pth.BR[i]
+					var w: float = pth.WL[i] if side < 0.0 else pth.WR[i]
+					var ok := bt == "gebaeude" or (city and bt in ["mauer", "hecke"]) or (bname == "kueste" and bt == "gebaeude")
+					if not ok or pth.TUNNEL[i]:
+						s += 15.0
+						continue
+					var use_tower := bname in ["hauptstadt", "stadt_nacht"] and ri >= 1 and not towers.is_empty() and rng.randf() < 0.55
+					var pick: Array = ["towers", towers[rng.randi() % towers.size()], 0.8 if bname == "stadt_nacht" else 1.0] if use_tower else pool[rng.randi() % pool.size()]
+					var sz: Vector3 = Props.size(pick[0], pick[1]) * float(pick[2])
+					var n := pth.normal_at(i) * side
+					var c := pth.P[i] + n * (w + off + maxf(sz.x, sz.z) * 0.5)
+					var r := maxf(sz.x, sz.z) * 0.5
+					if _free(c, r * 0.85, w + 6.0 + r * 0.7) and S.ni_ok(c.x, c.y):
+						placed.append([c, r * 0.85])
+						var y := S.height(c.x, c.y) - 0.4
+						_add_batch(pick[0], pick[1], _xf(c, y, _yaw(pth, i) + (PI if side < 0.0 else 0.0) + rng.randf_range(-0.08, 0.08), Vector3.ONE * pick[2]))
+					s += maxf(sz.x, 8.0) + rng.randf_range(1.0, 6.0)
+
+
+# ---------- Straßenlaternen ----------
+func _street_lights() -> void:
+	var nm := "RK_Street_Light_Double_Arm" if bname == "autobahn" else "RK_Street_Light_Single_Arm"
+	if Props.mesh("road", nm) == null:
+		return
+	var spacing := 38.0 if bname != "autobahn" else 55.0
+	var lamp_mat := StandardMaterial3D.new()
+	lamp_mat.albedo_color = Color("fff2d0")
+	lamp_mat.emission_enabled = true
+	lamp_mat.emission = Color("ffd9a0")
+	lamp_mat.emission_energy_multiplier = 6.0 if night else 0.6
+	var heads: Array = []
+	for pth: Track in [T]:
+		var s := 6.0
+		var k := 0
+		while s < pth.L:
+			var i := pth.idx_at(s)
+			var side := 1.0 if k % 2 == 0 else -1.0
+			if bname == "autobahn":
+				side = 1.0
+			k += 1
+			s += spacing
+			if pth.TUNNEL[i] or pth.GAP[i]:
+				continue
+			var w: float = pth.WL[i] if side < 0.0 else pth.WR[i]
+			if w <= 0.0:
+				w = Track.HW + 2.0
+			var n := pth.normal_at(i) * side
+			var c := pth.P[i] + n * (w + 0.5)
+			if S != null and S.dist_at(c.x, c.y) < Track.HW + 1.5:
+				continue
+			# Arm zeigt zur Fahrbahn (Arm liegt im Bausatz entlang +X)
+			var to_road := -n
+			var yaw := atan2(-to_road.y, to_road.x)
+			if bname == "autobahn":
+				c = pth.P[i] + n * (w + 0.6)
+			_add_batch("road", nm, _xf(c, pth.H[i], yaw))
+			var head := c + to_road * (2.1 if nm.ends_with("Single_Arm") else 0.0)
+			heads.append(Vector3(head.x, pth.H[i] + 8.2, head.y))
+			if night and lights < MAX_LIGHTS and k % 2 == 0:
+				var l := OmniLight3D.new()
+				l.light_color = Color("ffd39a")
+				l.light_energy = 2.6
+				l.omni_range = 26.0
+				l.omni_attenuation = 1.2
+				l.position = Vector3(head.x, pth.H[i] + 7.5, head.y)
+				race.add_child(l)
+				lights += 1
+	# leuchtende Lampenköpfe
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.7, 0.12, 0.35)
+	var xfs: Array = []
+	for h: Vector3 in heads:
+		xfs.append(Transform3D(Basis(), h))
+	var mmi := Props.multi(race, bm, xfs, false, "dressing")
+	if mmi != null:
+		mmi.material_override = lamp_mat
+
+
+# ---------- Autobahn: Schilderbrücken und Leitpfosten ----------
+func _gantries() -> void:
+	if Props.mesh("road", "RK_Overhead_Sign_Gantry") == null:
+		return
+	var s := 120.0
+	while s < T.L - 80.0:
+		var i := T.idx_at(s)
+		s += 420.0
+		if T.TUNNEL[i] or T.BRIDGE[i] or absf(T.slope(i)) > 0.04:
+			continue
+		var wl: float = T.WL[i] if T.WL[i] > 0.0 else Track.HW + 3.0
+		var wr: float = T.WR[i] if T.WR[i] > 0.0 else Track.HW + 3.0
+		var span := wl + wr + 1.6
+		var sc := span / 17.4
+		var c := T.P[i] + T.normal_at(i) * (wr - wl) * 0.5
+		# Brücke quer zur Fahrbahn: Teil-X entlang der Normalen
+		var nrm := T.normal_at(i)
+		var yaw := atan2(-nrm.y, nrm.x)
+		_add_batch("road", "RK_Overhead_Sign_Gantry", _xf(c, T.H[i], yaw, Vector3(sc, 1.0, 1.0)))
+	# Leitpfosten am Rand alle 25 m
+	if Props.mesh("road", "RK_Edge_Marker_Post") != null:
+		var s2 := 0.0
+		while s2 < T.L:
+			var i2 := T.idx_at(s2)
+			s2 += 25.0
+			if T.TUNNEL[i2]:
+				continue
+			for side: float in [-1.0, 1.0]:
+				var w: float = T.WL[i2] if side < 0.0 else T.WR[i2]
+				if w <= 0.0:
+					continue
+				var c2 := T.P[i2] + T.normal_at(i2) * side * (w + 1.0)
+				_add_batch("road", "RK_Edge_Marker_Post", _xf(c2, T.H[i2], _yaw(T, i2)))
+
+
+# ---------- Hafen: Kräne, Kaimauer, Poller, Lichtmasten ----------
+func _harbor() -> void:
+	var cranes := 0
+	var next_q := -1.0
+	var next_mast := 0.0
+	for i in T.N:
+		for side: float in [-1.0, 1.0]:
+			var bt: String = T.BL[i] if side < 0.0 else T.BR[i]
+			if bt != "offen" and bt != "wasser":
+				continue
+			var s := T.SS[i]
+			var n := T.normal_at(i) * side
+			if s >= next_q:
+				# Kaimauer an der offenen Kante (12-m-Stücke)
+				var c := T.P[i] + n * (Track.FALL + 2.4)
+				var yaw := _yaw(T, i) + (PI if side < 0.0 else 0.0)
+				_add_batch("port", "CT_Quay_Quay_Wall_Segment_12m", _xf(c + Vector2(cos(T.TA[i]), sin(T.TA[i])) * 6.0, minf(T.H[i], 0.0) - 4.3 + 0.2, yaw))
+				_add_batch("port", "CT_Quay_Mooring_Bollard", _xf(T.P[i] + n * (Track.FALL + 0.8), T.H[i], 0.0))
+				next_q = s + 12.0
+				if cranes < 3 and rng.randf() < 0.12:
+					var cc := T.P[i] + n * (Track.FALL + 24.0)
+					if _free(cc, 10.0, Track.HW + 10.0):
+						_add_batch("port", "CT_Crane_STS_Quay_Crane", _xf(cc, T.H[i], _yaw(T, i) + PI / 2.0))
+						placed.append([cc, 12.0])
+						cranes += 1
+	# Lichtmasten auf dem Gelände
+	var s3 := 40.0
+	while s3 < T.L:
+		var i3 := T.idx_at(s3)
+		s3 += 160.0
+		for side: float in [1.0]:
+			var c3 := T.P[i3] + T.normal_at(i3) * side * 30.0
+			if _free(c3, 3.0, Track.HW + 12.0) and S != null and S.ni_ok(c3.x, c3.y):
+				_add_batch("port", "CT_Props_Light_Mast_30m", _xf(c3, S.height(c3.x, c3.y), 0.0))
+
+
+# ---------- Küste: Palmen am Strand ----------
+func _palms() -> void:
+	var palms := Props.names("race", "PalmTree")
+	if palms.is_empty():
+		return
+	var s := 0.0
+	while s < T.L:
+		var i := T.idx_at(s)
+		s += rng.randf_range(9.0, 22.0)
+		for side: float in [-1.0, 1.0]:
+			var bt: String = T.BL[i] if side < 0.0 else T.BR[i]
+			if bt != "strand" and bt != "mauer" and bt != "zaun":
+				continue
+			var c := T.P[i] + T.normal_at(i) * side * rng.randf_range(Track.HW + 6.0, Track.HW + 16.0)
+			if not _free(c, 2.0, Track.HW + 4.0) or (S != null and not S.ni_ok(c.x, c.y)):
+				continue
+			var y := S.height(c.x, c.y) if S != null else T.H[i]
+			_add_batch("race", palms[rng.randi() % palms.size()], _xf(c, y - 0.2, rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.45, 0.65)))
