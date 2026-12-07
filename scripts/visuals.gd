@@ -403,6 +403,7 @@ func _ready() -> void:
 	if race == null:
 		return
 	_weather_fx()
+	_start_music()
 	var eng: AudioStream = _stream(SND_ENGINE, true)
 	if eng:
 		for k in race.karts:
@@ -441,11 +442,32 @@ func _ready() -> void:
 			_impact_pool.append(a)
 
 
+## Streckenmusik: res://assets/music/<biome>.ogg (Schleife), fehlt sie, bleibt es still.
+const MUSIC_DB := -11.0
+var _music: AudioStreamPlayer
+
+func _start_music() -> void:
+	IntroScene.stop_menu_music(race.get_tree())
+	var bio: String = race.T.layout.get("biome", "")
+	var st: AudioStream = _stream("res://assets/music/%s.ogg" % bio, true)
+	if st == null:
+		return
+	_music = AudioStreamPlayer.new()
+	_music.stream = st
+	_music.volume_db = MUSIC_DB
+	add_child(_music)
+	_music.play()
+
+
 static func _stream(path: String, loop: bool) -> AudioStream:
+	if not ResourceLoader.exists(path) and path.ends_with(".ogg"):
+		path = path.get_basename() + ".mp3"   # idea.ai liefert MP3
 	if not ResourceLoader.exists(path):
 		return null
 	var s: AudioStream = load(path)
 	if s is AudioStreamOggVorbis:
+		s.loop = loop
+	elif s is AudioStreamMP3:
 		s.loop = loop
 	return s
 
@@ -503,6 +525,10 @@ func _process(delta: float) -> void:
 			target = 0.45
 		p.pitch_scale = lerpf(p.pitch_scale, target, 1.0 - exp(-8.0 * delta))
 	_underwater(delta)
+	if _music:
+		# zur Siegerehrung ausblenden (dort läuft eigene Musik)
+		var mv := -80.0 if race.state == "ceremony" else MUSIC_DB
+		_music.volume_db = lerpf(_music.volume_db, mv, 1.0 - exp(-2.5 * delta))
 	if _skid:
 		var me = race.me
 		var want := -6.0 if (me.drift or me.spin > 0.0) and absf(me.sp) > 8.0 else -60.0
