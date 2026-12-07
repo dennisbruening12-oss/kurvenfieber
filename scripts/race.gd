@@ -190,7 +190,7 @@ func _ready() -> void:
 	me = karts[0]
 	# Tank reicht für ca. 42 % des Rennens; bei wenigen Runden (lange Strecken) etwas mehr,
 	# damit ein Stopp zur Halbzeit reicht statt in jeder Runde
-	laps_per_tank = maxf(1.2, laps * 0.42 if laps >= 7 else laps * 0.5 + 0.25)
+	laps_per_tank = maxf(1.2, laps * 0.42 if laps >= 7 else laps * 0.5 + 0.5)
 	fr = 100.0 / (laps_per_tank * T.L / (MAXSP * 0.82))
 	if "--fueltest" in OS.get_cmdline_user_args():
 		fr *= 2.2  # nur Test: Tank leert sich schnell, prüft Liegenbleiben + Respawn
@@ -725,7 +725,8 @@ func _switch_path(k: Kart) -> void:
 			k.route_join = null
 	else:
 		var u: float = cur.SS[k.ti]
-		if u < cur.join or u > cur.L - cur.join:
+		var wanted := cur == k.route and u < cur.join   # gewollt eingefahren: nicht zurückspringen
+		if (u < cur.join or u > cur.L - cur.join) and not wanted:
 			var nr := T.nearest(k.pos, T.idx_at(cur.main_s(u)))
 			if nr[1] < bd:
 				best = T
@@ -751,7 +752,8 @@ func _try_join(k: Kart, b: Track, bd: float) -> void:
 	var u: float = b.SS[nr[0]]
 	if u > b.join and u < b.L - b.join:
 		return
-	var lim := bd if k.route_join == null else k.route_join_d
+	# gewollte Abzweigung (Boxengasse, Abkürzung) bevorzugen, damit Gedränge die Einfahrt nicht verhindert
+	var lim := (bd + (2.5 if k.route == b else 0.0)) if k.route_join == null else k.route_join_d
 	if nr[1] < lim:
 		k.route_join = b
 		k.route_join_i = nr[0]
@@ -1094,7 +1096,7 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 	if T.pit != null and k.path == T and k.mode == "race" and not k.done and k.lap >= 1 and k.lap < laps:
 		var de := fposmod(T.pit.s0 - k.s, T.L)
 		var per_lap := k.fuel_lap if k.fuel_lap > 0.0 else 100.0 / laps_per_tank
-		if de > 60.0 and de < 170.0 and (k.fuel < maxf(25.0, per_lap * 1.3 + 4.0) or k.dmg > 55.0 or needs_stop):
+		if de > 60.0 and de < 170.0 and (k.fuel < maxf(25.0, per_lap * 1.3 + 4.0) or k.dmg > 55.0 or needs_stop or (k.lap == laps - 1 and k.fuel < per_lap * 1.12 + 4.0)):
 			k.mode = "pit"
 			k.route = T.pit
 			if OS.get_environment("DBG") != "": print("%s PIT-Plan t=%.1f s=%.0f fuel=%.0f lap=%d" % [k.nick, t, k.s, k.fuel, k.lap])
