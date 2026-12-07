@@ -103,6 +103,7 @@ var s0 := 0.0   # Hauptlinien-Position am Anfang (m)
 var s1 := 0.0   # Hauptlinien-Position am Ende (m)
 var idx := 0    # Nummer in main.paths()
 var join := JOIN  # Länge der Wechselzonen an beiden Enden
+var hw := HW      # halbe Fahrbahnbreite dieses Pfads (Abkürzungen schmaler)
 
 
 func _init(id: int = 0, data: Dictionary = {}, parent: Track = null) -> void:
@@ -141,6 +142,7 @@ func _init_branch(d: Dictionary, parent: Track) -> void:
 	kind = d.get("kind", "alternativ")
 	title = parent.title + " / " + kind
 	closed = false
+	hw = float(d.get("hw", HW))
 	_set_points(d["pts"], false)
 	s0 = float(d["from"]) * parent.L
 	s1 = float(d["to"]) * parent.L
@@ -277,10 +279,11 @@ func _fill(d: Dictionary) -> void:
 		BR.append(br)
 		var bdl: Array = BOUNDS.get(bl, BOUNDS["bande"])
 		var bdr: Array = BOUNDS.get(br, BOUNDS["bande"])
-		WL.append(bdl[0])
-		WR.append(bdr[0])
-		FL.append(bdl[1])
-		FR.append(bdr[1])
+		# schmale Pfade: Begrenzung rückt mit der Fahrbahnkante nach innen
+		WL.append(bdl[0] - (HW - hw) if bdl[0] > 0.0 else bdl[0])
+		WR.append(bdr[0] - (HW - hw) if bdr[0] > 0.0 else bdr[0])
+		FL.append(bdl[1] - (HW - hw) if bdl[1] > 0.0 else 0.0)
+		FR.append(bdr[1] - (HW - hw) if bdr[1] > 0.0 else 0.0)
 		var sname := "asphalt"
 		for r in d.get("surface", []):
 			if f >= r[0] and f <= r[1]:

@@ -96,7 +96,7 @@ func _covered(pth: Track, p: Vector2) -> bool:
 	for o in T.paths():
 		if o == pth:
 			continue
-		var hw := Track.PIT_HW + 1.0 if o.is_pit else Track.HW + 1.5
+		var hw := Track.PIT_HW + 1.0 if o.is_pit else o.hw + 1.5
 		for j in range(0, o.N, 2):
 			if o.P[j].distance_squared_to(p) < hw * hw:
 				return true
@@ -105,7 +105,7 @@ func _covered(pth: Track, p: Vector2) -> bool:
 
 # ---------- Fahrbahn ----------
 func _road(pth: Track) -> void:
-	var hw := Track.PIT_HW if pth.is_pit else Track.HW
+	var hw := Track.PIT_HW if pth.is_pit else pth.hw
 	var dh := 0.03 + 0.004 * pth.idx
 	var hard := SurfaceTool.new()
 	hard.begin(Mesh.PRIMITIVE_TRIANGLES)

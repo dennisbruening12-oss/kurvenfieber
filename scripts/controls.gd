@@ -12,6 +12,7 @@ const ACTIONS := [
 	["drift", "Driften", 0.5],
 	["item", "Gadget benutzen", 0.5],
 	["look_back", "Nach hinten schauen", 0.5],
+	["box_return", "Zur Box zurück (lang halten)", 0.5],
 	["pause", "Pause", 0.5],
 ]
 
@@ -25,6 +26,7 @@ static func defaults() -> Dictionary:
 			"drift": [_bt(JOY_BUTTON_X), _bt(JOY_BUTTON_LEFT_SHOULDER)],
 			"item": [_bt(JOY_BUTTON_LEFT_STICK), _bt(JOY_BUTTON_B)],
 			"look_back": [_bt(JOY_BUTTON_RIGHT_STICK), {}],
+			"box_return": [_bt(JOY_BUTTON_Y), {}],
 			"pause": [_bt(JOY_BUTTON_START), {}],
 		},
 		"key": {
@@ -35,6 +37,7 @@ static func defaults() -> Dictionary:
 			"drift": [_ky(KEY_SHIFT), _ky(KEY_Q)],
 			"item": [_ky(KEY_SPACE), _ky(KEY_E)],
 			"look_back": [_ky(KEY_C), {}],
+			"box_return": [_ky(KEY_R), {}],
 			"pause": [_ky(KEY_ESCAPE), _ky(KEY_P)],
 		},
 	}

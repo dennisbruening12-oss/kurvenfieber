@@ -953,12 +953,22 @@ func _show_page(id: String, push: bool = true) -> void:
 
 func _focus_first(p: Control, garage: bool) -> void:
 	for b in p.find_children("*", "Button", true, false):
-		if not b.visible:
+		if not _shown_in(b, p) or b.focus_mode == Control.FOCUS_NONE:
 			continue
 		if garage and (not b.has_meta("veh") or b.get_meta("veh") != Game.vehicle):
 			continue
 		b.grab_focus.call_deferred()
 		return
+
+
+## sichtbar bis hoch zur Seite (versteckte Zeilen wie die Streckenwahl im Cup zählen nicht)
+func _shown_in(c: Control, p: Control) -> bool:
+	var n: Node = c
+	while n != null and n != p:
+		if n is CanvasItem and not n.visible:
+			return false
+		n = n.get_parent()
+	return true
 
 
 func _back() -> void:

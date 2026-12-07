@@ -114,6 +114,11 @@ class Kart:
 	var magnet_tgt: Kart = null
 	var fog := 0.0        # steckt in der Nebelwand
 	var rev_hold := 0.0   # so lange steht der Fahrer schon auf der Bremse (Rückwärtsgang)
+	var aim_back := false # Rakete nach hinten abfeuern
+	var mag_fx := 0.0     # Magnetstrahl kurz anzeigen (Sekunden)
+	var box_hold := 0.0   # so lange wird "Zur Box zurück" gehalten
+	var box_short := false  # Sprit reicht nicht bis zur Box (Hinweis im HUD)
+	var box_why := ""     # Grund für die Strafe (Tank leer / zurück zur Box)
 	var trap_go := false  # KI: fährt gerade auf einen Fallen-Pfosten zu
 	var trap_aim := false
 	var trap_for := -1.0
@@ -387,7 +392,14 @@ func step(dt: float) -> void:
 				inp = ai_in(k, dt)
 			else:
 				inp = player_in()
+			if k == me and OS.get_environment("REVTEST") != "":
+				# Test: 3 s Gas, dann Bremse halten (Rückwärtsgang prüfen)
+				inp = {"st": 0.0, "th": 1.0 if t < 3.0 else 0.0, "br": 0.0 if t < 3.0 else 1.0, "use": false, "dr": false}
+				if fmod(t, 0.5) < dt:
+					print("REV t=%.1f sp=%.2f rev=%.2f off=%s" % [t, k.sp, k.rev_hold, k.off])
+		k.aim_back = inp.get("back", false)
 		if k == me and not k.ai and not k.done:
+			_box_return(k, dt)
 			if inp["use"] and not k.prev_use:
 				use_item(k)
 			k.prev_use = inp["use"]
@@ -497,7 +509,37 @@ func step(dt: float) -> void:
 func player_in() -> Dictionary:
 	var st := Input.get_axis("steer_left", "steer_right")
 	st = signf(st) * pow(absf(st), 1.4)
-	return {"st": st, "th": Input.get_action_strength("gas"), "br": Input.get_action_strength("brake"), "use": Input.is_action_pressed("item"), "dr": Input.is_action_pressed("drift")}
+	# Stick nach hinten (oder Rückblick-Taste) beim Abfeuern: Rakete nach hinten
+	var back := Input.is_action_pressed("look_back")
+	for dev in Input.get_connected_joypads():
+		if Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y) > 0.55:
+			back = true
+	return {"st": st, "th": Input.get_action_strength("gas"), "br": Input.get_action_strength("brake"), "use": Input.is_action_pressed("item"), "dr": Input.is_action_pressed("drift"), "back": back}
+
+
+const BOX_HOLD := 1.2   # so lange halten für "Zur Box zurück"
+
+## Zur Box zurück: Taste lang halten = wie leerer Tank (5 s Strafe, Neustart in der Box, Runde wiederholen).
+## Hinweis, sobald der Sprit nicht mehr bis zur Box reicht.
+func _box_return(k: Kart, dt: float) -> void:
+	k.box_short = false
+	if state != "race" or k.strand > 0.0 or k.path.is_pit or T.pit == null:
+		k.box_hold = 0.0
+		return
+	var per_lap := k.fuel_lap if k.fuel_lap > 0.0 else 100.0 / laps_per_tank
+	var to_box := fposmod(T.pit.s0 - k.s, T.L) + 60.0
+	k.box_short = k.lap >= 1 and not pit_closed(k) and k.fuel < per_lap * to_box / T.L
+	if InputMap.has_action("box_return") and Input.is_action_pressed("box_return"):
+		k.box_hold += dt
+		if k.box_hold >= BOX_HOLD:
+			k.box_hold = 0.0
+			k.strand = STRAND_TIME
+			k.box_why = "box"
+			k.sp = 0.0
+			k.vel = Vector2.ZERO
+			say(k, "Zurück zur Box: 5 Sekunden Strafe", 2.0)
+	else:
+		k.box_hold = 0.0
 
 
 ## Startboost: bei "2" kurz Gas tippen und loslassen, ab "1" Gas halten bis "0".
@@ -772,12 +814,15 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		k.fuel = maxf(0.0, k.fuel - fr * k.vs["fuel"] * (0.25 + 0.75 * th) * (0.35 if k.path.is_pit else 1.0) * dt)
 		if k.fuel <= 0.0 and absf(k.sp) < 0.8:
 			k.strand = STRAND_TIME
+			k.box_why = "leer"
 			if OS.get_environment("DBG") != "": print("%s LEER t=%.1f s=%.0f lap=%d stops=%d mode=%s fl=%.1f dmg=%.0f path=%s" % [k.nick, t, k.s, k.lap, k.stops, k.mode, k.fuel_lap, k.dmg, k.path.kind])
 			say(k, "Tank leer! 5 Sekunden Strafe", 2.0)
 			if k == me:
 				Game.rumble(0.3, 0.6, 0.4)
 	if k.shield > 0.0:
 		k.shield -= dt
+	if k.mag_fx > 0.0:
+		k.mag_fx -= dt
 
 
 ## Flut: Wasserstand je Runde des Führenden (water levels), sanft über FLOOD_TIME
@@ -1017,6 +1062,50 @@ func _switch_path(k: Kart) -> void:
 		k.ti = bi
 
 
+## Abkürzung an Ein- oder Ausfahrt, das Auto steht aber noch auf der Hauptstrecke: keine Wand
+## der Abkürzung, damit man ohne Hängenbleiben auf der normalen Strecke weiterfahren kann
+func _on_main_road(k: Kart, pth: Track) -> bool:
+	if not pth.is_branch or pth.is_pit:
+		return false
+	var u: float = pth.SS[k.ti]
+	if u > pth.join and u < pth.L - pth.join:
+		return false
+	var nr := T.nearest(k.pos, T.idx_at(pth.main_s(u)))
+	return nr[1] < Track.HW + 1.0 and absf(T.height_at(k.pos, nr[0]) - k.hy) < 2.5
+
+
+## Schmale Schanze: seitlich ist sie eine feste Kante. Wer neben der Rampe fährt, schrammt
+## daran entlang statt halb durch die Rampe zu fahren (nur der Anfang ist flach genug zum Auffahren).
+func _ramp_sides(k: Kart, pth: Track, nrm: Vector2, dt: float) -> void:
+	if k.hop or pth.jumps.is_empty():
+		return
+	for j in pth.jumps:
+		var w: float = float(j["w"])
+		if w >= 2.0 * Track.HW:
+			continue
+		var u := fposmod(k.bs - float(j["s0"]), pth.L) if pth.closed else k.bs - float(j["s0"])
+		var ln: float = j["s1"] - j["s0"]
+		if u < 0.0 or u > ln:
+			continue
+		var rh: float = float(j["h"]) * u / ln
+		if rh < 0.45:
+			continue
+		var dl: float = k.lat - float(j["lat"])
+		var half := w * 0.5
+		if absf(dl) <= half:
+			continue   # Mitte auf der Rampe: fährt oben
+		var need := half + 1.05
+		if absf(dl) < need:
+			var sg := signf(dl)
+			k.pos += nrm * sg * (need - absf(dl))
+			k.lat = float(j["lat"]) + sg * need
+			var vn := k.vel.dot(-nrm * sg)
+			if vn > 0.0:
+				k.vel += nrm * sg * vn * 1.2
+				if vn > 4.0:
+					wall_hit(k, vn)
+
+
 func _try_join(k: Kart, b: Track, bd: float) -> void:
 	# nur in der Nähe von Anfang oder Ende der Abzweigung
 	var d0 := fposmod(k.s - b.s0, T.L)
@@ -1062,7 +1151,7 @@ func track_upd(k: Kart, dt: float) -> void:
 	var d := absf(lat)
 	var wall: float = pth.WR[i] if lat > 0.0 else pth.WL[i]
 	var fall_d: float = pth.FR[i] if lat > 0.0 else pth.FL[i]
-	k.off = d > (Track.PIT_HW + 0.3 if pth.is_pit else Track.HW)
+	k.off = d > (Track.PIT_HW + 0.3 if pth.is_pit else pth.hw)
 	if k.fly >= 0.0:
 		_laps(k, i, p)
 		return
@@ -1082,7 +1171,7 @@ func track_upd(k: Kart, dt: float) -> void:
 	# Neben der Strecke ohne Wand: nach ein paar Metern zurücksetzen (ohne Schaden)
 	var btype: String = pth.BR[i] if lat > 0.0 else pth.BL[i]
 	var open_side := wall <= 0.0 or wall > OUT_D or btype == "feld" or btype == "strand"
-	if open_side and not pth.is_pit and not k.hop and d > Track.HW + 1.5:
+	if open_side and not pth.is_pit and not k.hop and d > pth.hw + 1.5 and not _on_main_road(k, pth):
 		k.out_t += dt
 		if d > OUT_D or k.out_t > OUT_T:
 			k.out_t = 0.0
@@ -1092,13 +1181,14 @@ func track_upd(k: Kart, dt: float) -> void:
 			return
 	else:
 		k.out_t = 0.0
-	if wall > 0.0 and d > wall - R * 0.5:
+	if wall > 0.0 and d > wall - R * 0.5 and not _on_main_road(k, pth):
 		var n := nrm * signf(lat)
 		k.pos = p + nrm * lat / d * (wall - R * 0.5) + (k.pos - p - nrm * lat)
 		var vn := k.vel.dot(n)
 		if vn > 0.0:
 			k.vel -= n * vn * 1.3
 			wall_hit(k, vn)
+	_ramp_sides(k, pth, nrm, dt)
 	# Boxenstopp
 	var was := k.in_pit
 	var u: float = pth.SS[i]
@@ -1317,8 +1407,12 @@ func use_item(k: Kart) -> void:
 	match k.item:
 		"rakete":
 			var sh := Shot.new()
-			sh.pos = k.pos + dir * 2.4
-			sh.vel = dir * 67.5 + k.vel * 0.3
+			if k.aim_back:
+				sh.pos = k.pos - dir * 2.6
+				sh.vel = -dir * 67.5 + k.vel * 0.3
+			else:
+				sh.pos = k.pos + dir * 2.4
+				sh.vel = dir * 67.5 + k.vel * 0.3
 			sh.o = k
 			sh.ti = k.ti
 			sh.path = k.path
@@ -1360,14 +1454,24 @@ func use_item(k: Kart) -> void:
 				k.drift = false
 				say(k, "Hopp!", 0.8)
 		"magnet":
-			var mt := _kart_ahead(k, 90.0)
+			# sofort klauen: nächster mit Gadget vor dir, sonst nächster dahinter. Magnet ist danach weg.
+			var mt := _magnet_victim(k)
 			if mt == null:
-				say(k, "Magnet: niemand vor dir in Reichweite", 1.2)
+				say(k, "Magnet: gerade hat niemand ein Gadget", 1.6)
+			else:
+				var got: String = mt.item
+				k.item = got
+				k.item_n = mt.item_n
+				k.item_max = mt.item_max
+				k.item_t = 0.0
+				k.roll = 0.0
+				mt.item = ""
+				mt.item_n = 0
+				k.magnet_tgt = mt
+				k.mag_fx = 0.6
+				say(k, "%s von %s geklaut!" % [ITEM_NAMES.get(ITEM_PACKS[got][0] if ITEM_PACKS.has(got) else got, got), mt.nick], 1.8)
+				say(mt, "%s hat dir dein Gadget weggeschnappt!" % k.nick, 1.8)
 				return
-			k.magnet = 4.0
-			k.magnet_tgt = mt
-			say(k, "Magnet zieht dich zu %s!" % mt.nick, 1.5)
-			say(mt, "%s hängt mit dem Magnet an dir!" % k.nick, 1.5)
 		"jagd":
 			var lead: Kart = rank_order()[0]
 			if lead == k:
@@ -1484,9 +1588,30 @@ func _update_shots(dt: float) -> void:
 var beams := {}
 
 ## Magnet: sichtbarer Strahl vom Kart zum Ziel
+## Opfer für den Magnet: nächster mit fertigem Gadget vor dir (Streckenabstand), sonst nächster dahinter
+func _magnet_victim(k: Kart) -> Kart:
+	var best: Kart = null
+	var bd := 1e9
+	for pass_i in 2:
+		for q in karts:
+			if q == k or q.done or q.item == "" or q.roll > 0.0:
+				continue
+			var d := fposmod(q.s - k.s, T.L) if pass_i == 0 else fposmod(k.s - q.s, T.L)
+			# vor dir = innerhalb einer halben Runde voraus (Rundenzahl zählt mit)
+			var ahead := (q.lap * T.L + q.s) > (k.lap * T.L + k.s)
+			if (pass_i == 0) != ahead:
+				continue
+			if d < bd:
+				bd = d
+				best = q
+		if best != null:
+			return best
+	return null
+
+
 func _magnet_beams() -> void:
 	for k in karts:
-		var on: bool = k.magnet > 0.0 and k.magnet_tgt != null
+		var on: bool = (k.magnet > 0.0 or k.mag_fx > 0.0) and k.magnet_tgt != null
 		var b: MeshInstance3D = beams.get(k.i)
 		if not on:
 			if b != null:
@@ -1722,8 +1847,8 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 				var ahead_sand := k.path.SURFI[k.path.idx_at(fposmod(k.bs + 8.0, k.path.L))] == SAND_I
 				o["use"] = (ahead_sand and k.boost <= 0.0) or k.item_t > 14.0
 			"magnet":
-				var tg := _kart_ahead(k, 60.0)
-				o["use"] = (tg != null and fposmod(tg.s - k.s, T.L) > 12.0 and curv < 0.4) or k.item_t > 12.0
+				var tg := _magnet_victim(k)
+				o["use"] = (tg != null and k.item_t > 1.0) or k.item_t > 15.0
 			"nebel", "nagelband":
 				for q in karts:
 					if q != k and q.pos.distance_to(k.pos) < 26.0 and absf(ad((q.pos - k.pos).angle(), k.a)) > 2.4:
@@ -1754,6 +1879,9 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 				for q in karts:
 					if q != k and q.pos.distance_to(k.pos) < 45.0 and absf(ad((q.pos - k.pos).angle(), k.a)) < 0.22:
 						o["use"] = true
+					elif q != k and k.skill > 0.95 and q.pos.distance_to(k.pos) < 30.0 and absf(ad((q.pos - k.pos).angle(), k.a)) > PI - 0.2:
+						o["use"] = true
+						o["back"] = true
 				if k.item_t > 9.0:
 					o["use"] = true
 			"oel", "mine":

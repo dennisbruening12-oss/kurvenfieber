@@ -351,6 +351,10 @@ def build(t):
         i0 = min(range(len(d)), key=lambda i: abs(d[i] / Lm - f0))
         i1 = min(range(len(d)), key=lambda i: abs(d[i] / Lm - f1))
         p0, p1 = pts[i0], pts[i1]
+        # Ein-/Ausfahrt seitlich versetzt (Abkürzung zweigt am Rand scharf ab statt geradeaus)
+        la0, la1 = float(b.get("lat0", 0.0)), float(b.get("lat1", 0.0))
+        p0 = (p0[0] - math.sin(p0[2]) * la0, p0[1] + math.cos(p0[2]) * la0, p0[2])
+        p1 = (p1[0] - math.sin(p1[2]) * la1, p1[1] + math.cos(p1[2]) * la1, p1[2])
         b["segs"] = resolve_auto(p0[0], p0[1], math.degrees(p0[2]), b["segs"], p1[0], p1[1], p1[2])
         braw, bb = integrate(p0[0], p0[1], math.degrees(p0[2]), b["segs"])
         bp, berr, bherr, bd = close_path(braw, (p1[0], p1[1]), p1[2], loop=False)
@@ -358,7 +362,7 @@ def build(t):
         BP = resample(bp, bd, closed=False)
         h0 = prof_at(out["profile"], f0)
         h1 = prof_at(out["profile"], f1)
-        br = {k: v for k, v in b.items() if k not in ("segs", "from", "to")}
+        br = {k: v for k, v in b.items() if k not in ("segs", "from", "to", "lat0", "lat1")}
         br.update({"from": f0, "to": f1, "pts": [[round(p[0], 2), round(p[1], 2)] for p in BP],
                    "profile": profile(bfr, h0, h1), "surface": ranges(bfr, "surf", "asphalt"),
                    "length": round(bd[-1], 1)})

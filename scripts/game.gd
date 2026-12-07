@@ -652,3 +652,13 @@ func label(txt: String, size: int, col: Color = Color.WHITE, outline: int = 6) -
 		l.add_theme_constant_override("outline_size", outline)
 		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	return l
+
+
+## Anzeigename der Hauptbelegung einer Aktion (Controller, wenn einer angeschlossen ist)
+func bind_name(action: String) -> String:
+	var dev := "pad" if not Input.get_connected_joypads().is_empty() else "key"
+	var b: Array = binds.get(dev, {}).get(action, [{}, {}])
+	for x in b:
+		if x is Dictionary and not x.is_empty():
+			return Controls.label(x)
+	return "–"

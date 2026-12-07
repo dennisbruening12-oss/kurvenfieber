@@ -94,6 +94,17 @@ class MiniMap extends Control:
 				draw_circle(k.pos * sc + off, 6.0, k.col)
 		draw_circle(race.me.pos * sc + off, 9.0, Color.WHITE)
 		draw_circle(race.me.pos * sc + off, 6.5, race.me.col)
+		# Jagdraketen: blinkendes Dreieck in Flugrichtung
+		var blink := fmod(race.t, 0.3) < 0.18
+		for sh in race.shots:
+			if sh.kind != "jagd":
+				continue
+			var q4: Vector2 = sh.pos * sc + off
+			var fwd := (race.center_at(sh.s + 4.0) - race.center_at(sh.s)).normalized()
+			var side := Vector2(-fwd.y, fwd.x)
+			var tri := PackedVector2Array([q4 + fwd * 9.0, q4 - fwd * 5.0 + side * 6.0, q4 - fwd * 5.0 - side * 6.0])
+			draw_colored_polygon(tri, Color("ff2f6d") if blink else Color.WHITE)
+			draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color(0, 0, 0, 0.8), 1.5)
 
 
 ## Gadget-Anzeige mit Drehrad: nach dem Einsammeln laufen die Gadgets durch und werden langsamer,
@@ -617,7 +628,9 @@ func _process(_d: float) -> void:
 	if me.slip_t > 0.05 and msg_l.text == "":
 		msg_l.text = "Windschatten " + "▮".repeat(int(me.slip_t / race.SLIP_TIME * 5.0) + 1)
 	if me.strand > 0.0:
-		msg_l.text = "Tank leer! Neustart in der Box in %d s" % ceili(me.strand)
+		msg_l.text = ("Zurück zur Box: Neustart in %d s" if me.box_why == "box" else "Tank leer! Neustart in der Box in %d s") % ceili(me.strand)
+	elif me.box_hold > 0.05:
+		msg_l.text = "Zur Box zurück " + "▮".repeat(int(me.box_hold / race.BOX_HOLD * 6.0) + 1)
 	if race.state == "count":
 		count_l.text = str(clampi(ceili(race.count), 1, 3))
 	elif race.t < 0.9 and race.state == "race":
@@ -627,6 +640,8 @@ func _process(_d: float) -> void:
 	var hint := ""
 	if me.lap >= laps and not me.done:
 		hint = "Letzte Runde: Box geschlossen"
+	elif me.box_short:
+		hint = "Sprit reicht nicht bis zur Box: %s lang halten = zurück in die Box" % Game.bind_name("box_return")
 	elif me.fuel < 25.0:
 		hint = "Sprit knapp: Box anfahren"
 	elif me.dmg > 70.0:

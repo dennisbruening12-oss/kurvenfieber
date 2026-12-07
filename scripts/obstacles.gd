@@ -58,8 +58,9 @@ const TRAP_NAMES := {"geruest": "Baugerüst", "container_stapel": "Containerstap
 const FALL_T := 0.8
 const RESET_T := 25.0
 const EDGE_LAT := 8.0      # Ursprung der Falle: Straßenrand (Fahrbahn 7 m halbe Breite + Bankett)
-const POST_LAT := 7.4      # Pfosten so weit von der Mitte
+const POST_LAT := 8.0      # Pfosten am Straßenrand (nur wer den Rand berührt, löst aus)
 const POST_R := 0.9
+const KART_HALF := 1.05   # halbe Autobreite
 
 var race
 var T: Track
@@ -258,12 +259,14 @@ func _trap_collide(tr: Trap) -> void:
 
 ## Berührt das Kart die stehende Falle (Pfosten oder Aufbau am Rand)?
 func _trap_touch(tr: Trap, k) -> bool:
-	if k.pos.distance_to(tr.post) < POST_R + race.R:
+	# nur echte Berührung: Autobreite statt Kollisionskreis, sonst kippt die Falle schon,
+	# wenn jemand nur am Fahrbahnrand vorbeifährt
+	if k.pos.distance_to(tr.post) < POST_R + KART_HALF:
 		return true
 	var d: Vector2 = k.pos - tr.org
 	var along := absf(d.dot(tr.f))
 	var inward := d.dot(-tr.n * tr.side)   # > 0: Richtung Fahrbahn
-	return along < tr.block_len * 0.5 + race.R and inward < 1.3 + race.R
+	return along < tr.block_len * 0.5 + KART_HALF and inward < KART_HALF + 0.15 and inward > -8.0
 
 
 func _in_block(tr: Trap, k, pad: float) -> bool:
@@ -291,6 +294,9 @@ func _collide(o: Obst) -> void:
 	var c := center(o)
 	for k in race.karts:
 		if race.air(k) or k.ghost > 0.0 or k.path != T and k.path.is_branch:
+			continue
+		# im Sprung drüber weg (Schanze vor dem Zug)
+		if k.hop and k.hy - T.height_at(c, T.idx_at(o.s)) > (2.6 if o.kind in ["zug", "tram", "bus"] else 1.4):
 			continue
 		var d: Vector2 = k.pos - c
 		var lx := d.dot(o.f)

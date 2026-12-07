@@ -91,6 +91,17 @@ func _p3(s: float, lat: float, up: float) -> Vector3:
 	return Vector3(p.x, T.height_at(c, i) + up, p.y)
 
 
+## 1 im Tunnel, steigt in den 30 m davor von 0 auf 1
+func _tunnel_f(s: float) -> float:
+	for d in [0.0, 6.0, 12.0, 18.0, 24.0, 30.0]:
+		if T.TUNNEL[T.idx_at(fposmod(s + d, T.L))]:
+			return clampf(1.0 - (d - 6.0) / 24.0, 0.0, 1.0)
+	# kurz hinter dem Tunnel noch unten bleiben
+	if T.TUNNEL[T.idx_at(fposmod(s - 6.0, T.L))]:
+		return 1.0
+	return 0.0
+
+
 ## Kamera für Zeitpunkt t setzen. Gibt true zurück, wenn der Flug fertig ist.
 func update(cam: Camera3D, dt: float, grid_pos: Vector3, grid_look: Vector3) -> bool:
 	t += dt
@@ -102,7 +113,14 @@ func update(cam: Camera3D, dt: float, grid_pos: Vector3, grid_look: Vector3) -> 
 		var e := u * u * (3.0 - 2.0 * u) * 0.5 + u * 0.5
 		var s0: float = sh["s"] + e * sh["len"]
 		# seitlich versetzt fliegen, Blick auf die Strecke voraus
-		var pos := _p3(s0, sh["side"] * 6.0 * (1.0 - 0.5 * e), sh["h"] + 4.0 - 4.0 * e)
+		var lat: float = sh["side"] * 6.0 * (1.0 - 0.5 * e)
+		var up: float = sh["h"] + 4.0 - 4.0 * e
+		# Tunnel: rechtzeitig auf die Mitte und knapp über die Fahrbahn, damit die Kamera durch
+		# die Röhre fliegt statt durch Decke oder Wand
+		var tf := _tunnel_f(s0)
+		lat = lerpf(lat, 0.0, tf)
+		up = lerpf(up, 2.8, tf)
+		var pos := _p3(s0, lat, up)
 		var look := _p3(s0 + 38.0, 0.0, 1.0)
 		if _sm_k != k:
 			_sm_k = k
