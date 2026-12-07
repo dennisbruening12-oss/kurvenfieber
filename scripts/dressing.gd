@@ -97,6 +97,54 @@ func _yaw(pth: Track, i: int) -> float:
 	return -pth.TA[i]
 
 
+## Genaues Abstandsraster aller Fahrbahnen (Hauptstrecke, Abzweige, Boxengasse), Punkte alle 1,5 m
+const RG := 8.0
+const ROAD_KEEP := Track.HW + 0.6   # Gebäude bleiben mindestens so weit von der Mittellinie weg
+var _rg := {}
+func _road_grid() -> void:
+	if not _rg.is_empty():
+		return
+	for p: Track in T.paths():
+		var last := p.N if p.closed else p.N - 1
+		for i in last:
+			var a: Vector2 = p.P[i]
+			var b: Vector2 = p.P[(i + 1) % p.N]
+			var steps := maxi(1, int(ceilf(a.distance_to(b) / 1.5)))
+			for k in steps:
+				var q := a.lerp(b, float(k) / steps)
+				var key := Vector2i(floori(q.x / RG), floori(q.y / RG))
+				if not _rg.has(key):
+					_rg[key] = PackedVector2Array()
+				_rg[key].append(q)
+
+
+func road_dist(q: Vector2) -> float:
+	_road_grid()
+	var cx := floori(q.x / RG)
+	var cy := floori(q.y / RG)
+	var best := 1e9
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			var arr = _rg.get(Vector2i(cx + dx, cy + dy))
+			if arr == null:
+				continue
+			for pt: Vector2 in arr:
+				best = minf(best, q.distance_squared_to(pt))
+	return sqrt(best)
+
+
+## Liegt das Rechteck (Mitte c, Achsen f/n, Länge along, Tiefe depth) komplett neben der Fahrbahn?
+func _fp_ok(c: Vector2, f: Vector2, n: Vector2, along: float, depth: float) -> bool:
+	var nu := maxi(2, int(ceilf(along / 2.0)))
+	var nv := maxi(2, int(ceilf(depth / 2.0)))
+	for a in nu + 1:
+		for b in nv + 1:
+			var q := c + f * (along * (float(a) / nu - 0.5)) + n * (depth * (float(b) / nv - 0.5))
+			if road_dist(q) < ROAD_KEEP:
+				return false
+	return true
+
+
 ## Ist an dieser Stelle Platz (keine Fahrbahn, kein anderes Gebäude)?
 func _free(c: Vector2, r: float, min_road: float) -> bool:
 	if S != null and S.dist_at(c.x, c.y) < min_road:
@@ -170,7 +218,14 @@ func _house(pth: Track, i: int, side: float, w: float) -> float:
 	var f := Vector2(cos(pth.TA[i]), sin(pth.TA[i]))
 	var c := pth.P[i] + n * (w + 0.6 + depth * 0.5) + f * along * 0.5
 	var r := minf(along, depth) * 0.45
-	if not _free(c, r, w - 0.4 + depth * 0.25):
+	var fits := false
+	for push: float in [0.0, 1.5, 3.0, 5.0]:
+		var c2: Vector2 = c + n * push
+		if _fp_ok(c2, f, n, along, depth) and _free(c2, r, 0.0):
+			c = c2
+			fits = true
+			break
+	if not fits:
 		return 4.0
 	placed.append([c, r])
 	var yaw := _yaw(pth, i) + rot + (PI if side < 0.0 else 0.0)
@@ -235,7 +290,7 @@ func _containers(pth: Track, i: int, side: float, w: float) -> float:
 	var n := pth.normal_at(i) * side
 	var f := Vector2(cos(pth.TA[i]), sin(pth.TA[i]))
 	var c := pth.P[i] + n * (w + 1.6) + f * 6.2
-	if not _free(c, 2.0, w - 0.5):
+	if not _free(c, 2.0, 0.0) or not _fp_ok(c, f, n, 12.6, 2.6 + 2.7 * 2.0):
 		return 4.0
 	var hgt := 1 + rng.randi() % 3
 	var yb := pth.H[i] - 0.05
@@ -289,7 +344,8 @@ func _back_rows() -> void:
 					var c := pth.P[i] + n * (w + off + maxf(sz.x, sz.z) * 0.5)
 					var r := maxf(sz.x, sz.z) * 0.5
 					var flat_ok := absf(S.height(c.x + r * 0.7, c.y) - S.height(c.x - r * 0.7, c.y)) < 2.5 and absf(S.height(c.x, c.y + r * 0.7) - S.height(c.x, c.y - r * 0.7)) < 2.5
-					if flat_ok and _free(c, r * 0.85, w + 6.0 + r * 0.7) and S.ni_ok(c.x, c.y):
+					var fd := Vector2(cos(pth.TA[i]), sin(pth.TA[i]))
+					if flat_ok and _free(c, r * 0.85, 0.0) and _fp_ok(c, fd, n, sz.x, sz.z) and S.ni_ok(c.x, c.y):
 						placed.append([c, r * 0.85])
 						var y := minf(minf(S.height(c.x + r * 0.7, c.y), S.height(c.x - r * 0.7, c.y)), minf(S.height(c.x, c.y + r * 0.7), S.height(c.x, c.y - r * 0.7))) - 0.4
 						_add_batch(pick[0], pick[1], _xf(c, y, _yaw(pth, i) + (PI if side < 0.0 else 0.0) + rng.randf_range(-0.08, 0.08), Vector3.ONE * pick[2]))

@@ -136,6 +136,7 @@ static func multi(parent: Node, m: Mesh, xfs: Array, shadows: bool = true, group
 		mm.set_instance_transform(i, xfs[i])
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
+	mmi.set_meta("xfs", xfs)   # für Tests (headless speichert keine MultiMesh-Daten)
 	if not shadows:
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if vis_range > 0.0:

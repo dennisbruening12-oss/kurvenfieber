@@ -7,17 +7,18 @@ extends Node
 ## Fahrzeugmodelle: Pfad, Drehung um Y (Modell-Front -> +X), Skalierung, Versatz, Art des Lacks
 const CARS := {
 	"arena": {"path": "res://assets/cars/arena_racer.glb", "rot": PI, "scale": 0.83, "offset": Vector3(0, 0.02, 0), "paint": "shader"},
+	"bike": {"path": "res://assets/cars/sport_bike.glb", "rot": PI / 2.0, "scale": 1.15, "offset": Vector3.ZERO, "paint": "bike"},
 	"konzept": {"path": "res://assets/cars/concept_car.glb", "rot": PI / 2.0, "scale": 0.86, "offset": Vector3(-0.21, 0.08, 0), "paint": "materials"},
 }
 ## Gekaufte markenlose Autos (CGTrader, denniswoo1993): je ein Rumpf "body" und vier drehbare Räder "wheel_fl/fr/rl/rr".
-## Schlüssel "shc_a01".."shc_a10" und "shc_b01".."shc_b05"; Modell-Front zeigt nach -Z.
+## Schlüssel "shc_a01".."shc_a10" und "shc_b01".."shc_b05"; Modell-Front zeigt nach +Z (per Foto geprüft 07.12.).
 const SHC_SCALE := 0.8
 static func car_def(car_id: String) -> Dictionary:
 	if CARS.has(car_id):
 		return CARS[car_id]
 	if car_id.begins_with("shc_"):
 		var file := "car_" + car_id.substr(4) + ".glb"
-		return {"path": "res://assets/cars/shc/" + file, "rot": -PI / 2.0, "scale": SHC_SCALE, "offset": Vector3.ZERO, "paint": "shc"}
+		return {"path": "res://assets/cars/shc/" + file, "rot": PI / 2.0, "scale": SHC_SCALE, "offset": Vector3.ZERO, "paint": "shc"}
 	return CARS[DEFAULT_CAR]
 const DEFAULT_CAR := "arena"
 const PAINT_SHADER := "res://shaders/car_paint.gdshader"
@@ -237,6 +238,9 @@ static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR) -> 
 	if def.paint == "shc":
 		_paint_shc(car, col)
 		return true
+	if def.paint == "bike":
+		_paint_bike(car, col)
+		return true
 	var paints := {}
 	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -278,6 +282,30 @@ static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR) -> 
 				e.emission_energy_multiplier = 2.5
 				mi.set_surface_override_material(s, e)
 	return true
+
+
+## Motorrad (CGTrader Sport Bike): Lackteile (SB_Paint*) in Kart-Farbe, Rest bleibt
+static func _paint_bike(car: Node3D, col: Color) -> void:
+	var main := StandardMaterial3D.new()
+	main.albedo_color = col
+	main.metallic = 0.5
+	main.roughness = 0.3
+	main.clearcoat_enabled = true
+	main.clearcoat = 1.0
+	main.clearcoat_roughness = 0.05
+	var second := main.duplicate()
+	second.albedo_color = Color(0.92, 0.92, 0.94)
+	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		for si in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(si)
+			if m == null:
+				continue
+			var nm := m.resource_name
+			if nm.begins_with("SB_PaintBlue"):
+				mi.set_surface_override_material(si, main)
+			elif nm.begins_with("SB_PaintWhite"):
+				mi.set_surface_override_material(si, second)
 
 
 ## Material-Bibliothek für die SHC-Autos: ersetzt die Blender-Materialien nach Namen
@@ -479,16 +507,23 @@ func _collect_wheels() -> void:
 		if k.node == null:
 			continue
 		var ws: Array = k.node.find_children("wheel_*", "Node3D", true, false)
+		ws.append_array(k.node.find_children("SB_Wheel_*", "Node3D", true, false))   # Motorrad
 		if ws.is_empty():
 			continue
 		var fr: Array = []
 		var r := 0.35
 		for w: Node3D in ws:
-			fr.append(String(w.name).begins_with("wheel_f"))
+			fr.append(String(w.name).begins_with("wheel_f") or String(w.name).begins_with("SB_Wheel_F"))
 			var mi := w as MeshInstance3D
 			if mi and mi.mesh:
 				r = mi.mesh.get_aabb().size.y * 0.5 * Visuals.SHC_SCALE
-		_wheels[k] = {"w": ws, "front": fr, "r": maxf(r, 0.2), "yaw": k.node.rotation.y, "st": 0.0}
+		# Motorrad: Modell-Knoten (direktes Kind des Karts) neigt sich in die Kurve
+		var lean: Node3D = null
+		var bikes: Array = k.node.find_children("SB_LOD1_Root", "Node3D", true, false)
+		if not bikes.is_empty():
+			lean = bikes[0]
+			r = 0.3
+		_wheels[k] = {"w": ws, "front": fr, "r": maxf(r, 0.2), "yaw": k.node.rotation.y, "st": 0.0, "lean": lean, "la": 0.0}
 
 
 ## Räder drehen sich mit dem Tempo, Vorderräder lenken (aus der Drehrate geschätzt)
@@ -502,7 +537,12 @@ func _spin_wheels(delta: float) -> void:
 		d.yaw = yaw
 		var want := clampf(rate * 0.35 * signf(k.sp if absf(k.sp) > 0.5 else 1.0), -0.5, 0.5)
 		d.st = lerpf(d.st, want, 1.0 - exp(-10.0 * delta))
-		var ang: float = -k.sp * delta / d.r
+		var ang: float = k.sp * delta / d.r   # Modell-Front +Z: vorwärts = +X-Drehung
+		if d.lean != null:
+			# Schräglage aus Kurvenrate und Tempo, max. ca. 40°
+			var want_l := clampf(rate * absf(k.sp) * 0.045, -0.7, 0.7)
+			d.la = lerpf(d.la, want_l, 1.0 - exp(-6.0 * delta))
+			(d.lean as Node3D).rotation.z = -d.la
 		var ws: Array = d.w
 		for i in ws.size():
 			var w: Node3D = ws[i]

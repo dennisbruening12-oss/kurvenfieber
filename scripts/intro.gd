@@ -253,7 +253,7 @@ func _cars() -> void:
 		add_child(body)
 		# Modell um 90° drehen, damit die Front nach -Z (Fahrtrichtung) zeigt
 		var holder := Node3D.new()
-		holder.rotation.y = -PI * 0.5
+		holder.rotation.y = PI * 0.5
 		body.add_child(holder)
 		if not Visuals.make_car(holder, cols[k], models[k]):
 			Visuals.make_car(holder, cols[k])

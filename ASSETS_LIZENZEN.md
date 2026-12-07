@@ -42,6 +42,7 @@ Nur im privaten Repo verwenden, nicht weitergeben (Lizenz: https://www.cgtrader.
 | assets/props/towers.glb | MUNKMADE Skyscraper Asset Pack | CGTrader-Abo |
 | assets/props/pine.glb | Pine Sylvestris (SpeedTree, LOD1, Nadel-Atlas) | CGTrader-Abo |
 | assets/props/maple.glb | Maple Tree Pack (auf 30.000 Dreiecke reduziert) | CGTrader-Abo |
+| assets/cars/sport_bike.glb (+ sport_bike_*.webp) | Sport Bike, LOD1, Texturen auf 1024 px | CGTrader-Abo |
 
 Vor dem Release: zu jeder Zeile oben die genaue CGTrader-URL und den Autor aus der Einkaufsliste eintragen.
 
