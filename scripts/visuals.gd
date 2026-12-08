@@ -984,9 +984,11 @@ func _underwater(_delta: float) -> void:
 		var car_y: float = race.me.node.global_position.y + 0.6
 		var cam3: Camera3D = race.cam
 		var cy: float = cam3.global_position.y
-		if car_y < lvl and cy > lvl - 0.4 and cy < lvl + 6.0:
+		# Nur wenn das Auto deutlich unter Wasser ist; die Kamera bleibt dabei immer über dem Auto
+		# (sonst landet sie bei flachem Wasser auf Fahrbahnhöhe und man sieht nur Boden)
+		if car_y < lvl - 1.2 and cy > lvl - 0.4 and cy < lvl + 6.0:
 			var gp: Vector3 = cam3.global_position
-			gp.y = lvl - 0.45
+			gp.y = maxf(lvl - 0.45, car_y + 1.4) if car_y + 1.4 < lvl - 0.2 else cy
 			race.cam.global_position = gp
 		wet = race.cam.global_position.y < lvl
 	if wet == _wet:

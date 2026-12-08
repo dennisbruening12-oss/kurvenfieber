@@ -35,7 +35,7 @@ void fragment() {
 	ROUGHNESS = 0.06;
 	METALLIC = 0.0;
 	SPECULAR = 0.6;
-	if (!FRONT_FACING) {
+	if (CAMERA_POSITION_WORLD.y < wpos.y - 0.02) {
 		// von unten: helle, bewegte Oberfläche mit Lichtflecken statt dunkler Fläche
 		float ca = texture(normal_a, uv * 2.0 + TIME * vec2(0.03, 0.02)).r;
 		float cb = texture(normal_b, uv * 1.3 - TIME * vec2(0.02, 0.03)).g;
@@ -44,6 +44,7 @@ void fragment() {
 		EMISSION = shallow_col * (0.35 + caust * 0.5) * mix(1.0, 0.2, night);
 		ALPHA = 0.6;
 		ROUGHNESS = 0.4;
+		NORMAL_MAP_DEPTH = 0.15;
 		SPECULAR = 0.2;
 	}
 }
