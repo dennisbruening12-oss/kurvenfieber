@@ -2367,6 +2367,7 @@ func _make_kart_node(k: Kart, tag: String) -> void:
 	smoke.scale_amount_min = 0.8
 	smoke.scale_amount_max = 2.0
 	smoke.local_coords = false
+	Visuals.style_smoke(smoke)
 	root.add_child(smoke)
 	var spark := CPUParticles3D.new()
 	spark.position = Vector3(-1.1, 0.2, 0.9)

@@ -256,7 +256,9 @@ func _side(pth: Track, side: float) -> void:
 		if bt != "boxenmauer" and Scenery.pit_zone(pth, ii, side):
 			bt = "offen"   # Ein-/Ausfahrt der Boxengasse frei lassen
 		var w: float = pth.WL[ii] if side < 0.0 else pth.WR[ii]
-		var ok := i < last + 1 and w > 0.0 and not pth.GAP[ii] and not pth.TUNNEL[ii] and bt in TYPES and not pth.wall_hidden(ii, side)
+		# Hecke der Hauptlinie bleibt vor einer Abkürzungs-Einfahrt stehen: man fährt durch sie hindurch (Sichtschutz)
+		var hid := pth.wall_hidden(ii, side) and not (bt == "hecke" and pth.main == null and _near_branch_end(pth, ii, side))
+		var ok := i < last + 1 and w > 0.0 and not pth.GAP[ii] and not pth.TUNNEL[ii] and bt in TYPES and not hid
 		if ok and bt == run_t:
 			run.append(ii)
 			continue
@@ -264,6 +266,16 @@ func _side(pth: Track, side: float) -> void:
 		run = [ii] if ok else []
 		run_t = bt if ok else ""
 	_finish(pth, side, run_t, run)
+
+
+func _near_branch_end(pth: Track, i: int, side: float) -> bool:
+	var wp: Vector2 = _wall_point(pth, i, side)[0]
+	for b: Track in pth.branches:
+		if b.is_pit or b.N < 2:
+			continue
+		if wp.distance_to(b.P[0]) < 22.0 or wp.distance_to(b.P[b.N - 1]) < 22.0:
+			return true
+	return false
 
 
 func _finish(pth: Track, side: float, bt: String, run: Array) -> void:

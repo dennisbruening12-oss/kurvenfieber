@@ -542,6 +542,36 @@ static func style_flame(flame: MeshInstance3D, spur_id: String) -> void:
 
 ## Weicher runder Punkt (für Partikel; ohne Textur wären sie eckige Kacheln)
 static var _dot_tex: Texture2D
+## Schadensrauch: weiche, wachsende Rauchschwaden statt fester Kugeln
+static func style_smoke(smoke: CPUParticles3D) -> void:
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 0.9)
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_texture = _soft_dot()
+	m.roughness = 1.0
+	m.disable_receive_shadows = true
+	q.material = m
+	smoke.mesh = q
+	smoke.material_override = null
+	smoke.amount = 32
+	smoke.lifetime = 1.4
+	smoke.scale_amount_min = 0.7
+	smoke.scale_amount_max = 1.3
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.4))
+	curve.add_point(Vector2(1, 2.2))
+	smoke.scale_amount_curve = curve
+	var g := Gradient.new()
+	g.set_color(0, Color(0.22, 0.22, 0.22, 0.5))
+	g.set_color(1, Color(0.45, 0.45, 0.45, 0.0))
+	smoke.color_ramp = g
+	smoke.angle_min = 0.0
+	smoke.angle_max = 360.0
+
+
 static func _soft_dot() -> Texture2D:
 	if _dot_tex == null:
 		var gt := GradientTexture2D.new()

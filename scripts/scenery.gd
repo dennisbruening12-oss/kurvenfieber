@@ -128,8 +128,10 @@ static func pit_zone(pth: Track, i: int, side: float) -> bool:
 		return false
 	var a: float = float(pd["from"])
 	var b: float = float(pd["to"])
+	# Wand der Hauptlinie überlappt Ein- und Ausfahrt um ca. 6 m mit der Außenwand der Gasse: keine Lücke
+	var o := 6.0 / pth.L
 	var f: float = pth.SS[i] / pth.L
-	return fposmod(f - a + 0.004, 1.0) <= fposmod(b - a, 1.0) + 0.008
+	return fposmod(f - a - o, 1.0) <= fposmod(b - a, 1.0) - 2.0 * o
 
 
 func _sea_side() -> void:
@@ -184,7 +186,7 @@ func _distance_field() -> void:
 			var nrm := pth.normal_at(i)
 			var flat_here := pth.is_pit or (pth == T and (pth.SS[i] < near_start or pth.SS[i] > pth.L - 60.0))
 			var f0 := 0
-			if pth.TUNNEL[i]:
+			if tube(pth, i):
 				f0 |= F_TUNNEL
 			if pth.GAP[i]:
 				f0 |= F_GAP
@@ -486,7 +488,7 @@ func _tunnel_hills() -> PackedByteArray:
 				var i: int = ids[n]
 				var nb: int = ids[mini(n + 1, ids.size() - 1)] if n < ids.size() - 1 else ids[maxi(n - 1, 0)]
 				var tdir: Vector2 = (pth.P[nb] - pth.P[i]).normalized()
-				var half := maxf(pth.P[nb].distance_to(pth.P[i]) * 0.6, 1.5)
+				var half := pth.P[nb].distance_to(pth.P[i]) * 0.52 + 0.3   # knapp: sonst ragen am Portal einzelne Bergpunkte als Säulen vor den Eingang
 				var top: float = pth.H[i] + TUN_H + 2.5
 				var c: Vector2 = pth.P[i]
 				var gx0 := maxi(0, int(floor((c.x - R - x0) / CELL)))
@@ -508,6 +510,10 @@ func _tunnel_hills() -> PackedByteArray:
 							continue
 						if n > 0 and n < ids.size() - 1 and absf(along) > half:
 							continue
+						# Portalmündung: die ersten Meter in der Röhre ausschneiden, sonst legt sich der Hang
+						# als Rampe vor den Eingang und man sieht nur Fels. Die Stirnwand deckt den Rand ab.
+						if (n == 0 or n == ids.size() - 1) and along >= -0.6 and along < 7.0 and lat < TUN_W + 2.0:
+							keep[k] = 2
 						if (n == 0 or n == ids.size() - 1) and along > half:
 							continue
 						if lat > R:
@@ -519,7 +525,7 @@ func _tunnel_hills() -> PackedByteArray:
 							target = minf(target, nh[k] - 0.3 + maxf(0.0, dist[k] - 5.0) * 0.6)
 						if target > hgt[k]:
 							hgt[k] = target
-						if out <= 0.0 and lat < TUN_W + 22.0 and not other:
+						if out <= 0.0 and lat < TUN_W + 22.0 and not other and keep[k] != 2:
 							keep[k] = 1
 	return keep
 
@@ -555,6 +561,8 @@ func _branch_fill() -> void:
 
 ## Ragt dieser Geländepunkt im Fahrbahnbereich über die Straße?
 func _pokes(k: int) -> bool:
+	if _keep.size() > k and _keep[k] == 2:
+		return true
 	if _keep.size() > k and _keep[k] == 1:
 		return false
 	if dist[k] >= Track.HW + 3.0 or dist[k] >= 1e5:
@@ -685,9 +693,30 @@ func _wall_pt(o: Vector2) -> Vector2:
 	return c + d * t
 
 
+var _rf_mat: StandardMaterial3D
+
+func _rock_face_mat() -> StandardMaterial3D:
+	if _rf_mat == null:
+		_rf_mat = StandardMaterial3D.new()
+		_rf_mat.albedo_color = Color("b3aea6") * biome.rock
+		_rf_mat.roughness = 0.95
+		_rf_mat.uv1_triplanar = true
+		_rf_mat.uv1_world_triplanar = true
+		_rf_mat.uv1_scale = Vector3(0.12, 0.12, 0.12)
+		_rf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var rt := _tex("rock")
+		_rf_mat.albedo_texture = rt if rt != null else Visuals._noise_tex("rockdetail", 0.08, 5, false, 0.0, Visuals._ramp(Color(0.55, 0.55, 0.55), Color(1.1, 1.1, 1.1)))
+	return _rf_mat
+
+
 ## Stirnwand-Außenpunkt nicht höher als der Hang dahinter: sonst steht die Wand als flache Platte frei in der Landschaft
-func _wall_clip(w: Vector3, inner: Vector3) -> Vector3:
-	var g := height(w.x, w.z) + 0.6
+func _wall_clip(w: Vector3, inner: Vector3, inward: Vector3, lat: float) -> Vector3:
+	# Über dem Portal den Hang einige Meter dahinter messen (direkt am Portal ist er für die Einfahrt
+	# abgesenkt); seitlich nur den Hang an der Wand selbst, sonst ragen schmale Säulen heraus
+	var q := w + inward * 7.0
+	var gw := height(w.x, w.z)
+	var t := clampf((absf(lat) - TUN_W * 1.3) / TUN_W, 0.0, 1.0)
+	var g := lerpf(maxf(height(q.x, q.z), gw), gw, t) + 0.6
 	if g <= inner.y + 0.4:
 		return inner   # Hang dort niedriger als der Rahmen: keine Wand
 	if w.y > g:
@@ -707,11 +736,17 @@ func _arch() -> Array[Vector2]:
 
 
 ## zusammenhängende Tunnelabschnitte eines Pfades als Indexlisten
+## Echte Tunnelröhre? Holz-Abschnitte mit tunnel-Flag sind Scheunen-Durchfahrten (Dressing baut die Scheune),
+## dort kein Berg und keine Röhre.
+static func tube(pth: Track, i: int) -> bool:
+	return pth.TUNNEL[i] and pth.SURFI[i] != Track.SURF_NAMES.find("holz")
+
+
 func _runs(pth: Track) -> Array:
 	var out: Array = []
 	var cur: Array[int] = []
 	for i in pth.N:
-		if pth.TUNNEL[i]:
+		if tube(pth, i):
 			cur.append(i)
 		elif not cur.is_empty():
 			out.append(cur)
@@ -738,14 +773,19 @@ func _tunnels(pth: Track) -> void:
 			continue
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var sw := SurfaceTool.new()
+		sw.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for n in ids.size() - 1:
 			var i0: int = ids[n]
 			var i1: int = ids[n + 1]
+			var near_other := _other_near(pth, i0)
 			for s in arch.size() - 1:
 				var p00 := _ptp(pth, i0, arch[s])
 				var p01 := _ptp(pth, i0, arch[s + 1])
 				var p10 := _ptp(pth, i1, arch[s])
 				var p11 := _ptp(pth, i1, arch[s + 1])
+				if near_other and _opening(pth, i0, (p00 + p11) * 0.5):
+					continue   # hier zweigt eine andere Fahrbahn aus der Röhre ab: Wand offen
 				var shade := 0.62 if arch[s].y < 4.4 else 0.75
 				if s == 0 or s == arch.size() - 2:
 					shade = 0.55 if (i0 / 4) % 2 == 0 else 0.6
@@ -763,6 +803,8 @@ func _tunnels(pth: Track) -> void:
 				st.add_vertex(p11)
 		# Portale an beiden Enden: Betonrahmen
 		for e: int in [ids[0], ids[ids.size() - 1]]:
+			var e2: int = ids[mini(4, ids.size() - 1)] if e == ids[0] else ids[maxi(ids.size() - 5, 0)]
+			var inward := Vector3(pth.P[e2].x - pth.P[e].x, 0.0, pth.P[e2].y - pth.P[e].y).normalized()
 			for s in arch.size() - 1:
 				var o0 := arch[s] * Vector2(1.25, 1.0) + Vector2(0, arch[s].y * 0.3 + (0.0 if arch[s].y < 0.1 else 1.2))
 				var o1 := arch[s + 1] * Vector2(1.25, 1.0) + Vector2(0, arch[s + 1].y * 0.3 + (0.0 if arch[s + 1].y < 0.1 else 1.2))
@@ -781,16 +823,17 @@ func _tunnels(pth: Track) -> void:
 				# Stirnwand um das Portal: schließt das Loch im Hang, durch das man sonst in den Berg sieht
 				var r0 := _wall_pt(o0)
 				var r1 := _wall_pt(o1)
-				st.set_color(Color(0.6, 0.58, 0.55))
-				var w0 := _wall_clip(_ptp(pth, e, r0), q2)
-				var w1 := _wall_clip(_ptp(pth, e, r1), q3)
-				st.set_normal((q3 - q2).cross(w0 - q2).normalized())
-				st.add_vertex(q2)
-				st.add_vertex(w0)
-				st.add_vertex(q3)
-				st.add_vertex(q3)
-				st.add_vertex(w0)
-				st.add_vertex(w1)
+				var w0 := _wall_clip(_ptp(pth, e, r0), q2, inward, r0.x)
+				var w1 := _wall_clip(_ptp(pth, e, r1), q3, inward, r1.x)
+				sw.set_normal((q3 - q2).cross(w0 - q2).normalized())
+				for v: Vector3 in [q2, w0, q3, q3, w0, w1]:
+					sw.add_vertex(v)
+		# Stirnwand als Fels (wie der Hang), damit sie nicht als helle Platte auffällt
+		var wmi := MeshInstance3D.new()
+		wmi.mesh = sw.commit()
+		wmi.material_override = _rock_face_mat()
+		wmi.add_to_group("tunnel")
+		parent.add_child(wmi)
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
 		concrete = concrete.duplicate()
@@ -828,6 +871,30 @@ func _tunnels(pth: Track) -> void:
 				l.omni_range = 22.0
 				l.position = c - Vector3(0, 0.6, 0)
 				parent.add_child(l)
+
+
+func _other_near(pth: Track, i: int) -> bool:
+	for o: Track in all_paths:
+		if o == pth or o.is_pit:
+			continue
+		for j in range(0, o.N, 3):
+			if o.P[j].distance_to(pth.P[i]) < TUN_W + o.hw + 6.0 and absf(o.H[j] - pth.H[i]) < TUN_H + 2.0:
+				return true
+	return false
+
+
+## Liegt dieser Punkt der Tunnelwand auf einer anderen Fahrbahn (Abzweig verlässt die Röhre seitlich)?
+func _opening(pth: Track, i: int, c: Vector3) -> bool:
+	for o: Track in all_paths:
+		if o == pth or o.is_pit:
+			continue
+		var nr: Array = o.nearest(Vector2(c.x, c.z))
+		var j: int = nr[0]
+		if nr[1] < o.hw + 0.6 and c.y - o.H[j] > -1.0 and c.y - o.H[j] < TUN_H + 1.0 and not o.TUNNEL[j]:
+			return true
+		if nr[1] < o.hw + 0.6 and o.TUNNEL[j] and absf(o.H[j] - pth.H[i]) < 1.5 and pth.P[i].distance_to(o.P[j]) > 1.0:
+			return true
+	return false
 
 
 func _ptp(pth: Track, i: int, o: Vector2) -> Vector3:
