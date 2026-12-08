@@ -360,6 +360,11 @@ func _shot_cond() -> bool:
 		return obst != null and obst.trap_fallen_near(me, 60.0)
 	if Game.shot_when == "wet":
 		return me.wet and me.path.H[me.ti] + 4.0 < me.path.WATER_Y[me.ti]
+	if Game.shot_when.begins_with("s:"):
+		# s:<Meter>[:<Abzweig-Name>] Foto an einer Streckenposition (optional auf einem Abzweig)
+		var pr := Game.shot_when.split(":")
+		var dv := absf(fposmod(me.s - pr[1].to_float() + T.L * 0.5, T.L) - T.L * 0.5)
+		return dv < 4.0 and (pr.size() < 3 or str(me.path.layout.get("name", "")) == pr[2])
 	return true
 
 
