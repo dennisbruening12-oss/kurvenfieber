@@ -256,7 +256,7 @@ func _side(pth: Track, side: float) -> void:
 		if bt != "boxenmauer" and Scenery.pit_zone(pth, ii, side):
 			bt = "offen"   # Ein-/Ausfahrt der Boxengasse frei lassen
 		var w: float = pth.WL[ii] if side < 0.0 else pth.WR[ii]
-		var ok := i < last + 1 and w > 0.0 and not pth.GAP[ii] and not pth.TUNNEL[ii] and bt in TYPES
+		var ok := i < last + 1 and w > 0.0 and not pth.GAP[ii] and not pth.TUNNEL[ii] and bt in TYPES and not pth.wall_hidden(ii, side)
 		if ok and bt == run_t:
 			run.append(ii)
 			continue

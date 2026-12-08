@@ -79,6 +79,8 @@ var traps: Array = []               # [{kind, s, side, lat, i}] auslösbare Fall
 var water_regions: Array = []       # [{i0, i1, y, levels}] Wasserflächen, levels = Wasserstand je Runde
 var WATER_R := PackedInt32Array()   # Wasserfläche an diesem Punkt (-1 = keine)
 var BRIDGE: Array[bool] = []        # hier verläuft ein anderer Streckenteil darunter
+var HIDE_L: Array[bool] = []        # Wand nur optisch weglassen (liegt auf einem anderen Pfad)
+var HIDE_R: Array[bool] = []
 var N := 0
 var L := 0.0
 var closed := true
@@ -133,6 +135,7 @@ func _init(id: int = 0, data: Dictionary = {}, parent: Track = null) -> void:
 		_make_pit(layout["pit"])
 		pit.idx = n
 	_mark_bridges()
+	_mark_hidden_walls()
 
 
 func _init_branch(d: Dictionary, parent: Track) -> void:
@@ -179,8 +182,9 @@ func _make_pit(pd: Dictionary) -> void:
 		var inner := (PIT_HW + 0.4) if mid else 0.0
 		var outer := PIT_HW + 1.2 if mid else WALL
 		# Ausfahrt: Leitplanke bis zur Fahrbahn, damit man nicht vorher abkürzt
-		var gx := _exit_guard(pit.L - u)
-		if not mid and u > pit.L * 0.5 and gx > 0.0:
+		# (bis zum Beginn der Rampe, gerade; danach offen statt einer Wellen-Planke)
+		var gx := PIT_HW + 0.4
+		if not mid and u > pit.L * 0.5 and _exit_off(pit.L - u) >= PIT_OFF - 0.05:
 			mid = true
 			inner = gx
 			outer = PIT_HW + 1.2
@@ -209,12 +213,12 @@ func _make_pit(pd: Dictionary) -> void:
 		var wv: float = BOUNDS["boxenmauer"][0]
 		var to_end := fposmod(b - SS[i], L)
 		if to_end < pit.join:
-			var gx := _exit_guard(to_end)
-			if gx <= 0.0:
+			# Trennwand an der Ausfahrt nur, solange die Gasse noch voll versetzt ist:
+			# so bleibt sie gerade und endet sauber, statt der Rampe in Wellen zu folgen
+			if _exit_off(to_end) < PIT_OFF - 0.05:
 				i = (i + 1) % N
 				guard += 1
 				continue
-			wv = _exit_off(to_end) - gx
 		if pit_side > 0.0:
 			WR[i] = wv
 			FR[i] = 0.0
@@ -299,6 +303,8 @@ func _fill(d: Dictionary) -> void:
 		var gap: bool = g >= 0 and SS[i] > d["cannons"][g][0] * L + 4.0 and SS[i] < d["cannons"][g][1] * L - 4.0
 		var jh := 0.0
 		for jd in d.get("jumps", []):
+			if float(jd.get("w", 2.0 * HW + 1.0)) < 2.0 * HW:
+				continue   # Teilrampe: Fahrbahn bleibt flach, world.gd setzt einen Keil darauf
 			var js0: float = float(jd["at"]) * L
 			var js1: float = js0 + float(jd["len"])
 			var u := fposmod(SS[i] - js0, L)
@@ -357,6 +363,43 @@ func _mark_bridges() -> void:
 						break
 				if a.BRIDGE[i]:
 					break
+
+
+## Wände, die auf der Fahrbahn eines anderen Pfades stehen würden (z. B. Hecken einer
+## Abkürzung quer über die Hauptstraße), nur optisch weglassen. Physik bleibt wie sie ist.
+func _mark_hidden_walls() -> void:
+	var all := paths()
+	for pth in all:
+		pth.HIDE_L.resize(pth.N)
+		pth.HIDE_L.fill(false)
+		pth.HIDE_R.resize(pth.N)
+		pth.HIDE_R.fill(false)
+		if pth.is_pit:
+			continue
+		for i in pth.N:
+			for side: float in [-1.0, 1.0]:
+				var w: float = pth.WL[i] if side < 0.0 else pth.WR[i]
+				if w <= 0.0:
+					continue
+				var wp: Vector2 = pth.P[i] + pth.normal_at(i) * side * w
+				for o in all:
+					if o == pth or o.is_pit:
+						continue
+					var r := o.hw + 0.9
+					var nr: Array = o.nearest(wp)
+					if nr[1] < r and absf(o.H[nr[0]] - pth.H[i]) < 2.5:
+						if side < 0.0:
+							pth.HIDE_L[i] = true
+						else:
+							pth.HIDE_R[i] = true
+						break
+
+
+## Wand an Index i / Seite optisch ausgeblendet?
+func wall_hidden(i: int, side: float) -> bool:
+	if HIDE_L.size() != N:
+		return false
+	return HIDE_L[i] if side < 0.0 else HIDE_R[i]
 
 
 ## Alle Pfade: Hauptlinie, Abzweigungen, Boxengasse

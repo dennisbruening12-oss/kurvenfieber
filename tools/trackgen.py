@@ -14,6 +14,35 @@ BRIDGE_DH = 6.0     # ab diesem Höhenunterschied darf sich die Strecke kreuzen 
 RANGE_KEYS = ["surf", "bounds", "tunnel", "water", "cannon"]
 
 
+
+def _prof_h(prof, f):
+    """Höhe an Anteil f wie Track._profile (Smoothstep zwischen Stützpunkten)."""
+    f = f % 1.0
+    for a, b in zip(prof, prof[1:]):
+        if a[0] <= f <= b[0]:
+            u = (f - a[0]) / max(1e-4, b[0] - a[0])
+            return a[1] + (b[1] - a[1]) * u * u * (3 - 2 * u)
+    return prof[-1][1] if prof else 0.0
+
+
+def _extend_water(w, prof):
+    """Wasserabschnitt bis dorthin ausdehnen, wo die Straße über den höchsten Wasserstand
+    steigt: so endet das Wasser an einem Ufer statt mitten in der Luft (08.12.)."""
+    top = max([w[2]] + (list(w[3]) if len(w) > 3 else []))
+    f0, f1 = w[0], w[1]
+    step = 0.001
+    for _ in range(50):
+        if _prof_h(prof, f0 - step) < top - 0.05:
+            f0 -= step
+        else:
+            break
+    for _ in range(50):
+        if _prof_h(prof, f1 + step) < top - 0.05:
+            f1 += step
+        else:
+            break
+    return [round(f0, 5), round(f1, 5)] + w[2:]
+
 def S(length, **o):  # noqa
     return ("S", float(length), 0.0, o)
 
@@ -299,7 +328,7 @@ def build(t):
             if "flood" in o and f0 >= r[0] - 1e-6 and f1 <= r[1] + 1e-6:
                 w.append([float(v) for v in o["flood"]])
                 break
-        out["water"].append(w)
+        out["water"].append(_extend_water(w, out["profile"]))
     out["cannons"] = [[r[0], r[1], float(r[2])] for r in ranges(fr, "cannon")]
     def fm(v):
         if isinstance(v, str) and v.startswith("m:"):
@@ -342,6 +371,8 @@ def build(t):
         o2["at"] = fm(o["at"])
         obs.append(o2)
     out["obstacles"] = obs
+    if "traffic" in t:
+        out["traffic"] = t["traffic"]
     out["length"] = round(Lm, 1)
     # Abzweigungen
     brs = []
@@ -362,7 +393,9 @@ def build(t):
         BP = resample(bp, bd, closed=False)
         h0 = prof_at(out["profile"], f0)
         h1 = prof_at(out["profile"], f1)
-        br = {k: v for k, v in b.items() if k not in ("segs", "from", "to", "lat0", "lat1")}
+        br = {k: v for k, v in b.items() if k not in ("segs", "from", "to", "lat0", "lat1", "boxes_m")}
+        if "boxes_m" in b:   # Überraschungsboxen auf dem Abzweig (Meter ab Abzweig-Beginn)
+            br["boxes"] = [round(m / bd[-1], 4) for m in b["boxes_m"]]
         br.update({"from": f0, "to": f1, "pts": [[round(p[0], 2), round(p[1], 2)] for p in BP],
                    "profile": profile(bfr, h0, h1), "surface": ranges(bfr, "surf", "asphalt"),
                    "length": round(bd[-1], 1)})

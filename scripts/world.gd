@@ -37,8 +37,75 @@ func _run() -> void:
 		_road(pth)
 		_walls(pth)
 		_skirts(pth)
+		_part_ramps(pth)
 	_pit()
 	_start()
+
+
+## Teilrampen (nur über einen Teil der Breite, jumps[].lat/w): Keil aus Beton mit
+## Asphalt-Oberseite, gelb-schwarzer Kante und Seitenwänden. Physik: Track.jump_h + race._ramp_sides.
+func _part_ramps(pth: Track) -> void:
+	var top := SurfaceTool.new()
+	top.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var side_st := SurfaceTool.new()
+	side_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	for j in pth.jumps:
+		var w: float = float(j["w"])
+		if w >= 2.0 * Track.HW:
+			continue
+		any = true
+		var l0: float = float(j["lat"]) - w * 0.5
+		var l1: float = float(j["lat"]) + w * 0.5
+		var s0: float = j["s0"]
+		var ln: float = j["s1"] - j["s0"]
+		var n := maxi(4, int(ln / 1.0))
+		for q in n:
+			var sa := s0 + ln * q / n
+			var sb := s0 + ln * (q + 1) / n
+			var ha: float = float(j["h"]) * q / n
+			var hb: float = float(j["h"]) * (q + 1) / n
+			var ia := pth.idx_at(sa)
+			var ib := pth.idx_at(sb)
+			var ca := pth.point_at(sa)
+			var cb := pth.point_at(sb)
+			var na := pth.normal_at(ia)
+			var nb := pth.normal_at(ib)
+			var ga := pth.H[ia] + 0.04
+			var gb := pth.H[ib] + 0.04
+			var p := func(c: Vector2, nn: Vector2, lat: float, y: float) -> Vector3:
+				var xz := c + nn * lat
+				return Vector3(xz.x, y, xz.y)
+			top.set_color(Color("3c3d40") if q % 2 == 0 else Color("37383b"))
+			if q == n - 1:
+				top.set_color(Color("f5c518"))
+			_quad(top, p.call(ca, na, l0, ga + ha), p.call(cb, nb, l0, gb + hb), p.call(ca, na, l1, ga + ha), p.call(cb, nb, l1, gb + hb))
+			for lat in [l0, l1]:
+				_quad(side_st, p.call(ca, na, lat, ga - 0.3), p.call(cb, nb, lat, gb - 0.3), p.call(ca, na, lat, ga + ha), p.call(cb, nb, lat, gb + hb))
+		# Stirnseite an der Kante
+		var se: float = j["s1"]
+		var ie := pth.idx_at(se)
+		var ce := pth.point_at(se)
+		var ne := pth.normal_at(ie)
+		var ge := pth.H[ie] + 0.04
+		var a0 := Vector3(ce.x + ne.x * l0, ge - 0.3, ce.y + ne.y * l0)
+		var a1 := Vector3(ce.x + ne.x * l1, ge - 0.3, ce.y + ne.y * l1)
+		var hj: float = float(j["h"])
+		_quad(side_st, a0, a1, a0 + Vector3(0, hj + 0.3, 0), a1 + Vector3(0, hj + 0.3, 0))
+	if not any:
+		return
+	top.generate_normals()
+	var tm := _vmat(0.85)
+	tm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_add(top.commit(), tm, "jump_ramp")
+	side_st.generate_normals()
+	var cm := _mat(Color("9a9892"), 0.85)
+	cm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if ResourceLoader.exists("res://assets/textures/concrete.jpg"):
+		cm.albedo_texture = load("res://assets/textures/concrete.jpg")
+		cm.uv1_triplanar = true
+		cm.uv1_scale = Vector3(0.25, 0.25, 0.25)
+	_add(side_st.commit(), cm, "jump_ramp")
 
 
 func _add(mesh: Mesh, m: Material, group: String = "") -> MeshInstance3D:

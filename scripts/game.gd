@@ -246,6 +246,8 @@ func _ready() -> void:
 			story_ch = clampi(a.split("=")[1].to_int(), 0, 9)
 		elif a.begins_with("--cup="):
 			cup_sel = a.split("=")[1].to_int()
+		elif a.begins_with("--diff="):
+			difficulty = clampi(a.split("=")[1].to_int(), 0, 3)
 		elif a.begins_with("--weather="):
 			weather = a.split("=")[1]
 
@@ -558,17 +560,36 @@ func laps_for(track_id: int) -> int:
 	return clampi(base + laps_adj, 2, 6)
 
 
-## Tempo-Faktor der Bots je nach Schwierigkeit
+## Tempo-Faktor der Bots je nach Schwierigkeit (08.12.: altes Hardcore = neues Normal)
 func bot_skill() -> float:
-	var s: float = [0.92, 0.99, 1.04, 1.08][clampi(difficulty, 0, 3)]
+	var s: float = [1.0, 1.08, 1.12, 1.16][clampi(difficulty, 0, 3)]
+	# Bots wachsen mit dem Spieler-Auto mit: Stufen über dem Maximum werden zu Tempo
+	s += 0.012 * maxf(0.0, _bot_level() - Vehicles.UPGRADE_MAX)
 	if is_story():
 		s += Story.skill_offset(story_ch)   # Story: Bots werden von Kapitel zu Kapitel stärker
 	return s
 
 
-## Fahrzeug-Upgrades der Bots je nach Schwierigkeit (Stufen auf alle Werte)
+## Durchschnittliche Upgrade-Stufe des Spieler-Fahrzeugs
+func player_upgrade_level() -> float:
+	var u := veh_upgrades(vehicle)
+	var t := 0.0
+	for key in ["acc", "top", "handling", "weight", "fuel"]:
+		t += u.get(key, 0)
+	return t / 5.0
+
+
+## Upgrade-Stufe der Bots (kann über dem Maximum liegen, Rest geht in bot_skill)
+func _bot_level() -> float:
+	var d := clampi(difficulty, 0, 3)
+	var base: float = [1.0, 4.0, 5.0, 5.0][d]
+	var off: float = [-1.0, 1.0, 2.0, 3.0][d]
+	return maxf(base, player_upgrade_level() + off)
+
+
+## Fahrzeug-Upgrades der Bots je nach Schwierigkeit und Spieler-Auto
 func bot_upgrades() -> Dictionary:
-	var n: int = [0, 0, 2, 4][clampi(difficulty, 0, 3)]
+	var n := mini(int(round(_bot_level())), Vehicles.UPGRADE_MAX)
 	return {"acc": n, "top": n, "handling": n, "weight": n, "fuel": n}
 
 

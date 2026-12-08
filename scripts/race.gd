@@ -121,6 +121,8 @@ class Kart:
 	var mag_fx := 0.0     # Magnetstrahl kurz anzeigen (Sekunden)
 	var box_hold := 0.0   # so lange wird "Zur Box zurück" gehalten
 	var box_short := false  # Sprit reicht nicht bis zur Box (Hinweis im HUD)
+	var box_short_t := 0.0
+	var box_short_lap := -1
 	var box_why := ""     # Grund für die Strafe (Tank leer / zurück zur Box)
 	var trap_go := false  # KI: fährt gerade auf einen Fallen-Pfosten zu
 	var trap_aim := false
@@ -223,6 +225,7 @@ var rng := RandomNumberGenerator.new()
 var shot_frames := 0
 var laps_per_tank := 2.0
 var obst: Obstacles
+var traffic: Traffic
 var weather := "tag"     # tag, abend, nacht, regen (Game.weather_for)
 var grip_w := 1.0        # Regen: weniger Grip
 var env_layout := {}
@@ -369,7 +372,7 @@ func _autotest() -> void:
 		n += 1
 	print("AUTOTEST Strecke=%s t=%.1f s, Status=%s, Laenge=%.0f m, Runden=%d" % [T.title, t, state, T.L, laps])
 	if obst != null:
-		print("Hindernis-Treffer: ", obst.summary())
+		print("Hindernis-Treffer: ", obst.summary(), traffic.summary() if traffic != null else "")
 	for k in rank_order():
 		print("%-9s Runde %2d fertig=%s Zeit=%s beste=%s Stopps=%d Liegenbl=%d Stuerze=%d Sprit=%3.0f Schaden=%3.0f Strafe=%.0f Kanone=%d" % [k.nick, k.lap, k.done, fmt(k.ftime), fmt(k.best), k.stops, k.strands, k.falls, k.fuel, k.dmg, k.penalty, k.flights])
 	if Game.is_cup():
@@ -439,6 +442,8 @@ func step(dt: float) -> void:
 	collide()
 	if obst != null and state == "race":
 		obst.step(t, dt)
+	if traffic != null:
+		traffic.step(dt)
 	if go:
 		_flood_upd(dt)
 	for k in karts:
@@ -566,7 +571,13 @@ func _box_return(k: Kart, dt: float) -> void:
 		return
 	var per_lap := k.fuel_lap if k.fuel_lap > 0.0 else 100.0 / laps_per_tank
 	var to_box := fposmod(T.pit.s0 - k.s, T.L) + 60.0
-	k.box_short = k.lap >= 1 and not pit_closed(k) and k.fuel < per_lap * to_box / T.L
+	# nur bei echtem Mangel (10 % Reserve eingerechnet) und höchstens 8 s pro Runde einblenden
+	var short := k.lap >= 1 and not pit_closed(k) and k.fuel < 0.9 * per_lap * to_box / T.L
+	if short and k.box_short_lap != k.lap:
+		k.box_short_lap = k.lap
+		k.box_short_t = 8.0
+	k.box_short_t = maxf(0.0, k.box_short_t - dt)
+	k.box_short = short and k.box_short_t > 0.0
 	if InputMap.has_action("box_return") and Input.is_action_pressed("box_return"):
 		k.box_hold += dt
 		if k.box_hold >= BOX_HOLD:
@@ -786,20 +797,27 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		k.spin -= dt
 		k.a += 9.0 * dt * k.spin_dir
 		k.sp *= exp(-2.4 * dt)
+		if br > 0.0 and absf(k.sp) < 4.0:
+			k.rev_hold = maxf(k.rev_hold, 0.2)   # nach dem Dreher sofort rückwärts möglich
 	else:
 		if th > 0.0 and k.sp < mx:
 			k.sp = minf(mx, k.sp + acc * th * dt * (1.0 - 0.55 * maxf(0.0, k.sp) / mx))
 		if k.sp > mx:
 			k.sp = maxf(mx, k.sp - 39.0 * dt)
-		if br > 0.0:
-			if k.sp > 0.0:
+		if br > 0.0 and th <= 0.0:
+			if k.sp > 1.2 and k.rev_hold < 0.35:
 				k.sp = maxf(0.0, k.sp - BRK * br * dt)
 				k.rev_hold = 0.0
 			else:
-				# erst nach kurzem Halten im Stand langsam rückwärts
+				# fast Stand (auch nach Rempler, an Wand oder am Hang): nach kurzem Halten rückwärts
 				k.rev_hold += dt
+				if k.sp > 0.0:
+					k.sp = maxf(0.0, k.sp - BRK * br * dt)
 				if k.rev_hold > 0.35:
-					k.sp = maxf(-8.5, k.sp - 12.0 * br * dt)
+					k.sp = maxf(-8.5, minf(k.sp, 0.0) - 12.0 * br * dt)
+		elif br > 0.0:
+			k.sp = maxf(0.0, k.sp - BRK * br * dt) if k.sp > 0.0 else k.sp
+			k.rev_hold = 0.0
 		else:
 			k.rev_hold = 0.0
 		if th == 0.0 and br == 0.0:
@@ -1758,7 +1776,7 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 	var o := {"st": 0.0, "th": 0.0, "br": 0.0, "use": false, "dr": false}
 	var needs_stop := k.stops == 0 and laps >= 2 and k.lap >= laps - 1
 	# Boxenstopp planen: kurz vor der Einfahrt entscheiden
-	if T.pit != null and k.path == T and k.mode == "race" and not k.done and k.lap >= 1 and k.lap < laps:
+	if T.pit != null and not k.path.is_pit and k.mode == "race" and not k.done and k.lap >= 1 and k.lap < laps:
 		var de := fposmod(T.pit.s0 - k.s, T.L)
 		var per_lap := k.fuel_lap if k.fuel_lap > 0.0 else 100.0 / laps_per_tank
 		if de > 60.0 and de < 170.0 and (k.fuel < maxf(25.0, per_lap * 1.3 + 4.0) or k.dmg > 55.0 or needs_stop or (k.lap == laps - 1 and k.fuel < per_lap * 1.12 + 4.0)):
@@ -1768,8 +1786,8 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 	if k.mode == "pit" and k.path == T and fposmod(T.pit.s0 - k.s, T.L) > T.L * 0.5 and fposmod(k.s - T.pit.s0, T.L) > 60.0:
 		k.mode = "race"   # Einfahrt verpasst
 		k.route = null
-	if k.mode == "pit" and k.path != T and not k.path.is_pit:
-		k.mode = "race"
+	if k.mode == "pit" and k.path != T and not k.path.is_pit and fposmod(T.pit.s0 - k.s, T.L) > 200.0:
+		k.mode = "race"   # auf einem Abzweig, der nicht zur Box führt
 	# Abzweigungen: rechtzeitig entscheiden
 	if k.mode == "race" and k.path == T:
 		for b in T.branches:
@@ -1830,11 +1848,13 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 				if float(j["gap"]) > 0.0:
 					var need := sqrt((float(j["gap"]) + 6.0) * ln * GRAV / (2.0 * float(j["h"]))) + 2.0
 					tsp = maxf(tsp, minf(need, MAXSP * k.vs["top"]))
-				if float(j["w"]) < 2.0 * Track.HW:
+				if float(j["w"]) < 2.0 * Track.HW and (k.route == null or k.route.is_pit):
 					k.lane = float(j["lat"])
 					k.lane_wide = true
 	if obst != null:
 		tsp = obst.ai_limit(k, tsp)
+	if traffic != null:
+		tsp = traffic.ai_limit(k, tsp)
 	var look := 7.0 + sp_now * 0.32
 	var tp := route_point(k, look)
 	var tgt: Vector2 = tp[0]
@@ -2014,6 +2034,8 @@ func _process(delta: float) -> void:
 	pit_block.visible = me.lap >= laps and not me.done
 	if obst != null:
 		obst.update_nodes(t)
+	if traffic != null:
+		traffic.update_nodes()
 	if state == "loading":
 		_loading_cam()
 		if loader.frames == 12 and "--loadshot" in OS.get_cmdline_user_args():
@@ -2171,6 +2193,12 @@ func make_kart(i: int) -> Kart:
 		if Story.bot_vehicle(Game.story_ch, i) >= 0:
 			k.veh = Story.bot_vehicle(Game.story_ch, i)
 	k.vs = Vehicles.stats(k.veh, Game.veh_upgrades(k.veh) if i == 0 else Game.bot_upgrades())
+	if i > 0:
+		# Starke Bots: Tempo über 1.0 wird zu echter Motorleistung (sonst begrenzt top)
+		var bonus := maxf(0.0, k.skill - 1.0)
+		k.vs["top"] = k.vs["top"] * (1.0 + 0.55 * bonus)
+		k.vs["acc"] = k.vs["acc"] * (1.0 + 0.9 * bonus)
+		k.vs["handling"] = k.vs["handling"] * (1.0 + 0.5 * bonus)
 	k.ppos = k.pos
 	k.pa = k.a
 	k.rpos = k.pos
@@ -2523,17 +2551,26 @@ func build_world() -> void:
 	Dressing.build(self, T, scen)
 
 	obst = Obstacles.new(self, T)
+	traffic = Traffic.new(self, T)
 
 	# Überraschungsboxen: Reihen à vier (Modell vom Grafik-Thread dreht sich selbst)
 	var bm := mat(Color(0.1, 0.76, 0.79, 0.85), 0.2, 0.0, 1.2)
 	var gift_scene: PackedScene = load(GIFT_SCENE) if ResourceLoader.exists(GIFT_SCENE) else null
+	# Boxen auf der Hauptlinie (Reihen à vier) und auf Abzweigen (Reihen à zwei, layout "boxes")
+	var box_rows: Array = []
 	for f in T.layout["boxes"]:
-		var i := T.idx_at(f * T.L)
-		var a := T.TA[i]
-		for o in [-4.5, -1.5, 1.5, 4.5]:
+		box_rows.append([T, f, [-4.5, -1.5, 1.5, 4.5]])
+	for br: Track in T.branches:
+		for f in br.layout.get("boxes", []):
+			box_rows.append([br, f, [-br.hw * 0.45, br.hw * 0.45]])
+	for row in box_rows:
+		var bp: Track = row[0]
+		var i := bp.idx_at(float(row[1]) * bp.L)
+		var a := bp.TA[i]
+		for o in row[2]:
 			var b := IBox.new()
-			b.pos = T.P[i] + Vector2(-sin(a), cos(a)) * o
-			b.y = T.H[i]
+			b.pos = bp.P[i] + Vector2(-sin(a), cos(a)) * o
+			b.y = bp.H[i]
 			b.node = Node3D.new()
 			b.node.position = Vector3(b.pos.x, b.y + 1.0, b.pos.y)
 			if gift_scene != null:
