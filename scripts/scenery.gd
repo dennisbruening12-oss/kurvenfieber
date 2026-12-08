@@ -58,6 +58,7 @@ var dist := PackedFloat32Array()
 var nh := PackedFloat32Array()     # Höhe des nächsten Fahrbahnpunkts
 var nlow := PackedFloat32Array()   # tiefste Fahrbahn in der Nähe (unter Brücken)
 var nflag := PackedInt32Array()
+var _keep := PackedByteArray()   # Geländepunkte über Tunneln (nicht absenken, nicht ausschneiden)
 var nwat := PackedFloat32Array()   # Wasserspiegel des nächsten Punkts (See) oder NAN
 var mask := PackedColorArray()     # Bodenarten: r gepflastert, g Sand, b Waldboden/Acker
 var noise := FastNoiseLite.new()
@@ -406,11 +407,13 @@ func mask_at(wx: float, wz: float) -> Color:
 
 # ---------- Geländenetz ----------
 func _terrain_mesh() -> void:
+	_keep = _tunnel_hills()
+	var keep := _keep
 	# Hang im Fahrbahn-Korridor (außer Tunnel) auf Fahrbahnhöhe absenken: ergibt einen Geländeeinschnitt
 	# mit Böschung statt eines Lochs im Berg, durch das man ins Leere sieht
 	# Obergrenze steigt ab Fahrbahnrand mit max. ca. 50° an: durchgehende Böschung ohne Sägezahn-Kante
 	for k in nx * nz:
-		if dist[k] < CORRIDOR + 30.0 and (nflag[k] & F_TUNNEL) == 0 and nh[k] > -1e5 and dist[k] < 1e5:
+		if dist[k] < CORRIDOR + 30.0 and (nflag[k] & F_TUNNEL) == 0 and not keep[k] and nh[k] > -1e5 and dist[k] < 1e5:
 			var road := (nlow[k] if nlow[k] < 1e5 else nh[k])
 			var cap := road - 0.25 + maxf(0.0, dist[k] - (Track.HW + 4.0)) * 1.2
 			if hgt[k] > cap:
@@ -443,9 +446,6 @@ func _terrain_mesh() -> void:
 			# (nur noch nötig, wo der Hang nicht abgesenkt wird, z. B. am Tunnel; sonst entstünden Löcher)
 			if _pokes(a) or _pokes(b) or _pokes(c) or _pokes(d):
 				continue
-			var tun := ((nflag[a] | nflag[b] | nflag[c] | nflag[d]) & F_TUNNEL) != 0
-			if tun and (dist[a] < CORRIDOR or dist[b] < CORRIDOR or dist[c] < CORRIDOR or dist[d] < CORRIDOR) and maxf(maxf(hgt[a], hgt[b]), maxf(hgt[c], hgt[d])) > _road_top(a, b, c, d):
-				continue
 			idx.append_array([a, b, c, b, d, c])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
@@ -463,8 +463,61 @@ func _terrain_mesh() -> void:
 	parent.add_child(mi)
 
 
+## Berg über jedem Tunnel: Gelände über der Röhre mindestens Decke + 2,5 m, seitlich abfallend,
+## vor den Portalen schnell abfallend (die Einfahrt schneidet danach die Korridor-Absenkung frei).
+## Gibt zurück, welche Punkte nicht abgesenkt werden dürfen (über und neben der Röhre).
+func _tunnel_hills() -> PackedByteArray:
+	var keep := PackedByteArray()
+	keep.resize(nx * nz)
+	var R := TUN_W + 40.0
+	for pth: Track in T.paths():
+		for ids: Array in _runs(pth):
+			if ids.size() < 2:
+				continue
+			for n in ids.size():
+				var i: int = ids[n]
+				var nb: int = ids[mini(n + 1, ids.size() - 1)] if n < ids.size() - 1 else ids[maxi(n - 1, 0)]
+				var tdir: Vector2 = (pth.P[nb] - pth.P[i]).normalized()
+				var half := maxf(pth.P[nb].distance_to(pth.P[i]) * 0.6, 1.5)
+				var top: float = pth.H[i] + TUN_H + 2.5
+				var c: Vector2 = pth.P[i]
+				var gx0 := maxi(0, int(floor((c.x - R - x0) / CELL)))
+				var gx1 := mini(nx - 1, int(ceil((c.x + R - x0) / CELL)))
+				var gz0 := maxi(0, int(floor((c.y - R - z0) / CELL)))
+				var gz1 := mini(nz - 1, int(ceil((c.y + R - z0) / CELL)))
+				for gz in range(gz0, gz1 + 1):
+					for gx in range(gx0, gx1 + 1):
+						var k := gz * nx + gx
+						var rel := Vector2(x0 + gx * CELL, z0 + gz * CELL) - c
+						var along := rel.dot(tdir)
+						var lat := absf(rel.cross(tdir))
+						var out := 0.0
+						if n == 0:
+							out = maxf(0.0, -along)      # vor dem Eingangsportal
+						elif n == ids.size() - 1:
+							out = maxf(0.0, -along)      # hinter dem Ausgangsportal (tdir zeigt nach innen)
+						elif absf(along) > half:
+							continue
+						if n > 0 and n < ids.size() - 1 and absf(along) > half:
+							continue
+						if (n == 0 or n == ids.size() - 1) and along > half:
+							continue
+						if lat > R:
+							continue
+						if dist[k] < 1e5 and dist[k] < lat - 2.0 and dist[k] < Track.HW + 25.0:
+							continue   # eine andere Fahrbahn liegt näher: nicht zuschütten
+						var target := top - maxf(0.0, lat - (TUN_W + 3.0)) * 0.55 - out * 1.4
+						if target > hgt[k]:
+							hgt[k] = target
+						if out <= 0.0 and lat < TUN_W + 22.0:
+							keep[k] = 1
+	return keep
+
+
 ## Ragt dieser Geländepunkt im Fahrbahnbereich über die Straße?
 func _pokes(k: int) -> bool:
+	if _keep.size() > k and _keep[k] == 1:
+		return false
 	if dist[k] >= Track.HW + 3.0 or dist[k] >= 1e5:
 		return false
 	var road := (nlow[k] if nlow[k] < 1e5 else nh[k])
@@ -619,8 +672,6 @@ func _tunnels(pth: Track) -> void:
 				st.add_vertex(q2)
 				st.add_vertex(q3)
 				# Stirnwand um das Portal: schließt das Loch im Hang, durch das man sonst in den Berg sieht
-				if city:
-					continue
 				var r0 := _wall_pt(o0)
 				var r1 := _wall_pt(o1)
 				st.set_color(Color(0.6, 0.58, 0.55))
@@ -679,7 +730,21 @@ func _ptp(pth: Track, i: int, o: Vector2) -> Vector3:
 
 
 # ---------- Wasser ----------
+var _sea_node: MeshInstance3D
+
 func _water() -> void:
+	if sea:
+		# Meer: eine große Fläche, das Gelände darüber verdeckt sie an Land
+		var pm := PlaneMesh.new()
+		pm.size = Vector2((nx - 1) * CELL + 3000.0, (nz - 1) * CELL + 3000.0)
+		pm.subdivide_width = 0
+		_sea_node = MeshInstance3D.new()
+		_sea_node.mesh = pm
+		_sea_node.material_override = _water_mat(true)
+		_sea_node.position = Vector3(x0 + (nx - 1) * CELL * 0.5, SEA_Y, z0 + (nz - 1) * CELL * 0.5)
+		_sea_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_sea_node.add_to_group("water")
+		parent.add_child(_sea_node)
 	var flood_y := _floods()
 	# Seen: Wasserfläche nur über den Rasterzellen, die zu einem See-Abschnitt gehören
 	var st := SurfaceTool.new()
@@ -717,20 +782,6 @@ func _water() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.add_to_group("water")
 		parent.add_child(mi)
-	if sea:
-		# Meer: eine große Fläche, das Gelände darüber verdeckt sie an Land
-		var pm := PlaneMesh.new()
-		var w := (nx - 1) * CELL + 3000.0
-		var dd := (nz - 1) * CELL + 3000.0
-		pm.size = Vector2(w, dd)
-		pm.subdivide_width = 0
-		var mi2 := MeshInstance3D.new()
-		mi2.mesh = pm
-		mi2.material_override = _water_mat(true)
-		mi2.position = Vector3(x0 + (nx - 1) * CELL * 0.5, SEA_Y, z0 + (nz - 1) * CELL * 0.5)
-		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi2.add_to_group("water")
-		parent.add_child(mi2)
 
 
 ## Flut-Abschnitte (water-Eintrag mit levels [y je Runde]): eigene Wasserfläche, deren Höhe
@@ -746,6 +797,13 @@ func _floods() -> Array[float]:
 		if e.size() < 4 or not (e[3] is Array) or (e[3] as Array).is_empty():
 			continue
 		out.append(float(e[2]))
+		if _sea_node != null:
+			# Küste/Hafen: die Flut ist das Meer selbst (Gezeiten), eine einzige Wasserfläche ohne Stufen
+			_sea_node.position.y = float((e[3] as Array)[0])
+			_sea_node.add_to_group("flood")
+			_sea_node.add_to_group("sea_tide")
+			nodes[nr] = _sea_node
+			continue
 		var a: float = float(e[0]) * T.L - 40.0
 		var b: float = float(e[1]) * T.L + 40.0
 		if b < a:
