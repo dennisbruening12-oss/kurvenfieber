@@ -145,6 +145,8 @@ class Kart:
 	var last := -1.0
 	var lane := 0.0
 	var skill := 0.93
+	var rb_t := 0.0
+	var rb := 1.0         # Aufhol-Faktor der Bots (Tempo/Beschleunigung), siehe _rubber_band
 	var mode := "race"
 	var wp := 0
 	var stuck := 0.0
@@ -446,6 +448,7 @@ func step(dt: float) -> void:
 			k.stuck_t = 0.0
 		physics(k, inp, dt)
 	collide()
+	_rubber_band()
 	if obst != null and state == "race":
 		obst.step(t, dt)
 	if traffic != null:
@@ -757,6 +760,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 	if k.fuel <= 0.0:
 		th = 0.0  # Motor aus: ausrollen
 	var mx: float = MAXSP * k.vs["top"] * (1.0 - 0.4 * k.dmg / 100.0)
+	mx *= k.rb
 	if k.off:
 		mx = minf(mx, OFFSP)
 	if k.boost > 0.0:
@@ -798,7 +802,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		k.drift_t += dt
 		mx *= 0.97
 		st = k.drift_dir * (0.55 + 0.45 * st * k.drift_dir)
-	var acc: float = ACC * k.vs["acc"] * (2.0 if k.boost > 0.0 or k.magnet > 0.0 else 1.0) * (0.85 if k.wet else 1.0)
+	var acc: float = ACC * k.vs["acc"] * k.rb * (2.0 if k.boost > 0.0 or k.magnet > 0.0 else 1.0) * (0.85 if k.wet else 1.0)
 	if k.spin > 0.0:
 		k.spin -= dt
 		k.a += 9.0 * dt * k.spin_dir
@@ -1064,6 +1068,8 @@ func hit(k: Kart, d: float, spin: float, knock: Vector2 = Vector2.ZERO) -> void:
 		say(k, "Schild hat gehalten!")
 		return
 	var w: float = k.vs.get("weight", 1.0)
+	if k.ai and k != me:
+		d *= [1.0, 0.8, 0.65, 0.5][clampi(Game.difficulty, 0, 3)]   # stärkere Bots stecken mehr weg
 	k.dmg = minf(100.0, k.dmg + d / w)
 	if sfx:
 		sfx.impact(k, d)
@@ -1302,6 +1308,35 @@ func track_upd(k: Kart, dt: float) -> void:
 				break
 
 
+## Aufholen (08.12.): Bots hinter dem führenden Menschen werden je nach Abstand und
+## Schwierigkeit etwas schneller, Bots vorne fahren normal. So bleibt das Feld dran.
+func _rubber_band() -> void:
+	var lead: Kart = null
+	for q in karts:
+		if (q == me or not q.ai) and (lead == null or _prog(q) > _prog(lead)):
+			lead = q
+	var maxb: float = [0.0, 0.05, 0.09, 0.13][clampi(Game.difficulty, 0, 3)]
+	if OS.get_environment("NORB") != "":
+		maxb = 0.0
+	for k in karts:
+		if k == me or not k.ai or lead == null or state != "race" or k.done:
+			k.rb = 1.0
+			continue
+		var gap := _prog(lead) - _prog(k)   # Meter hinter dem Spieler
+		var u := clampf((gap - 15.0) / 160.0, 0.0, 1.0)
+		var want := 1.0 + maxb * 0.4 * u
+		k.rb = move_toward(k.rb, want, 0.02 / 120.0 * 60.0)
+		# weit hinten: regelmäßig ein kleiner Turbo auf geraden Stücken (wie Windschatten/Mini-Turbo)
+		k.rb_t -= 1.0 / 120.0
+		if u > 0.0 and maxb > 0.0 and k.rb_t <= 0.0 and k.boost <= 0.0 and k.sp > 15.0 and not k.hop and absf(k.steer) < 0.25:
+			k.boost = 0.7
+			k.rb_t = lerpf(9.0, 2.5, u) * (0.13 / maxb)
+
+
+func _prog(k: Kart) -> float:
+	return k.lap * T.L + k.s
+
+
 ## Streckenposition und Rundenzählung. Gibt die vorige Hauptlinien-Position zurück.
 func _laps(k: Kart, i: int, p: Vector2) -> float:
 	var pth := k.path
@@ -1332,6 +1367,8 @@ func lap_done(k: Kart) -> void:
 		k.last = t - k.lap_start
 		if k.best < 0.0 or k.last < k.best:
 			k.best = k.last
+	if OS.get_environment("LAPLOG") != "":
+		print("LAP %s lap=%d t=%.1f last=%.2f stops=%d dmg=%.0f" % [k.nick if k != me else "Du", k.lap - 1, t, t - k.lap_start, k.stops, k.dmg])
 	k.skip_time = false
 	k.lap_start = t
 	if k.lap > laps and not k.done:
@@ -1420,10 +1457,16 @@ func collide() -> void:
 					A.sp = A.vel.dot(Vector2(cos(A.a), sin(A.a)))
 					B.sp = B.vel.dot(Vector2(cos(B.a), sin(B.a)))
 					var dm := maxf(0.0, -rv - 5.25) * 0.67
-					# Heck gerammt: das vordere Auto dreht sich weg (wie beim echten Rempler)
+					# Bot gegen Bot: viel weniger Schaden und kein Dreher, sonst zerlegt sich
+					# das Feld in Runde 1 selbst und der Spieler fährt allein davon (Test 08.12.)
+					var bots_only: bool = A.ai and B.ai and A != me and B != me
+					if bots_only:
+						dm *= 0.25
 					var fa := Vector2(cos(A.a), sin(A.a))
 					var fb := Vector2(cos(B.a), sin(B.a))
-					if -rv > 6.0 and n.dot(fb) > 0.6 and B.spin <= 0.0:
+					if bots_only:
+						pass
+					elif -rv > 6.0 and n.dot(fb) > 0.6 and B.spin <= 0.0:
 						hit(B, dm * 0.5, 0.55)
 						say(B, "Von hinten gerammt!", 1.0)
 						dm = 0.0
@@ -1451,6 +1494,8 @@ func rank_order() -> Array[Kart]:
 
 
 func roll_item(k: Kart) -> String:
+	if OS.get_environment("NOITEMS") != "":
+		return "kanister"   # nur Tests: harmloses Gadget
 	var ord := rank_order()
 	var n := ord.size()
 	var f := float(ord.find(k)) / float(n - 1) if n > 1 else 0.5
@@ -1806,7 +1851,7 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 	if k.path.is_pit and k.bs > k.path.L - k.path.join:
 		k.mode = "race"
 		k.route = null
-	var tsp := MAXSP * k.skill
+	var tsp := MAXSP * k.skill * k.rb
 	var hand: float = k.vs["handling"]
 	# Kurven voraus: Tempo so wählen, dass man rechtzeitig bremst
 	var sp_now := maxf(10.0, absf(k.sp))
@@ -1820,7 +1865,7 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 		prev_a = rp[1]
 		if da > 0.001:
 			var r := 6.0 / da
-			var vc := corner_speed(r, hand) * (1.08 if k.drift else 1.0) * (0.92 + 0.08 * k.skill)
+			var vc := corner_speed(r, hand) * (1.08 if k.drift else 1.0) * (0.92 + 0.08 * k.skill) * (1.0 + 0.6 * maxf(0.0, k.skill - 1.0)) * k.rb
 			var allow := sqrt(vc * vc + 2.0 * BRK * 0.55 * maxf(0.0, d - 6.0))
 			tsp = minf(tsp, allow)
 		if n <= 4:
@@ -2192,7 +2237,7 @@ func make_kart(i: int) -> Kart:
 	k.bs = s
 	k.ti = j
 	k.lane = rng.randf_range(-2.6, 2.6)
-	k.skill = rng.randf_range(0.95, 1.0) * Game.bot_skill()
+	k.skill = rng.randf_range(0.95 + 0.01 * Game.difficulty, 1.0) * Game.bot_skill()
 	k.veh = Game.vehicle if i == 0 else rng.randi_range(0, Vehicles.LIST.size() - 1)
 	if Game.is_story():
 		k.skill *= Story.bot_mult(Game.story_ch, i)   # Rivale des Kapitels etwas schneller
@@ -2210,6 +2255,12 @@ func make_kart(i: int) -> Kart:
 	k.rpos = k.pos
 	k.ra = k.a
 	_ground(k)
+	if i == 0 and OS.get_environment("PLAYERSKILL") != "":
+		k.skill = 1.08   # nur Tests: starker Spieler
+		var pm := OS.get_environment("PLAYERSKILL").to_float()
+		k.vs["top"] = k.vs["top"] * pm
+		k.vs["acc"] = k.vs["acc"] * pm
+		k.vs["handling"] = k.vs["handling"] * pm
 	_make_kart_node(k, "" if i == 0 else k.nick)
 	return k
 
