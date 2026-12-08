@@ -141,7 +141,7 @@ TRACKS.append(WP({
     "obst_def": [{"kind": "felsbrocken", "at": "geroell", "period": 6.0, "phase": 0.0},
                  {"kind": "felsbrocken", "at": "canyon", "period": 7.0, "phase": 3.0},
                  {"kind": "felsbrocken", "at": "bogen", "period": 6.5, "phase": 1.5}],
-    "branch_defs": [{"from": "sand0+25", "to": "kehre0-15", "kind": "abkuerzung", "name": "Felssims", "lat0": 3.4, "lat1": 3.4, "hw": 3.6,
+    "branch_defs": [{"from": "sand0+25", "to": "kehre0-15", "kind": "abkuerzung", "name": "Felssims", "lat0": 3.4, "lat1": 3.4, "hw": 3.6, "boxes_m": [52],
                      "segs": [R(9, 75, surf="kies", b="fels", h=7), S(8, surf="kies", b="fels", h=9), L(12, 75, surf="kies", bl="offen", br="fels", h=11), S(30, surf="kies", bl="offen", br="fels", h=11), AUTO(12, surf="kies", bl="offen", br="fels")]}],
 }, [
     P(0, 0, 0, b="fels", mark0="start"),
@@ -303,19 +303,20 @@ TRACKS.append({
                   {"kind": "werbetafel", "at": "m:-180", "side": -1}],
     "obst_def": [{"kind": "kran", "at": "baustelle", "period": 5.0, "phase": 0.0}],
     "traffic": {"n": 5, "speed": 15.0, "lane": 4.2},
-    "branch_defs": [{"from": "rastplatz0+14", "to": "rastplatz+40", "kind": "alternativ", "name": "Rastplatz",
-                     "lat0": -3.4, "lat1": 3.4, "hw": 4.2, "boxes_m": [20, 40],
-                     "segs": [L(20, 50, surf="beton", b="zaun", h=1),
-                              R(15, 110, surf="beton", b="mauer", h=0),
-                              S(24, surf="beton", b="mauer", tunnel=True, h=0),
-                              L(15, 90, surf="beton", b="zaun", h=2),
-                              AUTO(24, surf="beton", b="zaun")]},
+    # 08.12. abends: Rastplatz links neben der Autobahn, ohne Unterführung (Dennis: Wege überlappten optisch)
+    "branch_defs": [{"from": "rastplatz0-25", "to": "rastplatz+46", "kind": "alternativ", "name": "Rastplatz",
+                     "lat0": -3.4, "lat1": -3.4, "hw": 4.2, "boxes_m": [75, 100],
+                     "segs": [L(35, 50, surf="beton", b="zaun", h=6.5),
+                              R(35, 50, surf="beton", b="zaun", h=7),
+                              S(50, surf="beton", b="zaun", h=7),
+                              R(30, 50, surf="beton", b="zaun", h=8),
+                              AUTO(30, surf="beton", b="zaun")]},
                     # 08.12.: Bergpfad rechts über den Tunnelberg, kommt hinter der Schanze wieder raus
                     {"from": "tunnel-100", "to": "sprung2+30", "kind": "abkuerzung", "name": "Bergpfad",
                      "lat0": 3.4, "lat1": 3.4, "hw": 3.6, "boxes_m": [75],
-                     "segs": [R(25, 20, surf="erde", b="fels", h=4), S(30, surf="erde", b="fels", h=8),
-                              L(20, 50, surf="erde", b="fels", h=10), S(30, surf="erde", b="fels", h=10),
-                              R(20, 40, surf="erde", b="fels", h=7), AUTO(20, surf="erde", b="fels")]}],
+                     "segs": [R(25, 20, surf="erde", b="fels", h=2), S(30, surf="erde", b="fels", h=7),
+                              L(20, 50, surf="erde", b="fels", h=10), S(10, surf="erde", b="fels", h=10),
+                              R(20, 20, surf="erde", b="fels", h=7), AUTO(30, surf="erde", b="fels")]}],
 })
 
 # 7 ---------------------------------------------------------------- Altstadt
