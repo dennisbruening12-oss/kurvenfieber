@@ -408,7 +408,13 @@ func mask_at(wx: float, wz: float) -> Color:
 # ---------- Geländenetz ----------
 func _terrain_mesh() -> void:
 	_keep = _tunnel_hills()
+	_branch_fill()
 	var keep := _keep
+	if bname == "hafen":
+		# Container-Deck und Kanonenrampe stehen auf Containerstapeln (Dressing): kein Erddamm darunter
+		for k in nx * nz:
+			if dist[k] < Track.HW + 30.0 and nh[k] > 3.0 and nh[k] < 1e5 and (nflag[k] & F_SEA) == 0:
+				hgt[k] = minf(hgt[k], -0.1 + maxf(0.0, dist[k] - (Track.HW + 5.0)) * 0.5)
 	# Hang im Fahrbahn-Korridor (außer Tunnel) auf Fahrbahnhöhe absenken: ergibt einen Geländeeinschnitt
 	# mit Böschung statt eines Lochs im Berg, durch das man ins Leere sieht
 	# Obergrenze steigt ab Fahrbahnrand mit max. ca. 50° an: durchgehende Böschung ohne Sägezahn-Kante
@@ -470,6 +476,8 @@ func _tunnel_hills() -> PackedByteArray:
 	var keep := PackedByteArray()
 	keep.resize(nx * nz)
 	var R := TUN_W + 40.0
+	if bname == "hafen":
+		return keep   # Hafen: Tunnel durch Containerstapel, kein Berg
 	for pth: Track in T.paths():
 		for ids: Array in _runs(pth):
 			if ids.size() < 2:
@@ -504,14 +512,45 @@ func _tunnel_hills() -> PackedByteArray:
 							continue
 						if lat > R:
 							continue
-						if dist[k] < 1e5 and dist[k] < lat - 2.0 and dist[k] < Track.HW + 25.0:
-							continue   # eine andere Fahrbahn liegt näher: nicht zuschütten
 						var target := top - maxf(0.0, lat - (TUN_W + 3.0)) * 0.55 - out * 1.4
+						var other := dist[k] < 1e5 and dist[k] < lat - 2.0 and dist[k] < Track.HW + 25.0
+						if other:
+							# eine andere Fahrbahn liegt näher (z. B. Weg über den Tunnelberg): Hang bis knapp unter sie
+							target = minf(target, nh[k] - 0.3 + maxf(0.0, dist[k] - 5.0) * 0.6)
 						if target > hgt[k]:
 							hgt[k] = target
-						if out <= 0.0 and lat < TUN_W + 22.0:
+						if out <= 0.0 and lat < TUN_W + 22.0 and not other:
 							keep[k] = 1
 	return keep
+
+
+## Abzweige, die über dem Gelände liegen (Bergpfad, Felssims): Damm bis knapp unter die Fahrbahn,
+## damit der Weg nicht in der Luft hängt. Nicht über anderen Fahrbahnen (Brücken bleiben frei).
+func _branch_fill() -> void:
+	for b: Track in T.branches:
+		for i in range(0, b.N, 2):
+			if b.GAP[i] or b.TUNNEL[i] or b.WATER[i]:
+				continue
+			var c: Vector2 = b.P[i]
+			var H: float = b.H[i]
+			var R := b.hw + 16.0
+			var gx0 := maxi(0, int(floor((c.x - R - x0) / CELL)))
+			var gx1 := mini(nx - 1, int(ceil((c.x + R - x0) / CELL)))
+			var gz0 := maxi(0, int(floor((c.y - R - z0) / CELL)))
+			var gz1 := mini(nz - 1, int(ceil((c.y + R - z0) / CELL)))
+			for gz in range(gz0, gz1 + 1):
+				for gx in range(gx0, gx1 + 1):
+					var k := gz * nx + gx
+					var d := Vector2(x0 + gx * CELL, z0 + gz * CELL).distance_to(c)
+					if d > R:
+						continue
+					if nlow[k] < 1e5 and nlow[k] < H - 2.5:
+						continue   # darunter liegt eine andere Fahrbahn
+					if (nflag[k] & (F_TUNNEL | F_SEA)) != 0:
+						continue
+					var target := H - 0.3 - maxf(0.0, d - (b.hw + 1.5)) * 0.9
+					if target > hgt[k]:
+						hgt[k] = target
 
 
 ## Ragt dieser Geländepunkt im Fahrbahnbereich über die Straße?
@@ -574,6 +613,61 @@ func _terrain_mat() -> ShaderMaterial:
 
 
 # ---------- Tunnel ----------
+## Hafen-Tunnel: Gasse aus Containerstapeln (2 hoch) und Containerdach, wo keine andere Fahrbahn darüber liegt
+func _container_tunnel(pth: Track, ids: Array) -> void:
+	var names := ["CT_Container_40ft_High_Cube_Blue", "CT_Container_40ft_High_Cube_Orange", "CT_Container_40ft_Standard_Green", "CT_Container_40ft_Reefer_High_Cube"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(pth.L) + ids[0]
+	var batches := {}
+	var acc := 99.0
+	var w := pth.hw + 1.8
+	for n in range(1, ids.size()):
+		var i: int = ids[n]
+		acc += pth.P[i].distance_to(pth.P[ids[n - 1]])
+		if acc < 12.4:
+			continue
+		acc = 0.0
+		var f := pth.P[mini(i + 1, pth.N - 1)] - pth.P[maxi(i - 1, 0)]
+		var yaw := -atan2(f.y, f.x)
+		var nrm := pth.normal_at(i)
+		var roof := _free_above(pth, i)
+		for side: float in [-1.0, 1.0]:
+			var c := pth.P[i] + nrm * side * (w + 1.3)
+			var y: float = pth.H[i]
+			for lv in 2:
+				var nm: String = names[rng.randi() % names.size()]
+				if not batches.has(nm):
+					batches[nm] = []
+				batches[nm].append(Transform3D(Basis(Vector3.UP, yaw), Vector3(c.x, y, c.y)))
+				y += maxf(Props.size("port", nm).y, 2.6)
+		if roof:
+			# Dach: Container quer über die Gasse
+			for k in 5:
+				var nm2: String = names[rng.randi() % names.size()]
+				var off := (k - 2) * 2.5
+				var c2 := pth.P[i] + (f.normalized() * off)
+				if not batches.has(nm2):
+					batches[nm2] = []
+				batches[nm2].append(Transform3D(Basis(Vector3.UP, yaw + PI / 2.0), Vector3(c2.x, pth.H[i] + 5.6, c2.y)))
+	for nm in batches:
+		var mesh := Props.mesh("port", nm)
+		if mesh != null:
+			var mm := Props.multi(parent, mesh, batches[nm], true, "dressing", 400.0)
+			if mm:
+				mm.add_to_group("tunnel")
+
+
+## Liegt über diesem Punkt eine andere Fahrbahn (Brücke/Deck)? Dann kein Dach.
+func _free_above(pth: Track, i: int) -> bool:
+	for o: Track in T.paths():
+		if o == pth:
+			continue
+		for j in range(0, o.N, 2):
+			if o.P[j].distance_to(pth.P[i]) < o.hw + pth.hw + 3.0 and o.H[j] > pth.H[i] + 2.5:
+				return false
+	return true
+
+
 ## Punkt auf dem Rand der Portal-Stirnwand in Richtung o (vom Portalmittelpunkt aus)
 func _wall_pt(o: Vector2) -> Vector2:
 	var c := Vector2(0.0, 3.0)
@@ -589,6 +683,16 @@ func _wall_pt(o: Vector2) -> Vector2:
 	elif d.y < -1e-4:
 		t = minf(t, (c.y - bot) / -d.y)
 	return c + d * t
+
+
+## Stirnwand-Außenpunkt nicht höher als der Hang dahinter: sonst steht die Wand als flache Platte frei in der Landschaft
+func _wall_clip(w: Vector3, inner: Vector3) -> Vector3:
+	var g := height(w.x, w.z) + 0.6
+	if g <= inner.y + 0.4:
+		return inner   # Hang dort niedriger als der Rahmen: keine Wand
+	if w.y > g:
+		w.y = maxf(g, inner.y + 0.4)
+	return w
 
 
 func _arch() -> Array[Vector2]:
@@ -628,6 +732,9 @@ func _tunnels(pth: Track) -> void:
 	var city: bool = biome.get("city", false) or biome.height < 0.45
 	for ids: Array in _runs(pth):
 		if ids.size() < 3:
+			continue
+		if bname == "hafen":
+			_container_tunnel(pth, ids)
 			continue
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -675,8 +782,8 @@ func _tunnels(pth: Track) -> void:
 				var r0 := _wall_pt(o0)
 				var r1 := _wall_pt(o1)
 				st.set_color(Color(0.6, 0.58, 0.55))
-				var w0 := _ptp(pth, e, r0)
-				var w1 := _ptp(pth, e, r1)
+				var w0 := _wall_clip(_ptp(pth, e, r0), q2)
+				var w1 := _wall_clip(_ptp(pth, e, r1), q3)
 				st.set_normal((q3 - q2).cross(w0 - q2).normalized())
 				st.add_vertex(q2)
 				st.add_vertex(w0)

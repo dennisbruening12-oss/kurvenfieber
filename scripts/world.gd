@@ -97,6 +97,7 @@ func _part_ramps(pth: Track) -> void:
 	top.generate_normals()
 	var tm := _vmat(0.85)
 	tm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tm.vertex_color_is_srgb = true   # Farben oben sind sRGB-Werte, sonst wirkt die Rampe viel zu hell
 	_add(top.commit(), tm, "jump_ramp")
 	side_st.generate_normals()
 	var cm := _mat(Color("9a9892"), 0.85)

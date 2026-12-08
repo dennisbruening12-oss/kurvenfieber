@@ -35,4 +35,15 @@ void fragment() {
 	ROUGHNESS = 0.06;
 	METALLIC = 0.0;
 	SPECULAR = 0.6;
+	if (!FRONT_FACING) {
+		// von unten: helle, bewegte Oberfläche mit Lichtflecken statt dunkler Fläche
+		float ca = texture(normal_a, uv * 2.0 + TIME * vec2(0.03, 0.02)).r;
+		float cb = texture(normal_b, uv * 1.3 - TIME * vec2(0.02, 0.03)).g;
+		float caust = smoothstep(0.55, 0.8, ca * cb * 1.6);
+		ALBEDO = mix(shallow_col * 1.25, vec3(0.75, 0.92, 0.95), 0.35 + caust * 0.4) * mix(1.0, 0.35, night);
+		EMISSION = shallow_col * (0.35 + caust * 0.5) * mix(1.0, 0.2, night);
+		ALPHA = 0.6;
+		ROUGHNESS = 0.4;
+		SPECULAR = 0.2;
+	}
 }

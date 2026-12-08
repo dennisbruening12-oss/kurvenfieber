@@ -43,6 +43,7 @@ func _run() -> void:
 		_harbor()
 		_container_yards()
 		_ships()
+		_container_deck()
 	if bname in ["alpin", "wald", "hochgebirge"]:
 		_chalets()
 	if bname == "kueste":
@@ -465,6 +466,8 @@ func _harbor() -> void:
 			var bt: String = T.BL[i] if side < 0.0 else T.BR[i]
 			if bt != "offen" and bt != "wasser":
 				continue
+			if T.H[i] > 1.5:
+				continue   # Deck/Rampe: keine Kaimauer und Poller in der Luft
 			var s := T.SS[i]
 			var n := T.normal_at(i) * side
 			if s >= next_q:
@@ -733,9 +736,18 @@ func _ships() -> void:
 			cand.append(k0)
 	if cand.is_empty():
 		return
-	while got < 3 and tries < 800:
+	# Schiffe bevorzugt dort, wo die Kanone über das Hafenbecken schießt
+	if not T.cannons.is_empty():
+		var cm := T.point_at((float(T.cannons[0][2]) + float(T.cannons[0][3])) * 0.5)
+		var ox := S.x0
+		var oz := S.z0
+		var w := S.nx
+		cand.sort_custom(func(p, q): return Vector2(ox + (p % w) * Scenery.CELL, oz + (p / w) * Scenery.CELL).distance_squared_to(cm) < Vector2(ox + (q % w) * Scenery.CELL, oz + (q / w) * Scenery.CELL).distance_squared_to(cm))
+	var ci := 0
+	while got < 3 and tries < 1600 and ci < cand.size():
 		tries += 1
-		var k: int = cand[rng.randi() % cand.size()]
+		var k: int = cand[ci] if not T.cannons.is_empty() else cand[rng.randi() % cand.size()]
+		ci += 3 if not T.cannons.is_empty() else 0
 		var c := Vector2(S.x0 + (k % S.nx) * Scenery.CELL, S.z0 + (k / S.nx) * Scenery.CELL)
 		# parallel zur nächsten Kaikante (= Richtung der nächsten Fahrbahn)
 		var best := 1e9
@@ -771,3 +783,62 @@ func _ships() -> void:
 				if S.hgt[k2] < lvl - 2.5 and S.dist[k2] > 35.0:
 					deep += 1
 		print("Schiffe: ", got, " Versuche: ", tries, " Meerpunkte ", ns, " tief+weit ", deep, " gesamt ", S.nx * S.nz)
+
+
+# ---------- Hafen: erhöhte Fahrbahn liegt auf Containerstapeln ----------
+func _container_deck() -> void:
+	if S == null:
+		return
+	var names := ["CT_Container_40ft_High_Cube_Blue", "CT_Container_40ft_High_Cube_Orange", "CT_Container_40ft_Standard_Green", "CT_Container_40ft_Reefer_High_Cube", "CT_Container_40ft_High_Cube_Blue"]
+	for pth: Track in T.paths():
+		var acc := 99.0
+		for i in range(1, pth.N):
+			acc += pth.P[i].distance_to(pth.P[i - 1])
+			if acc < 12.3:
+				continue
+			if pth.GAP[i] or pth.TUNNEL[i]:
+				continue
+			var H: float = pth.H[i]
+			var g0 := S.height(pth.P[i].x, pth.P[i].y)
+			if H - g0 < 3.5:
+				continue
+			acc = 0.0
+			var yaw := _yaw(pth, i)
+			var nrm := pth.normal_at(i)
+			# Stapel über die ganze Breite bis hinter die Wände: oben sieht man links und rechts Containerdächer
+			var wl := maxf(pth.WL[i], pth.hw) + 2.8
+			var wr := maxf(pth.WR[i], pth.hw) + 2.8
+			var lat := -wl
+			var slot := 0
+			while lat <= wr + 0.01:
+				var c := pth.P[i] + nrm * lat
+				var edge := lat < -wl + 2.0 or lat > wr - 2.0
+				lat += 2.5
+				if _other_below(pth, c, H):
+					continue
+				if edge and (slot + i) % 3 != 0:
+					# äußere Reihe: hier und da ein Container obenauf (Begrenzung, wirkt wie Containerlager)
+					var en: String = names[rng.randi() % names.size()]
+					_add_batch("port", en, _xf(c, H - 0.06, yaw + rng.randf_range(-0.02, 0.02)))
+				slot += 1
+				var y := S.height(c.x, c.y) - 0.1
+				var guard := 0
+				while y < H - 1.0 and guard < 4:
+					var nm: String = names[rng.randi() % names.size()]
+					var hgt := maxf(Props.size("port", nm).y, 2.5)
+					# oberste Lage bündig unter der Fahrbahn
+					var yy := minf(y, H - 0.06 - hgt)
+					_add_batch("port", nm, _xf(c, yy, yaw + rng.randf_range(-0.01, 0.01)))
+					y = yy + hgt
+					guard += 1
+
+
+## Liegt bei c eine andere, tiefere Fahrbahn (Containertunnel unter dem Deck)?
+func _other_below(pth: Track, c: Vector2, H: float) -> bool:
+	for o: Track in T.paths():
+		if o == pth:
+			continue
+		for j in range(0, o.N, 2):
+			if o.H[j] < H - 2.5 and o.P[j].distance_to(c) < o.hw + 2.5:
+				return true
+	return false
