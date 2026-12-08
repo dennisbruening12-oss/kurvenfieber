@@ -54,7 +54,7 @@ TRACKS.append(WP({
                   {"kind": "baum", "at": "rathaus", "side": -1}],
     "obst_def": [{"kind": "zug", "at": "bahn+32", "period": 14.0, "phase": 4.0}],
     "branch_defs": [{"from": "gasse2+50", "to": "rathaus0-15", "kind": "abkuerzung", "name": "Scheune", "lat0": -3.4, "lat1": -3.4, "hw": 3.6,
-                     "segs": [L(9, 100, surf="erde", b="gebaeude"), S(30, surf="holz", b="gebaeude", tunnel=True), R(12, 20, surf="erde", b="gebaeude"), AUTO(10, surf="erde", b="gebaeude")]}],
+                     "segs": [L(9, 100, surf="pflaster", b="gebaeude"), S(30, surf="holz", b="gebaeude", tunnel=True), R(12, 20, surf="pflaster", b="gebaeude"), AUTO(10, surf="pflaster", b="gebaeude")]}],
 }, [
     P(0, 0, 0, mark0="start", **PF),
     P(140, 0, 16, mark="baustelle", **PF),
@@ -280,8 +280,8 @@ TRACKS.append({
         S(90, tunnel=True, mark="tunnel"),
         R(30, 40, tunnel=True),
         S(40, mark="ausfahrt"),
-        R(22, 90),
-        S(60, mark0="sprung2"),
+        R(22, 90, b="fels"),
+        S(60, mark0="sprung2", b="fels"),
         *CHI(20, 40, "L"),
         S(40, mark="rastplatz0"),
         # 08.12.: Hauptweg geradeaus mit Teilrampe rechts, Rastplatz-Schleife als Sonderweg
