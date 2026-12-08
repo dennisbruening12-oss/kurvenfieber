@@ -225,7 +225,8 @@ var rng := RandomNumberGenerator.new()
 var shot_frames := 0
 var laps_per_tank := 2.0
 var obst: Obstacles
-var traffic: Traffic
+const TrafficScript := preload("res://scripts/traffic.gd")
+var traffic   # scripts/traffic.gd (per preload, unabhängig vom class_name-Cache)
 var weather := "tag"     # tag, abend, nacht, regen (Game.weather_for)
 var grip_w := 1.0        # Regen: weniger Grip
 var env_layout := {}
@@ -2556,7 +2557,7 @@ func build_world() -> void:
 	Dressing.build(self, T, scen)
 
 	obst = Obstacles.new(self, T)
-	traffic = Traffic.new(self, T)
+	traffic = TrafficScript.new(self, T)
 
 	# Überraschungsboxen: Reihen à vier (Modell vom Grafik-Thread dreht sich selbst)
 	var bm := mat(Color(0.1, 0.76, 0.79, 0.85), 0.2, 0.0, 1.2)
