@@ -239,6 +239,49 @@ var flood_lap := 0
 const FLOOD_TIME := 6.0
 
 
+## Fehler-Markierung (08.12., für Dennis' Tests): F8 oder Touchpad-Klick merkt sich die Stelle.
+## Code z. B. "M-hafen-1203-R3-Containertunnel" (Map, Meter auf der Hauptlinie, Querversatz,
+## Abzweig). Steht kurz im Bild, landet in user://markierungen.txt und als Foto
+## user://markierung_<code>.png. Test: --shotwhen=mark:<code> fährt direkt dorthin.
+func _input(event: InputEvent) -> void:
+	var hit := false
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
+		hit = true
+	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_TOUCHPAD:
+		hit = true
+	if hit and me != null and state in ["race", "done", "count"]:
+		_mark_spot()
+
+
+func mark_code(k: Kart) -> String:
+	var lat := k.path.lateral(k.pos, k.ti)
+	var side := "L" if lat < 0.0 else "R"
+	var c := "M-%s-%d-%s%d" % [str(T.layout.get("id", "?")), roundi(k.s), side, roundi(absf(lat))]
+	if k.path.is_branch:
+		c += "-" + (("Box") if k.path.is_pit else str(k.path.layout.get("name", "Abzweig")).replace(" ", ""))
+	return c
+
+
+func _mark_spot() -> void:
+	var code := mark_code(me)
+	var line := "%s  Runde %d  t=%.1f  Welt x=%.1f y=%.1f z=%.1f  Tempo %d km/h  %s" % [code, me.lap, t,
+		me.pos.x, me.hy, me.pos.y, roundi(absf(me.sp) * 3.6), Time.get_datetime_string_from_system()]
+	var f := FileAccess.open("user://markierungen.txt", FileAccess.READ_WRITE if FileAccess.file_exists("user://markierungen.txt") else FileAccess.WRITE)
+	if f != null:
+		f.seek_end()
+		f.store_line(line)
+		f.close()
+	print("MARKIERUNG ", line)
+	DisplayServer.clipboard_set(code)
+	me.msg = "Markiert: %s  (kopiert)" % code
+	me.msg_t = 4.0
+	Game.rumble(0.2, 0.0, 0.1)
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	if img != null:
+		img.save_png("user://markierung_%s.png" % code)
+
+
 func _ready() -> void:
 	if Game.is_cup() and Game.cup_points.size() != Game.race_bots() + 1:
 		Game.start_cup()
@@ -363,6 +406,15 @@ func _shot_cond() -> bool:
 		return obst != null and obst.trap_fallen_near(me, 60.0)
 	if Game.shot_when == "wet":
 		return me.wet and me.path.H[me.ti] + 4.0 < me.path.WATER_Y[me.ti]
+	if Game.shot_when.begins_with("mark:"):
+		# Markierungs-Code aus dem Test: M-<map>-<meter>-<L|R><quer>[-<Abzweig>]
+		var mp := Game.shot_when.substr(5).split("-")
+		if mp.size() < 4:
+			return true
+		var dm := absf(fposmod(me.s - mp[2].to_float() + T.L * 0.5, T.L) - T.L * 0.5)
+		var want_br := mp[4] if mp.size() > 4 else ""
+		var have_br := "" if not me.path.is_branch else ("Box" if me.path.is_pit else str(me.path.layout.get("name", "")).replace(" ", ""))
+		return dm < 4.0 and want_br == have_br
 	if Game.shot_when.begins_with("s:"):
 		# s:<Meter>[:<Abzweig-Name>] Foto an einer Streckenposition (optional auf einem Abzweig)
 		var pr := Game.shot_when.split(":")
@@ -1848,6 +1900,11 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 				# gute Fahrer nehmen Abkürzungen öfter (Hardcore fast immer)
 				var pr := 0.5 if b.kind == "alternativ" else clampf(0.15 + (k.skill - 0.9) * 4.5, 0.05, 0.92)
 				k.route = b if rng.randf() < pr else null
+				if k == me and Game.shot_when.begins_with("mark:"):
+					# Test-Foto an einer Markierung: Abzweig aus dem Code erzwingen (oder meiden)
+					var mp := Game.shot_when.split("-")
+					var want := mp[4] if mp.size() > 4 else ""
+					k.route = b if str(b.layout.get("name", "")).replace(" ", "") == want else null
 	if k.path.is_pit and k.bs > k.path.L - k.path.join:
 		k.mode = "race"
 		k.route = null
