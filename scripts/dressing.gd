@@ -42,6 +42,7 @@ func _run() -> void:
 	if bname == "hafen":
 		_harbor()
 		_container_yards()
+		_ships()
 	if bname in ["alpin", "wald", "hochgebirge"]:
 		_chalets()
 	if bname == "kueste":
@@ -535,7 +536,7 @@ func _container_yards() -> void:
 	var names := ["CT_Container_40ft_High_Cube_Blue", "CT_Container_40ft_High_Cube_Orange", "CT_Container_40ft_Standard_Green", "CT_Container_40ft_Reefer_High_Cube", "CT_Container_20ft_Standard_Red", "CT_Container_20ft_Open_Top_Tarp"]
 	var blocks := 0
 	var tries := 0
-	while blocks < 16 and tries < 500:
+	while blocks < 40 and tries < 1500:
 		tries += 1
 		var s := rng.randf() * T.L
 		var i := T.idx_at(s)
@@ -717,3 +718,56 @@ func _entry_rock(c: Vector2, y: float, size: float) -> void:
 	root.transform = _xf(c, y - size * 0.25, rng.randf() * TAU, Vector3(sc * 2.2, sc * 1.6, sc * 2.0))
 	root.add_to_group("dressing")
 	race.add_child(root)
+
+
+# ---------- Hafen: Containerschiffe im Becken ----------
+func _ships() -> void:
+	if S == null or not S.sea:
+		return
+	var got := 0
+	var tries := 0
+	var lvl := Scenery.SEA_Y
+	var cand: Array[int] = []
+	for k0 in S.nx * S.nz:
+		if (S.nflag[k0] & Scenery.F_SEA) != 0 and S.dist[k0] > 35.0 and S.dist[k0] < 400.0 and S.hgt[k0] < lvl - 2.5:
+			cand.append(k0)
+	if cand.is_empty():
+		return
+	while got < 3 and tries < 800:
+		tries += 1
+		var k: int = cand[rng.randi() % cand.size()]
+		var c := Vector2(S.x0 + (k % S.nx) * Scenery.CELL, S.z0 + (k / S.nx) * Scenery.CELL)
+		# parallel zur nächsten Kaikante (= Richtung der nächsten Fahrbahn)
+		var best := 1e9
+		var bi := 0
+		for i in range(0, T.N, 3):
+			var d := c.distance_squared_to(T.P[i])
+			if d < best:
+				best = d
+				bi = i
+		var yaw := _yaw(T, bi)
+		var f := Vector2(cos(-yaw), sin(-yaw))
+		var n := Vector2(-f.y, f.x)
+		var ok := true
+		for a: float in [-0.55, -0.25, 0.0, 0.25, 0.55]:
+			for b: float in [-0.6, 0.0, 0.6]:
+				var q := c + f * a * Ship.LEN + n * b * Ship.BEAM
+				if S.height(q.x, q.y) > lvl - 2.5 or S.dist_at(q.x, q.y) < Track.HW + 14.0:
+					ok = false
+		for q2: Array in placed:
+			if c.distance_to(q2[0]) < Ship.LEN * 0.6 + q2[1]:
+				ok = false
+		if not ok:
+			continue
+		Ship.build(race, Vector3(c.x, lvl - 0.6, c.y), yaw, rng)
+		placed.append([c, Ship.LEN * 0.6])
+		got += 1
+	if OS.get_environment("DBG") != "":
+		var ns := 0
+		var deep := 0
+		for k2 in S.nx * S.nz:
+			if (S.nflag[k2] & Scenery.F_SEA) != 0:
+				ns += 1
+				if S.hgt[k2] < lvl - 2.5 and S.dist[k2] > 35.0:
+					deep += 1
+		print("Schiffe: ", got, " Versuche: ", tries, " Meerpunkte ", ns, " tief+weit ", deep, " gesamt ", S.nx * S.nz)

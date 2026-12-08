@@ -302,8 +302,31 @@ func _extrude(pth: Track, side: float, bt: String, run: Array) -> void:
 	var rows: Array = []
 	var u := 0.0
 	var prev := Vector2.INF
+	# Wandlinie glätten (gleitender Mittelwert): sonst wird die Bande durch kleine Sprünge im
+	# Wandabstand wellig
+	var raw: Array = []
 	for idx in run.size():
-		var wp: Array = _wall_point(pth, run[idx], side)
+		raw.append(_wall_point(pth, run[idx], side))
+	var smooth: Array = []
+	var win := 4
+	for idx in raw.size():
+		var sp := Vector2.ZERO
+		var sn := Vector2.ZERO
+		var sh := 0.0
+		var cnt := 0
+		for o in range(-win, win + 1):
+			var j := idx + o
+			if j < 0 or j >= raw.size():
+				continue
+			sp += raw[j][0]
+			sn += raw[j][1]
+			sh += raw[j][2]
+			cnt += 1
+		# Enden nicht verschieben (Anschluss an andere Begrenzungen)
+		var keep_w := clampf(minf(idx, raw.size() - 1 - idx) / float(win), 0.0, 1.0)
+		smooth.append([(raw[idx][0] as Vector2).lerp(sp / cnt, keep_w), (sn / cnt).normalized(), lerpf(raw[idx][2], sh / cnt, keep_w)])
+	for idx in run.size():
+		var wp: Array = smooth[idx]
 		var p: Vector2 = wp[0]
 		var n: Vector2 = wp[1]
 		var h: float = wp[2]

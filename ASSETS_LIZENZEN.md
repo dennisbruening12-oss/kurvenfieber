@@ -69,6 +69,7 @@ Vor dem Release: zu jeder Zeile oben die genaue CGTrader-URL und den Autor aus d
 | assets/props/boostpad.tscn, giftbox.tscn, nagelband.tscn, nebel.tscn, pickup_model.gd, shaders/boostpad.gdshader | Boost-Panel, Geschenkbox, Nagelband, Nebelwand | prozedural |
 | assets/ui/items/*.png (tools/item_icons.py) | 15 Geschenk-Symbole | selbst gezeichnet per Skript |
 | scripts/chalet.gd | Almhütten, Chalets, Scheunen | prozedural |
+| scripts/ship.gd | Containerschiff (Container aus port.glb, CGTrader-Abo) | prozedural |
 | assets/ui/logo.png (tools/logo.py) | Logo-Schriftzug "KURVENFIEBER" | per Skript aus Schrift Exo 2 (OFL) |
 | assets/ui/tracks/*.jpg, assets/ui/loading_*.jpg (tools/track_images.py) | Streckenbilder für Menü, Ladebildschirm, Siegerehrung | Screenshots aus dem Spiel |
 | shaders/car_skin.gdshader | Lackmuster und Finish der Skins | prozedural |

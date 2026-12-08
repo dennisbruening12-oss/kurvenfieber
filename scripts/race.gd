@@ -2001,7 +2001,7 @@ func _process(delta: float) -> void:
 		k.shield_n.visible = k.shield > 0.0
 		k.flame_n.visible = k.boost > 0.0
 		k.flame_n.scale = Vector3.ONE * (0.8 + randf() * 0.5)
-		k.smoke_n.emitting = k.dmg > 45.0 or k.strand > 0.0
+		k.smoke_n.emitting = (k.dmg > 45.0 or k.strand > 0.0) and not k.wet
 		k.node.visible = k.ghost <= 0.0 or fmod(tt * 8.0, 1.0) < 0.6
 	for b in boxes:
 		b.node.visible = b.cd <= 0.0 and not Game.is_time_trial()

@@ -954,9 +954,14 @@ func _weather_fx() -> void:
 ## Wasserstand an der Stelle des Karts (Flut-Abschnitte mit aktuellem Pegel), NAN = kein Wasser
 func water_level_at(k) -> float:
 	var pth: Track = k.path
+	var nodes: Dictionary = Scenery.flood_nodes.get(race, {})
+	# Küste/Hafen: Meer mit Gezeiten gilt überall
+	for nr in nodes:
+		var nd: Node3D = nodes[nr]
+		if is_instance_valid(nd) and nd.is_in_group("sea_tide"):
+			return nd.position.y
 	if pth == null or not pth.WATER[k.ti]:
 		return NAN
-	var nodes: Dictionary = Scenery.flood_nodes.get(race, {})
 	if not nodes.is_empty() and pth == race.T:
 		var lst: Array = race.T.layout.get("water", [])
 		for nr in nodes:
