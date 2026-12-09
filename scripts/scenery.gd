@@ -573,8 +573,6 @@ func _parking_ground() -> void:
 ## damit der Weg nicht in der Luft hängt. Nicht über anderen Fahrbahnen (Brücken bleiben frei).
 func _branch_fill() -> void:
 	for b: Track in T.branches:
-		if biome.get("city", false) and b.SURFI.size() > 0 and b.SURFI[b.N / 2] == Track.SURF_NAMES.find("beton"):
-			continue   # Parkhaus: steht auf Stützen (Dressing._parking), kein Erddamm
 		for i in range(0, b.N, 2):
 			if b.GAP[i] or b.TUNNEL[i] or b.WATER[i]:
 				continue
@@ -782,7 +780,14 @@ func _arch() -> Array[Vector2]:
 ## Echte Tunnelröhre? Holz-Abschnitte mit tunnel-Flag sind Scheunen-Durchfahrten (Dressing baut die Scheune),
 ## dort kein Berg und keine Röhre.
 static func tube(pth: Track, i: int) -> bool:
-	return pth.TUNNEL[i] and pth.SURFI[i] != Track.SURF_NAMES.find("holz")
+	return pth.TUNNEL[i] and pth.SURFI[i] != Track.SURF_NAMES.find("holz") and not garage(pth, i)
+
+
+## Beton-Abschnitt mit tunnel-Flag in der Stadt = Durchfahrt durch ein Parkhaus (Dressing._garage)
+static func garage(pth: Track, i: int) -> bool:
+	if pth.main == null or not pth.TUNNEL[i] or pth.SURFI[i] != Track.SURF_NAMES.find("beton"):
+		return false
+	return str(pth.main.layout.get("biome", "")) in ["stadt_nacht", "hauptstadt", "altstadt"]
 
 
 func _runs(pth: Track) -> Array:

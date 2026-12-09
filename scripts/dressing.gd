@@ -31,6 +31,8 @@ func _run() -> void:
 	var el = race.get("env_layout")
 	night = (el is Dictionary and el.get("night", false)) or T.layout.get("night", false)
 	rng.seed = T.title.hash() + 99
+	_garage_reserve()
+	_grandstands()
 	for pth in T.paths():
 		_edges(pth)
 	if bname in ["altstadt", "stadt_nacht", "hauptstadt", "hafen", "kueste"] or bname == "alpin":
@@ -603,101 +605,252 @@ func _branches() -> void:
 	for b: Track in T.branches:
 		_barn_over(b)
 		_hide_entry(b)
-		if b.SURFI.size() > 0 and b.SURFI[b.N / 2] == Track.SURF_NAMES.find("beton"):
-			_parking(b)
+		_garage(b)
 
 
-## Erhöhter Beton-Abzweig (Parkhausdach): Fahrbahnplatte mit Brüstungen, Stützen und
-## einem Zwischendeck darunter, damit es wie ein Parkhaus aussieht statt wie ein Erdhügel
-func _parking(b: Track) -> void:
-	if S == null:
+## Tribünen mit Zuschauern an Start/Ziel und Box: gegenüber der Boxengasse und hinter ihr
+func _grandstands() -> void:
+	if T.pit == null:
+		return
+	var s0: float = T.SS[T.nearest(T.box_spot)[0]]
+	var made := 0
+	for side: float in [-T.pit_side, T.pit_side]:
+		for ds: float in [0.0, 45.0, -45.0, 90.0, -90.0]:
+			if _try_stand(fposmod(s0 + ds, T.L), side, 42.0, 8):
+				made += 1
+				break
+	if made == 0:
+		_try_stand(fposmod(s0 + 140.0, T.L), -T.pit_side, 30.0, 6)
+
+
+func _try_stand(s: float, side: float, length: float, rows: int) -> bool:
+	var i := T.idx_at(s)
+	var f := Vector2(cos(T.TA[i]), sin(T.TA[i]))
+	var n := T.normal_at(i) * side
+	var depth := rows * Grandstand.ROW_D + 0.6
+	var w: float = maxf(T.WL[i] if side < 0.0 else T.WR[i], Track.HW + 2.0)
+	var off := w + 2.5
+	while off < w + 40.0:
+		var ok := true
+		for a: float in [-0.5, -0.25, 0.0, 0.25, 0.5]:
+			for dd: float in [0.0, depth * 0.5, depth]:
+				var q: Vector2 = T.P[i] + f * (a * length) + n * (off + dd)
+				if road_dist(q) < 3.0 or not _free(q, 0.5, 0.0):
+					ok = false
+					break
+			if not ok:
+				break
+		if ok:
+			break
+		off += 1.5
+	if off >= w + 40.0:
+		return false
+	var c: Vector2 = T.P[i] + n * off
+	var y: float = T.H[i]
+	if S != null:
+		y = S.height(c.x, c.y)
+	var z := Vector3(n.x, 0, n.y)
+	var x := Vector3.UP.cross(z)
+	var xf := Transform3D(Basis(x, Vector3.UP, z), Vector3(c.x, y - 0.05, c.y))
+	Grandstand.build(race, xf, length, rows, rng, night)
+	for a: float in [-0.4, 0.0, 0.4]:
+		placed.append([c + f * (a * length) + n * depth * 0.5, maxf(length * 0.2, depth * 0.6)])
+	return true
+
+
+## Platz für Parkhäuser freihalten, bevor Häuser an der Hauptstraße gesetzt werden
+func _garage_reserve() -> void:
+	for b: Track in T.branches:
+		for i in range(0, b.N, 3):
+			if Scenery.garage(b, i):
+				placed.append([b.P[i], b.hw + 9.0])
+
+
+## Parkhaus um eine Beton-Abkürzung (tunnel-Flag in der Stadt): man fährt durchs Erdgeschoss.
+## Stützenraster, Geschossdecken mit Brüstung, offene Seiten, Dach, Tore an beiden Einfahrten.
+const GAR_FLOOR := 4.0    # Geschosshöhe
+const GAR_LEVELS := 3     # Geschosse inkl. Erdgeschoss
+func _garage(b: Track) -> void:
+	var ids: Array[int] = []
+	for i in b.N:
+		# noch auf der Hauptstraße (Mündung): dort kein Gebäude, sonst ragt es in die Straße
+		var on_main: bool = float(T.nearest(b.P[i])[1]) < Track.HW + b.hw * 0.5 + 1.0
+		if Scenery.garage(b, i) and not on_main:
+			ids.append(i)
+	if ids.size() < 4:
 		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var w := b.hw + 0.9
-	# Querschnitt: Unterseite der Platte, Brüstungen links/rechts
-	var prof: Array[Vector2] = [Vector2(-w, 0.9), Vector2(-w, -0.6), Vector2(w, -0.6), Vector2(w, 0.9)]
-	var inner: Array[Vector2] = [Vector2(-w + 0.25, 0.9), Vector2(-w + 0.25, -0.02)]
-	var inner_r: Array[Vector2] = [Vector2(w - 0.25, -0.02), Vector2(w - 0.25, 0.9)]
-	var col_acc := 99.0
-	var cols: Array = []
-	var mids: Array = []
-	var prev := -1
-	for i in b.N:
-		var g := S.height(b.P[i].x, b.P[i].y)
-		var up: float = b.H[i] - g
-		if up < 0.7 or _other_below(b, b.P[i], b.H[i]) and up > 6.0:
-			prev = -1
-			continue
-		if prev >= 0:
-			for shape: Array in [prof, inner, inner_r]:
-				for k in shape.size() - 1:
-					var a0 := _bp(b, prev, shape[k])
-					var a1 := _bp(b, prev, shape[k + 1])
-					var c0 := _bp(b, i, shape[k])
-					var c1 := _bp(b, i, shape[k + 1])
-					st.set_color(Color(0.62, 0.62, 0.6) if shape == prof else Color(0.7, 0.7, 0.68))
-					st.set_normal((a1 - a0).cross(c0 - a0).normalized())
-					for v: Vector3 in [a0, c0, a1, a1, c0, c1]:
-						st.add_vertex(v)
-			# Brüstungskrone
-			for sx: float in [-1.0, 1.0]:
-				var t0 := _bp(b, prev, Vector2(sx * w, 0.9))
-				var t1 := _bp(b, prev, Vector2(sx * (w - 0.25), 0.9))
-				var t2 := _bp(b, i, Vector2(sx * w, 0.9))
-				var t3 := _bp(b, i, Vector2(sx * (w - 0.25), 0.9))
-				st.set_color(Color(0.78, 0.78, 0.76))
-				st.set_normal(Vector3.UP)
-				for v: Vector3 in [t0, t2, t1, t1, t2, t3]:
+	var ext := 7.0   # Gebäude reicht so weit über die Fahrbahn hinaus (Parkplätze)
+	var wl: Array[float] = []
+	var wr: Array[float] = []
+	for i: int in ids:
+		wl.append(_garage_w(b, i, -1.0, b.hw + ext))
+		wr.append(_garage_w(b, i, 1.0, b.hw + ext))
+	var concrete := Color(0.6, 0.6, 0.58)
+	var slab_col := Color(0.52, 0.52, 0.5)
+	for lv in range(1, GAR_LEVELS + 1):
+		var y := lv * GAR_FLOOR
+		for n in ids.size() - 1:
+			var i0: int = ids[n]
+			var i1: int = ids[n + 1]
+			# Decke (Unterseite und Oberseite) als flache Platte
+			for yy: float in [y - 0.35, y]:
+				var a0 := _bp(b, i0, Vector2(-wl[n], yy))
+				var a1 := _bp(b, i0, Vector2(wr[n], yy))
+				var c0 := _bp(b, i1, Vector2(-wl[n + 1], yy))
+				var c1 := _bp(b, i1, Vector2(wr[n + 1], yy))
+				st.set_color(slab_col if yy < y else concrete)
+				st.set_normal(Vector3.DOWN if yy < y else Vector3.UP)
+				for v: Vector3 in [a0, c0, a1, a1, c0, c1]:
 					st.add_vertex(v)
-		col_acc += b.P[i].distance_to(b.P[maxi(i - 1, 0)])
-		if col_acc > 7.5 and up > 1.6:
-			col_acc = 0.0
-			for sx: float in [-1.0, 1.0]:
-				var c := b.P[i] + b.normal_at(i) * sx * (w - 0.6)
-				if not _other_below(b, c, b.H[i]):
-					var gc := S.height(c.x, c.y)
-					cols.append([Vector3(c.x, gc, c.y), b.H[i] - 0.6 - gc, -b.TA[i]])
-		prev = i
-		if up > 3.2 and not _other_below(b, b.P[i], b.H[i]) and not _on_other_road(b, b.P[i] + b.normal_at(i) * (w + 3.0), 0.0) and not _on_other_road(b, b.P[i] - b.normal_at(i) * (w + 3.0), 0.0):
-			mids.append(i)
-	# Zwischendeck (Parkebene) unter hohen Abschnitten, etwas breiter als die Fahrbahn
-	for i: int in mids:
-		var g := S.height(b.P[i].x, b.P[i].y)
-		var y := g + 2.6
-		var slab := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(2.0 * w + 6.0, 0.35, b.P[i].distance_to(b.P[maxi(i - 1, 0)]) + 0.3)
-		slab.mesh = bm
-		slab.position = Vector3(b.P[i].x, y, b.P[i].y)
-		slab.rotation.y = -b.TA[i] + PI / 2.0
-		slab.material_override = Visuals.surface_mat(0.9, 0.2)
-		(slab.material_override as StandardMaterial3D).vertex_color_use_as_albedo = false
-		(slab.material_override as StandardMaterial3D).albedo_color = Color(0.58, 0.58, 0.56)
-		slab.add_to_group("dressing")
-		race.add_child(slab)
+			# Deckenstirn und Brüstung außen (oberhalb der Decke, nicht im Erdgeschoss)
+			for side: float in [-1.0, 1.0]:
+				var w0: float = wl[n] if side < 0.0 else wr[n]
+				var w1: float = wl[n + 1] if side < 0.0 else wr[n + 1]
+				var top := 1.0 if lv < GAR_LEVELS else 1.1
+				var p0 := _bp(b, i0, Vector2(side * w0, y - 0.35))
+				var p1 := _bp(b, i1, Vector2(side * w1, y - 0.35))
+				var q0 := _bp(b, i0, Vector2(side * w0, y + top))
+				var q1 := _bp(b, i1, Vector2(side * w1, y + top))
+				st.set_color(Color(0.72, 0.72, 0.7) if (n / 3) % 2 == 0 else Color(0.68, 0.68, 0.66))
+				st.set_normal(Vector3(b.normal_at(i0).x * side, 0, b.normal_at(i0).y * side))
+				for v: Vector3 in [p0, p1, q0, q0, p1, q1]:
+					st.add_vertex(v)
+	# Erdgeschoss: Betonboden neben der Fahrbahn (Parkplätze) statt Gelände, niedrige Außenmauer
+	for n in ids.size() - 1:
+		var i0: int = ids[n]
+		var i1: int = ids[n + 1]
+		for side: float in [-1.0, 1.0]:
+			var w0: float = wl[n] if side < 0.0 else wr[n]
+			var w1: float = wl[n + 1] if side < 0.0 else wr[n + 1]
+			var a0 := _bp(b, i0, Vector2(side * (b.hw + 0.2), 0.04))
+			var a1 := _bp(b, i0, Vector2(side * w0, 0.04))
+			var c0 := _bp(b, i1, Vector2(side * (b.hw + 0.2), 0.04))
+			var c1 := _bp(b, i1, Vector2(side * w1, 0.04))
+			st.set_color(Color(0.42, 0.42, 0.41))
+			st.set_normal(Vector3.UP)
+			for v: Vector3 in [a0, c0, a1, a1, c0, c1]:
+				st.add_vertex(v)
+			var m0 := _bp(b, i0, Vector2(side * w0, 1.1))
+			var m1 := _bp(b, i1, Vector2(side * w1, 1.1))
+			st.set_color(Color(0.66, 0.66, 0.64))
+			st.set_normal(Vector3(b.normal_at(i0).x * side, 0, b.normal_at(i0).y * side))
+			for v: Vector3 in [a1 - Vector3(0, 0.3, 0), c1 - Vector3(0, 0.3, 0), m0, m0, c1 - Vector3(0, 0.3, 0), m1]:
+				st.add_vertex(v)
+	# Stirnseiten über den Toren: Wand vom Erdgeschoss-Sturz bis zum Dach, mit Toröffnung
+	for e in [0, ids.size() - 1]:
+		var i: int = ids[e]
+		var wlx: float = wl[e]
+		var wrx: float = wr[e]
+		var gate_w := b.hw + 0.6
+		var gate_h := 3.2
+		var top := GAR_LEVELS * GAR_FLOOR + 1.1
+		var quads: Array = [
+			[Vector2(-wlx, 0.0), Vector2(-gate_w, 0.0), Vector2(-wlx, gate_h), Vector2(-gate_w, gate_h)],
+			[Vector2(gate_w, 0.0), Vector2(wrx, 0.0), Vector2(gate_w, gate_h), Vector2(wrx, gate_h)],
+			[Vector2(-wlx, gate_h), Vector2(wrx, gate_h), Vector2(-wlx, GAR_FLOOR), Vector2(wrx, GAR_FLOOR)],
+		]
+		for lv in range(1, GAR_LEVELS):
+			# obere Geschosse an der Stirn: Brüstung
+			quads.append([Vector2(-wlx, lv * GAR_FLOOR), Vector2(wrx, lv * GAR_FLOOR), Vector2(-wlx, lv * GAR_FLOOR + 1.0), Vector2(wrx, lv * GAR_FLOOR + 1.0)])
+		quads.append([Vector2(-wlx, GAR_LEVELS * GAR_FLOOR), Vector2(wrx, GAR_LEVELS * GAR_FLOOR), Vector2(-wlx, top), Vector2(wrx, top)])
+		for qd: Array in quads:
+			var v0 := _bp(b, i, qd[0])
+			var v1 := _bp(b, i, qd[1])
+			var v2 := _bp(b, i, qd[2])
+			var v3 := _bp(b, i, qd[3])
+			st.set_color(Color(0.66, 0.66, 0.64))
+			st.set_normal(Vector3(cos(b.TA[i]), 0, sin(b.TA[i])))
+			for v: Vector3 in [v0, v1, v2, v2, v1, v3]:
+				st.add_vertex(v)
+		# gelb-schwarzer Sturz über dem Tor
+		for k in 8:
+			var x0 := -gate_w + 2.0 * gate_w * k / 8.0
+			var x1 := -gate_w + 2.0 * gate_w * (k + 1) / 8.0
+			var d := 0.04 if e == 0 else -0.04
+			var off := Vector3(cos(b.TA[i]), 0, sin(b.TA[i])) * -d * (1.0 if e == 0 else -1.0)
+			var v0 := _bp(b, i, Vector2(x0, gate_h)) + off
+			var v1 := _bp(b, i, Vector2(x1, gate_h)) + off
+			var v2 := _bp(b, i, Vector2(x0, gate_h + 0.5)) + off
+			var v3 := _bp(b, i, Vector2(x1, gate_h + 0.5)) + off
+			st.set_color(Color("f2c200") if k % 2 == 0 else Color("1a1a1a"))
+			st.set_normal(Vector3.UP)
+			for v: Vector3 in [v0, v1, v2, v2, v1, v3]:
+				st.add_vertex(v)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := Visuals.surface_mat(0.9, 0.2)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.add_to_group("dressing")
+	mi.add_to_group("garage")
+	race.add_child(mi)
+	# Stützen: Raster entlang der Fahrbahn, neben ihr und am Gebäuderand
 	var cm := StandardMaterial3D.new()
-	cm.albedo_color = Color(0.66, 0.66, 0.64)
+	cm.albedo_color = Color(0.7, 0.7, 0.68)
 	cm.roughness = 0.9
-	for c: Array in cols:
-		if c[1] < 0.5:
+	var col_xf: Array[Transform3D] = []
+	var acc := 99.0
+	for n in ids.size():
+		var i: int = ids[n]
+		if n > 0:
+			acc += b.P[i].distance_to(b.P[ids[n - 1]])
+		if acc < 7.5 and n != ids.size() - 1:
 			continue
-		var mi := MeshInstance3D.new()
-		var bx := BoxMesh.new()
-		bx.size = Vector3(0.6, c[1], 0.6)
-		mi.mesh = bx
-		mi.material_override = cm
-		mi.position = c[0] + Vector3(0, c[1] * 0.5, 0)
-		mi.rotation.y = c[2]
-		mi.add_to_group("dressing")
-		race.add_child(mi)
-	var deck := MeshInstance3D.new()
-	deck.mesh = st.commit()
-	var dm := Visuals.surface_mat(0.9, 0.25)
-	dm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	deck.material_override = dm
-	deck.add_to_group("dressing")
-	race.add_child(deck)
+		acc = 0.0
+		for lat: float in [-wl[n] + 0.3, -(b.hw + 0.9), b.hw + 0.9, wr[n] - 0.3]:
+			var p := _bp(b, i, Vector2(lat, 0.0))
+			var h := GAR_LEVELS * GAR_FLOOR
+			col_xf.append(Transform3D(Basis(Vector3.UP, -b.TA[i]).scaled(Vector3(0.5, h, 0.5)), p + Vector3(0, h * 0.5, 0)))
+	var bx := BoxMesh.new()
+	bx.size = Vector3.ONE
+	bx.material = cm
+	Props.multi(race, bx, col_xf, true, "dressing")
+	# Licht im Erdgeschoss (Leuchtstreifen unter der Decke)
+	var lamp := StandardMaterial3D.new()
+	lamp.albedo_color = Color("eef4ff")
+	lamp.emission_enabled = true
+	lamp.emission = Color("dfe9ff")
+	lamp.emission_energy_multiplier = 3.0
+	var lamp_xf: Array[Transform3D] = []
+	for n in range(0, ids.size(), 3):
+		var i: int = ids[n]
+		for lv in GAR_LEVELS:
+			var p := _bp(b, i, Vector2(0.0, (lv + 1) * GAR_FLOOR - 0.42))
+			lamp_xf.append(Transform3D(Basis(Vector3.UP, -b.TA[i] + PI / 2.0).scaled(Vector3(2.4, 0.08, 0.25)), p))
+	var lb := BoxMesh.new()
+	lb.size = Vector3.ONE
+	lb.material = lamp
+	Props.multi(race, lb, lamp_xf, true, "dressing")
+	if night:
+		for n in range(0, ids.size(), 9):
+			var l := OmniLight3D.new()
+			l.light_color = Color("e6eeff")
+			l.light_energy = 1.6
+			l.omni_range = 14.0
+			l.position = _bp(b, ids[n], Vector2(0.0, GAR_FLOOR - 1.0))
+			race.add_child(l)
+
+
+## Halbe Gebäudebreite an Index i zu einer Seite: bis max, aber nicht über eine andere Fahrbahn
+func _garage_w(b: Track, i: int, side: float, mx: float) -> float:
+	var n := b.normal_at(i) * side
+	var w := b.hw + 1.2
+	while w < mx:
+		var q := b.P[i] + n * (w + 1.0)
+		var hit := false
+		for o: Track in T.paths():
+			if o == b:
+				continue
+			var nr: Array = o.nearest(q)
+			if nr[1] < o.hw + 2.0:
+				hit = true
+				break
+		if hit:
+			break
+		w += 1.0
+	return w
 
 
 ## Holz-Abschnitt einer Abkürzung = Durchfahrt durch eine Scheune (Bretterwände + Satteldach)
