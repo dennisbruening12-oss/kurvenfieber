@@ -157,6 +157,7 @@ class Kart:
 	var wroll := 1.0      # Röhre: Anteil der Rollbewegung (sinkt beim Abrutschen auf 0 = Boden)
 	var wxf := Transform3D()   # Bild-Transform im Sonderabschnitt (für die Kamera)
 	var in_warp := false
+	var wcam := Transform3D()   # Kamera-Lage im Sonderabschnitt (der Fahrbahn entlang dahinter)
 	var prev_use := false
 	var node: Node3D
 	var shield_n: Node3D
@@ -317,6 +318,11 @@ func _warp_node(k: Kart) -> void:
 	var yaw := ad(k.ra, atan2(f.y, f.x))
 	k.wxf = xf
 	k.in_warp = true
+	if k == me:
+		var uc := rel.dot(f) - CAM_BACK
+		var xc := Track.warp_xf(w, maxf(0.0, uc), rel.dot(w["n"]) * 0.6, 0.0, k.wroll)
+		xc.origin += xc.basis.x * minf(0.0, uc) + xc.basis.y * CAM_UP
+		k.wcam = xc
 	k.node.global_transform = Transform3D(xf.basis * Basis(Vector3.UP, -yaw), xf.origin)
 
 
@@ -2270,6 +2276,8 @@ func _process(delta: float) -> void:
 	shot_frames += 1
 	if Game.shot > 0.0 and _shot_t() >= Game.shot and shot_frames > 20:
 		Game.shot = 0.0
+		if OS.get_environment("DBG") != "":
+			print("SHOT s=%.1f sp=%.1f warp=%s wroll=%.2f node=%s cam=%s fall=%.1f" % [me.s, me.sp, me.in_warp, me.wroll, me.node.global_position, cam.global_position, me.fall])
 		get_viewport().get_texture().get_image().save_png(Game.shot_path)
 		get_tree().quit()
 	var tt := Time.get_ticks_msec() / 1000.0
@@ -2361,10 +2369,14 @@ func _process(delta: float) -> void:
 		# Looping / Röhre: Kamera dreht sich mit der Fahrbahn
 		var wb := me.wxf.basis
 		var wkp := me.wxf.origin
-		var wtarget := wkp - wb.x * CAM_BACK + wb.y * CAM_UP
-		cam_pos = cam_pos.lerp(wtarget, 1.0 - exp(-14.0 * delta))
-		cam.global_position = cam_pos
-		cam.look_at(wkp + wb.x * 3.0 + wb.y * 1.0, wb.y)
+		# Kamera folgt der Fahrbahn (nicht der Tangente: die liegt im Looping außerhalb der Schleife)
+		var wtarget := me.wcam.origin
+		cam_pos = cam_pos.lerp(wtarget, 1.0 - exp(-40.0 * delta))
+		var wdir := (wkp + wb.x * 3.0 + wb.y * 1.0 - cam_pos).normalized()
+		var wup := (wb.y + me.wcam.basis.y).normalized()
+		if absf(wdir.dot(wup)) > 0.98:
+			wdir = wb.x
+		cam.global_transform = Transform3D(Basis.looking_at(wdir, wup), cam_pos)
 		cam_yaw = me.ra
 		return
 	var fwd := Vector3(cos(cam_yaw + cam_look), 0, sin(cam_yaw + cam_look))
