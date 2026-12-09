@@ -305,7 +305,7 @@ def build(t):
     P = resample(pts, d)
     Lm = d[-1]
     mk = marks(fr)
-    out = {k: v for k, v in t.items() if k not in ("segs", "start", "branch_defs", "pit_def", "pads_def", "boxes_def", "obst_def", "jumps_def", "traps_def", "wp")}
+    out = {k: v for k, v in t.items() if k not in ("segs", "start", "branch_defs", "pit_def", "pads_def", "boxes_def", "obst_def", "jumps_def", "traps_def", "warps_def", "wp")}
     out["pts"] = [[round(p[0], 2), round(p[1], 2)] for p in P]
     out["profile"] = profile(fr)
     out["surface"] = ranges(fr, "surf", "asphalt")
@@ -361,6 +361,12 @@ def build(t):
             if key in j:
                 jd[key] = float(j[key])
         out["jumps"].append(jd)
+    # 09.12.: Sonderabschnitte (Looping, Röhre) auf gerader, ebener Strecke
+    out["warps"] = []
+    for w in t.get("warps_def", []):
+        wd = dict(w)
+        wd["at"] = fm(w["at"])
+        out["warps"].append(wd)
     out["traps"] = []
     for tr in t.get("traps_def", []):
         out["traps"].append({"kind": tr["kind"], "at": fm(tr["at"]), "side": int(tr.get("side", 1))})
@@ -393,9 +399,11 @@ def build(t):
         BP = resample(bp, bd, closed=False)
         h0 = prof_at(out["profile"], f0)
         h1 = prof_at(out["profile"], f1)
-        br = {k: v for k, v in b.items() if k not in ("segs", "from", "to", "lat0", "lat1", "boxes_m")}
+        br = {k: v for k, v in b.items() if k not in ("segs", "from", "to", "lat0", "lat1", "boxes_m", "blocks_m")}
         if "boxes_m" in b:   # Überraschungsboxen auf dem Abzweig (Meter ab Abzweig-Beginn)
             br["boxes"] = [round(m / bd[-1], 4) for m in b["boxes_m"]]
+        if "blocks_m" in b:  # feste Hindernisse auf dem Abzweig: [Meter, Querlage, Länge, Breite, Art]
+            br["blocks"] = [{"at": round(x[0] / bd[-1], 4), "lat": x[1], "len": x[2], "w": x[3], "kind": x[4]} for x in b["blocks_m"]]
         br.update({"from": f0, "to": f1, "pts": [[round(p[0], 2), round(p[1], 2)] for p in BP],
                    "profile": profile(bfr, h0, h1), "surface": ranges(bfr, "surf", "asphalt"),
                    "length": round(bd[-1], 1)})
