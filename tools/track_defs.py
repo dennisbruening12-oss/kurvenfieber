@@ -276,7 +276,7 @@ TRACKS.append({
         S(50, b="container", h=0, mark="baustelle"),
         *CHI(14, 45, "R", b="container", h=0),
         R(30, 80, h=0),
-        L(30, 40, tunnel=True),
+        L(30, 40),
         S(90, tunnel=True, mark="tunnel"),
         R(30, 40, tunnel=True),
         S(40, mark="ausfahrt"),
@@ -312,11 +312,12 @@ TRACKS.append({
                               R(30, 50, surf="beton", b="zaun", h=8),
                               AUTO(30, surf="beton", b="zaun")]},
                     # 08.12.: Bergpfad rechts über den Tunnelberg, kommt hinter der Schanze wieder raus
-                    {"from": "tunnel-100", "to": "sprung2+30", "kind": "abkuerzung", "name": "Bergpfad",
-                     "lat0": 3.4, "lat1": 3.4, "hw": 3.6, "boxes_m": [75],
-                     "segs": [R(25, 20, surf="erde", b="fels", h=2), S(30, surf="erde", b="fels", h=7),
-                              L(20, 50, surf="erde", b="fels", h=10), S(10, surf="erde", b="fels", h=10),
-                              R(20, 20, surf="erde", b="fels", h=7), AUTO(30, surf="erde", b="fels")]}],
+                    {"from": "tunnel-125", "to": "sprung2+50", "kind": "abkuerzung", "name": "Bergpfad",
+                     "lat0": 3.4, "lat1": 3.4, "hw": 3.6, "boxes_m": [85],
+                     # 09.12.: zweigt vor dem Tunnelportal ab und mündet hinter der Landung von Schanze 2
+                     "segs": [R(25, 55, surf="erde", b="fels", h=2), S(15, surf="erde", b="fels", h=6),
+                              L(25, 70, surf="erde", b="fels", h=9), S(40, surf="erde", b="fels", h=10),
+                              R(25, 20, surf="erde", b="fels", h=8), AUTO(30, surf="erde", b="fels")]}],
 })
 
 # 7 ---------------------------------------------------------------- Altstadt

@@ -249,7 +249,7 @@ func _input(event: InputEvent) -> void:
 		hit = true
 	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_TOUCHPAD:
 		hit = true
-	if hit and me != null and state in ["race", "done", "count"]:
+	if hit and me != null and note_box == null and state in ["race", "done", "count"]:
 		_mark_spot()
 
 
@@ -280,6 +280,69 @@ func _mark_spot() -> void:
 	var img := get_viewport().get_texture().get_image()
 	if img != null:
 		img.save_png("user://markierung_%s.png" % code)
+	_open_note(code)
+
+
+## 09.12. (Dennis): nach dem Foto eine Textzeile für eine Notiz. Spiel steht so lange.
+## Enter speichert (Zeile "  Notiz: ..." unter der Markierung), Esc / Kreis ohne Notiz weiter.
+var note_box: CanvasLayer
+var note_was_paused := false
+
+func _open_note(code: String) -> void:
+	note_was_paused = get_tree().paused
+	get_tree().paused = true
+	var layer := CanvasLayer.new()
+	layer.layer = 120
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(900, 0)
+	panel.position = Vector2(get_viewport().get_visible_rect().size.x * 0.5 - 450, get_viewport().get_visible_rect().size.y - 260)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.1, 0.12, 0.92)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(18)
+	panel.add_theme_stylebox_override("panel", sb)
+	layer.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	panel.add_child(v)
+	var lbl := Label.new()
+	lbl.text = "Notiz zu %s   (Enter = speichern, Esc = ohne Notiz)" % code
+	lbl.add_theme_font_size_override("font_size", 22)
+	v.add_child(lbl)
+	var le := LineEdit.new()
+	le.placeholder_text = "Was ist hier falsch?"
+	le.add_theme_font_size_override("font_size", 26)
+	le.custom_minimum_size.y = 52
+	v.add_child(le)
+	note_box = layer
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	le.text_submitted.connect(func(txt: String) -> void: _close_note(code, txt))
+	le.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev.is_action_pressed("ui_cancel") or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_B):
+			get_viewport().set_input_as_handled()
+			_close_note(code, ""))
+	le.grab_focus()
+
+
+func _close_note(code: String, txt: String) -> void:
+	if note_box == null:
+		return
+	txt = txt.strip_edges()
+	if txt != "":
+		var f := FileAccess.open("user://markierungen.txt", FileAccess.READ_WRITE if FileAccess.file_exists("user://markierungen.txt") else FileAccess.WRITE)
+		if f != null:
+			f.seek_end()
+			f.store_line("  Notiz: " + txt)
+			f.close()
+		print("NOTIZ ", code, ": ", txt)
+		me.msg = "Notiz gespeichert"
+		me.msg_t = 2.0
+	note_box.queue_free()
+	note_box = null
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	get_tree().paused = note_was_paused
 
 
 func _ready() -> void:

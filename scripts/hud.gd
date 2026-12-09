@@ -409,6 +409,8 @@ func _btn(parent: Control, txt: String, cb: Callable) -> Button:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if race != null and race.note_box != null:
+		return
 	if e.is_action_pressed("pause"):
 		if pause_p.visible:
 			resume()
