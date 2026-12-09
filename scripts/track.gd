@@ -81,6 +81,7 @@ var traps: Array = []               # [{kind, s, side, lat, i}] auslösbare Fall
 ## [{kind, s0, s1, len, p0: Vector2, f: Vector2, n: Vector2, h0, r, k, w, rt, turns}]
 var warps: Array = []
 const LOOP_HW := 3.6   # halbe Fahrbahnbreite im Looping (Physik wird dort eingeengt)
+var blocks: Array = []     # feste Hindernisse (Abzweig): {s, lat, len, w, kind, c, f, n, h}
 var WARP: PackedInt32Array = PackedInt32Array()   # je Punkt: Index in warps oder -1
 var water_regions: Array = []       # [{i0, i1, y, levels}] Wasserflächen, levels = Wasserstand je Runde
 var WATER_R := PackedInt32Array()   # Wasserfläche an diesem Punkt (-1 = keine)
@@ -344,6 +345,13 @@ func _fill(d: Dictionary) -> void:
 			var u := fposmod(SS[i] - float(warps[wi]["s0"]), L)
 			if u <= float(warps[wi]["len"]):
 				WARP[i] = wi
+	for bd in d.get("blocks", []):
+		var bs: float = float(bd["at"]) * L
+		var bi := idx_at(bs)
+		var bf := Vector2(cos(TA[bi]), sin(TA[bi]))
+		var bn := normal_at(bi)
+		blocks.append({"s": bs, "lat": float(bd["lat"]), "len": float(bd.get("len", 2.0)), "w": float(bd.get("w", 2.6)),
+			"kind": str(bd.get("kind", "kisten")), "c": point_at(bs) + bn * float(bd["lat"]), "f": bf, "n": bn, "h": H[bi]})
 	for td in d.get("traps", []):
 		var ts: float = float(td["at"]) * L
 		traps.append({"kind": td["kind"], "s": ts, "side": float(td.get("side", 1.0)), "lat": float(td.get("lat", 9.0 * float(td.get("side", 1.0)))), "i": idx_at(ts)})

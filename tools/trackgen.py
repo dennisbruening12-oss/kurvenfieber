@@ -399,9 +399,11 @@ def build(t):
         BP = resample(bp, bd, closed=False)
         h0 = prof_at(out["profile"], f0)
         h1 = prof_at(out["profile"], f1)
-        br = {k: v for k, v in b.items() if k not in ("segs", "from", "to", "lat0", "lat1", "boxes_m")}
+        br = {k: v for k, v in b.items() if k not in ("segs", "from", "to", "lat0", "lat1", "boxes_m", "blocks_m")}
         if "boxes_m" in b:   # Überraschungsboxen auf dem Abzweig (Meter ab Abzweig-Beginn)
             br["boxes"] = [round(m / bd[-1], 4) for m in b["boxes_m"]]
+        if "blocks_m" in b:  # feste Hindernisse auf dem Abzweig: [Meter, Querlage, Länge, Breite, Art]
+            br["blocks"] = [{"at": round(x[0] / bd[-1], 4), "lat": x[1], "len": x[2], "w": x[3], "kind": x[4]} for x in b["blocks_m"]]
         br.update({"from": f0, "to": f1, "pts": [[round(p[0], 2), round(p[1], 2)] for p in BP],
                    "profile": profile(bfr, h0, h1), "surface": ranges(bfr, "surf", "asphalt"),
                    "length": round(bd[-1], 1)})

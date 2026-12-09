@@ -1402,6 +1402,35 @@ const OUT_D := Track.HW + 9.0   # so weit ins Gras, dann zurück
 const OUT_T := 2.5
 
 
+## Feste Hindernisse auf Abzweigen (Kisten, Fässer): wie eine kurze Wand, Sprung drüber geht
+func _blocks_hit(k: Kart, pth: Track) -> void:
+	var u: float = pth.SS[k.ti]
+	for b: Dictionary in pth.blocks:
+		if absf(u - float(b["s"])) > 8.0:
+			continue
+		if (k.hop or air(k)) and k.hy - float(b["h"]) > 1.3:
+			continue
+		var d: Vector2 = k.pos - b["c"]
+		var f: Vector2 = b["f"]
+		var n: Vector2 = b["n"]
+		var ax := d.dot(f)
+		var ay := d.dot(n)
+		var hx: float = float(b["len"]) * 0.5 + R * 0.75
+		var hy: float = float(b["w"]) * 0.5 + R * 0.75
+		if absf(ax) >= hx or absf(ay) >= hy:
+			continue
+		var px := hx - absf(ax)
+		var py := hy - absf(ay)
+		var nn: Vector2 = f * signf(ax) if px < py else n * signf(ay)
+		k.pos += nn * minf(px, py)
+		var vn := k.vel.dot(nn)
+		if vn < 0.0:
+			k.vel -= nn * vn * 1.3
+			wall_hit(k, -vn)
+			if k == me and -vn > 6.0:
+				say(k, "Kisten im Weg!", 1.0)
+
+
 func track_upd(k: Kart, dt: float) -> void:
 	var pth := k.path
 	var nr := pth.nearest(k.pos, k.ti)
@@ -1457,6 +1486,8 @@ func track_upd(k: Kart, dt: float) -> void:
 			k.vel -= n * vn * 1.3
 			wall_hit(k, vn)
 	_ramp_sides(k, pth, nrm, dt)
+	if not pth.blocks.is_empty():
+		_blocks_hit(k, pth)
 	# Boxenstopp
 	var was := k.in_pit
 	var u: float = pth.SS[i]
@@ -2101,6 +2132,17 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 				if float(j["w"]) < 2.0 * Track.HW and (k.route == null or k.route.is_pit):
 					k.lane = float(j["lat"])
 					k.lane_wide = true
+	if k.path.is_branch and not k.path.blocks.is_empty():
+		# Abkürzung mit Hindernissen: am nächsten Block vorbei auf die freie Seite
+		var ub: float = k.path.SS[k.ti]
+		for b: Dictionary in k.path.blocks:
+			var db: float = float(b["s"]) - ub
+			if db > -1.5 and db < 30.0:
+				var bl: float = b["lat"]
+				k.lane = bl - signf(bl) * (float(b["w"]) * 0.5 + 1.9)
+				k.lane_wide = true
+				tsp = minf(tsp, 26.0)
+				break
 	if obst != null:
 		tsp = obst.ai_limit(k, tsp)
 	if traffic != null:
@@ -2699,6 +2741,34 @@ func _build_cannons() -> void:
 
 ## 09.12.: Looping (Leitwände, Stützen) und Röhre (Hülle mit Lichtbändern). Fahrbahn baut world.gd verformt.
 ## Grafik-Thread kann das in Scenery/Dressing ersetzen (Gruppe "warp_geo").
+## Platzhalter für Hindernisse auf Abzweigen (Grafik-Thread kann Gruppe "branch_blocks" ersetzen)
+func _build_blocks() -> void:
+	for br: Track in T.branches:
+		for b: Dictionary in br.blocks:
+			var root := Node3D.new()
+			root.add_to_group("branch_blocks")
+			add_child(root)
+			var c: Vector2 = b["c"]
+			var f: Vector2 = b["f"]
+			root.position = Vector3(c.x, float(b["h"]), c.y)
+			root.rotation.y = -f.angle()
+			var ln: float = b["len"]
+			var w: float = b["w"]
+			if str(b["kind"]) == "fass":
+				var mr := mat(Color("d23a2a"), 0.5, 0.2)
+				var mw := mat(Color("eeeeee"), 0.5, 0.2)
+				for q in 4:
+					var px := (float(q % 2) - 0.5) * ln * 0.5
+					var pz := (float(q / 2) - 0.5) * w * 0.55
+					var cy := mesh_inst(_cyl(0.42, 0.42, 1.0), mr if q % 3 == 0 else mw, Vector3(px, 0.5, pz))
+					root.add_child(cy)
+			else:
+				var mc := mat(Color("a9783f"), 0.9)
+				var mc2 := mat(Color("8c6232"), 0.9)
+				root.add_child(mesh_inst(_box(ln, 1.0, w), mc, Vector3(0, 0.5, 0)))
+				root.add_child(mesh_inst(_box(ln * 0.6, 0.8, w * 0.55), mc2, Vector3(0.1, 1.4, -w * 0.15)))
+
+
 func _build_warps() -> void:
 	for w: Dictionary in T.warps:
 		var st := SurfaceTool.new()
@@ -2882,6 +2952,7 @@ func build_world() -> void:
 
 	_build_cannons()
 	_build_warps()
+	_build_blocks()
 	# Wasseroberfläche baut Scenery (Grafik-Thread); _build_water() bleibt als Platzhalter ohne Scenery
 
 	# Boost-Panels (Modell vom Grafik-Thread, sonst Platzhalter)
