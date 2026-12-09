@@ -19,6 +19,7 @@ var fuel_v: Label
 var dmg_v: Label
 var speed_l: Label
 var msg_l: Label
+var wrong_l: Label
 var count_l: Label
 var hint_l: Label
 var hint_p: PanelContainer
@@ -319,6 +320,14 @@ func _ready() -> void:
 	msg_l.offset_top = 210
 	msg_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(msg_l)
+	# 09.12. (Dennis): Warnung beim Falschfahren
+	wrong_l = Game.label("FALSCHE RICHTUNG!", 72, Color(1.0, 0.25, 0.2), 14)
+	wrong_l.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	wrong_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wrong_l.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	wrong_l.offset_top = -140
+	wrong_l.visible = false
+	root.add_child(wrong_l)
 	count_l = Game.label("", 220, Game.YEL, 18)
 	count_l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	count_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -770,6 +779,7 @@ func _process(_d: float) -> void:
 	dmg_bar.modulate = Color(1.6, 1.6, 1.6) if me.dmg > 70.0 and blink else Color.WHITE
 	speed_l.text = str(roundi(absf(me.sp) * 3.6))
 	msg_l.text = me.msg if me.msg_t > 0.0 else ""
+	wrong_l.visible = me.wrong_t > 1.2 and race.state == "race" and blink
 	if race.state == "count":
 		msg_l.text = (("Rennen %d/%d · " % [Game.cup_idx + 1, Game.cup_tracks().size()]) if Game.is_cup() else "") + race.T.title + " · %d Runden" % laps
 	if me.slip_t > 0.05 and msg_l.text == "":

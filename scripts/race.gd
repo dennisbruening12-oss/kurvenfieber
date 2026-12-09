@@ -153,6 +153,7 @@ class Kart:
 	var rev := 0.0
 	var msg := ""
 	var msg_t := 0.0
+	var wrong_t := 0.0    # so lange fährt der Kart schon gegen die Fahrtrichtung
 	var prev_use := false
 	var node: Node3D
 	var shield_n: Node3D
@@ -260,6 +261,25 @@ func mark_code(k: Kart) -> String:
 	if k.path.is_branch:
 		c += "-" + (("Box") if k.path.is_pit else str(k.path.layout.get("name", "Abzweig")).replace(" ", ""))
 	return c
+
+
+func _wrong_way(k: Kart, dt: float) -> void:
+	if k.ai or k.path == null or k.fly >= 0.0 or k.strand > 0.0:
+		k.wrong_t = 0.0
+		return
+	var ta: float = k.path.TA[k.ti]
+	var fw := Vector2(cos(ta), sin(ta))
+	var bad := false
+	if k.vel.length() > 2.0:
+		bad = k.vel.normalized().dot(fw) < -0.3
+	elif k.vel.length() > 0.3:
+		bad = Vector2(cos(k.a), sin(k.a)).dot(fw) < -0.5 and k.sp > 0.0
+	if bad:
+		k.wrong_t += dt
+		if k.wrong_t >= 1.2 and k.wrong_t - dt < 1.2 and OS.get_environment("DBG") != "":
+			print("FALSCHFAHRER ", k.nick, " s=", roundi(k.s), " t=", snappedf(t, 0.1))
+	else:
+		k.wrong_t = maxf(0.0, k.wrong_t - dt * 3.0)
 
 
 func _mark_spot() -> void:
@@ -574,6 +594,7 @@ func step(dt: float) -> void:
 		track_upd(k, dt)
 		if k.msg_t > 0.0:
 			k.msg_t -= dt
+		_wrong_way(k, dt)
 		if k.ghost > 0.0:
 			k.ghost -= dt
 		k.roll = maxf(0.0, k.roll - dt)
