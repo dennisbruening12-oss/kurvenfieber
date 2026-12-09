@@ -273,7 +273,11 @@ func _near_branch_end(pth: Track, i: int, side: float) -> bool:
 	for b: Track in pth.branches:
 		if b.is_pit or b.N < 2:
 			continue
-		if wp.distance_to(b.P[0]) < 22.0 or wp.distance_to(b.P[b.N - 1]) < 22.0:
+		var nr: Array = b.nearest(wp)
+		if nr[1] > b.hw + 2.0:
+			continue
+		var sb: float = b.SS[nr[0]]
+		if sb < 55.0 or b.L - sb < 55.0:
 			return true
 	return false
 

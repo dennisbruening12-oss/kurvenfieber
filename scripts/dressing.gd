@@ -194,6 +194,8 @@ func _edges(pth: Track) -> void:
 				var m := Props.mesh("road", "RK_Guardrail_W_Beam_4m")
 				if m != null:
 					var c := base + n * 0.25 + f * 2.0
+					if _on_other_road(pth, c, pth.H[i]) or _on_other_road(pth, base + n * 0.25, pth.H[i]) or _on_other_road(pth, base + n * 0.25 + f * 4.0, pth.H[i]):
+						continue   # Mündung eines Abzweigs / der Boxengasse: keine Planke quer davor
 					_add_batch("road", "RK_Guardrail_W_Beam_4m", _xf(c, pth.height_at(c, i) - 0.02, _yaw(pth, i) + (PI if side < 0.0 else 0.0)))
 					next_rail = s + 3.95
 			elif bt == "gebaeude" and have_city and s >= next_s:
@@ -453,6 +455,8 @@ func _gantries() -> void:
 				if w <= 0.0:
 					continue
 				var c2 := T.P[i2] + T.normal_at(i2) * side * (w + 1.0)
+				if Scenery.pit_zone(T, i2, side) or _on_other_road(T, c2, T.H[i2]):
+					continue
 				_add_batch("road", "RK_Edge_Marker_Post", _xf(c2, T.H[i2], _yaw(T, i2)))
 
 
@@ -599,6 +603,101 @@ func _branches() -> void:
 	for b: Track in T.branches:
 		_barn_over(b)
 		_hide_entry(b)
+		if b.SURFI.size() > 0 and b.SURFI[b.N / 2] == Track.SURF_NAMES.find("beton"):
+			_parking(b)
+
+
+## Erhöhter Beton-Abzweig (Parkhausdach): Fahrbahnplatte mit Brüstungen, Stützen und
+## einem Zwischendeck darunter, damit es wie ein Parkhaus aussieht statt wie ein Erdhügel
+func _parking(b: Track) -> void:
+	if S == null:
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := b.hw + 0.9
+	# Querschnitt: Unterseite der Platte, Brüstungen links/rechts
+	var prof: Array[Vector2] = [Vector2(-w, 0.9), Vector2(-w, -0.6), Vector2(w, -0.6), Vector2(w, 0.9)]
+	var inner: Array[Vector2] = [Vector2(-w + 0.25, 0.9), Vector2(-w + 0.25, -0.02)]
+	var inner_r: Array[Vector2] = [Vector2(w - 0.25, -0.02), Vector2(w - 0.25, 0.9)]
+	var col_acc := 99.0
+	var cols: Array = []
+	var mids: Array = []
+	var prev := -1
+	for i in b.N:
+		var g := S.height(b.P[i].x, b.P[i].y)
+		var up: float = b.H[i] - g
+		if up < 0.7 or _other_below(b, b.P[i], b.H[i]) and up > 6.0:
+			prev = -1
+			continue
+		if prev >= 0:
+			for shape: Array in [prof, inner, inner_r]:
+				for k in shape.size() - 1:
+					var a0 := _bp(b, prev, shape[k])
+					var a1 := _bp(b, prev, shape[k + 1])
+					var c0 := _bp(b, i, shape[k])
+					var c1 := _bp(b, i, shape[k + 1])
+					st.set_color(Color(0.62, 0.62, 0.6) if shape == prof else Color(0.7, 0.7, 0.68))
+					st.set_normal((a1 - a0).cross(c0 - a0).normalized())
+					for v: Vector3 in [a0, c0, a1, a1, c0, c1]:
+						st.add_vertex(v)
+			# Brüstungskrone
+			for sx: float in [-1.0, 1.0]:
+				var t0 := _bp(b, prev, Vector2(sx * w, 0.9))
+				var t1 := _bp(b, prev, Vector2(sx * (w - 0.25), 0.9))
+				var t2 := _bp(b, i, Vector2(sx * w, 0.9))
+				var t3 := _bp(b, i, Vector2(sx * (w - 0.25), 0.9))
+				st.set_color(Color(0.78, 0.78, 0.76))
+				st.set_normal(Vector3.UP)
+				for v: Vector3 in [t0, t2, t1, t1, t2, t3]:
+					st.add_vertex(v)
+		col_acc += b.P[i].distance_to(b.P[maxi(i - 1, 0)])
+		if col_acc > 7.5 and up > 1.6:
+			col_acc = 0.0
+			for sx: float in [-1.0, 1.0]:
+				var c := b.P[i] + b.normal_at(i) * sx * (w - 0.6)
+				if not _other_below(b, c, b.H[i]):
+					var gc := S.height(c.x, c.y)
+					cols.append([Vector3(c.x, gc, c.y), b.H[i] - 0.6 - gc, -b.TA[i]])
+		prev = i
+		if up > 3.2 and not _other_below(b, b.P[i], b.H[i]) and not _on_other_road(b, b.P[i] + b.normal_at(i) * (w + 3.0), 0.0) and not _on_other_road(b, b.P[i] - b.normal_at(i) * (w + 3.0), 0.0):
+			mids.append(i)
+	# Zwischendeck (Parkebene) unter hohen Abschnitten, etwas breiter als die Fahrbahn
+	for i: int in mids:
+		var g := S.height(b.P[i].x, b.P[i].y)
+		var y := g + 2.6
+		var slab := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(2.0 * w + 6.0, 0.35, b.P[i].distance_to(b.P[maxi(i - 1, 0)]) + 0.3)
+		slab.mesh = bm
+		slab.position = Vector3(b.P[i].x, y, b.P[i].y)
+		slab.rotation.y = -b.TA[i] + PI / 2.0
+		slab.material_override = Visuals.surface_mat(0.9, 0.2)
+		(slab.material_override as StandardMaterial3D).vertex_color_use_as_albedo = false
+		(slab.material_override as StandardMaterial3D).albedo_color = Color(0.58, 0.58, 0.56)
+		slab.add_to_group("dressing")
+		race.add_child(slab)
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(0.66, 0.66, 0.64)
+	cm.roughness = 0.9
+	for c: Array in cols:
+		if c[1] < 0.5:
+			continue
+		var mi := MeshInstance3D.new()
+		var bx := BoxMesh.new()
+		bx.size = Vector3(0.6, c[1], 0.6)
+		mi.mesh = bx
+		mi.material_override = cm
+		mi.position = c[0] + Vector3(0, c[1] * 0.5, 0)
+		mi.rotation.y = c[2]
+		mi.add_to_group("dressing")
+		race.add_child(mi)
+	var deck := MeshInstance3D.new()
+	deck.mesh = st.commit()
+	var dm := Visuals.surface_mat(0.9, 0.25)
+	dm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	deck.material_override = dm
+	deck.add_to_group("dressing")
+	race.add_child(deck)
 
 
 ## Holz-Abschnitt einer Abkürzung = Durchfahrt durch eine Scheune (Bretterwände + Satteldach)
@@ -831,6 +930,17 @@ func _container_deck() -> void:
 					_add_batch("port", nm, _xf(c, yy, yaw + rng.randf_range(-0.01, 0.01)))
 					y = yy + hgt
 					guard += 1
+
+
+## Liegt c auf (oder direkt neben) einer anderen Fahrbahn in gleicher Höhe (Abzweig, Boxengasse)?
+func _on_other_road(pth: Track, c: Vector2, h: float) -> bool:
+	for o: Track in T.paths():
+		if o == pth:
+			continue
+		var nr: Array = o.nearest(c)
+		if nr[1] < o.hw + 1.5 and absf(o.H[nr[0]] - h) < 2.5:
+			return true
+	return false
 
 
 ## Liegt bei c eine andere, tiefere Fahrbahn (Containertunnel unter dem Deck)?

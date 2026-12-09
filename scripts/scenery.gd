@@ -299,9 +299,10 @@ func _heights() -> void:
 			var rp := ramp
 			if fl & F_FELS and d < 60.0:
 				# Felswand direkt hinter der Begrenzung
+				# im Flachland (Autobahn) niedriger und flacher, sonst steht eine gerade Felswand in der Ebene
 				fz = Track.WALL + 0.5
-				rp = 26.0
-				mountain = maxf(mountain * 0.7, 14.0 + ridge * 8.0)
+				rp = 26.0 + (1.0 - clampf(hm, 0.0, 1.0)) * 22.0
+				mountain = maxf(mountain * 0.7, (14.0 + ridge * 8.0) * clampf(hm * 1.8, 0.45, 1.0))
 			var f := smoothstep(fz, fz + rp, d)
 			var in_tunnel := has and (fl & F_TUNNEL) != 0
 			if in_tunnel and d < 70.0:
@@ -412,6 +413,10 @@ func _terrain_mesh() -> void:
 	_keep = _tunnel_hills()
 	_branch_fill()
 	var keep := _keep
+	# Böschung des Einschnitts: im Gebirge steil (ca. 50°), im Flachland flacher, sonst wirkt sie wie eine Mauer
+	var cut_slope := lerpf(0.7, 1.2, clampf((float(biome.height) - 0.3) / 0.4, 0.0, 1.0))
+	if biome.get("city", false):
+		_parking_ground()
 	if bname == "hafen":
 		# Container-Deck und Kanonenrampe stehen auf Containerstapeln (Dressing): kein Erddamm darunter
 		for k in nx * nz:
@@ -423,7 +428,7 @@ func _terrain_mesh() -> void:
 	for k in nx * nz:
 		if dist[k] < CORRIDOR + 30.0 and (nflag[k] & F_TUNNEL) == 0 and not keep[k] and nh[k] > -1e5 and dist[k] < 1e5:
 			var road := (nlow[k] if nlow[k] < 1e5 else nh[k])
-			var cap := road - 0.25 + maxf(0.0, dist[k] - (Track.HW + 4.0)) * 1.2
+			var cap := road - 0.25 + maxf(0.0, dist[k] - (Track.HW + 4.0)) * cut_slope
 			if hgt[k] > cap:
 				hgt[k] = cap
 	var verts := PackedVector3Array()
@@ -480,6 +485,7 @@ func _tunnel_hills() -> PackedByteArray:
 	var R := TUN_W + 40.0
 	if bname == "hafen":
 		return keep   # Hafen: Tunnel durch Containerstapel, kein Berg
+	var city_flat: bool = biome.get("city", false)
 	for pth: Track in T.paths():
 		for ids: Array in _runs(pth):
 			if ids.size() < 2:
@@ -489,7 +495,7 @@ func _tunnel_hills() -> PackedByteArray:
 				var nb: int = ids[mini(n + 1, ids.size() - 1)] if n < ids.size() - 1 else ids[maxi(n - 1, 0)]
 				var tdir: Vector2 = (pth.P[nb] - pth.P[i]).normalized()
 				var half := pth.P[nb].distance_to(pth.P[i]) * 0.52 + 0.3   # knapp: sonst ragen am Portal einzelne Bergpunkte als Säulen vor den Eingang
-				var top: float = pth.H[i] + TUN_H + 2.5
+				var top: float = pth.H[i] + TUN_H + 2.5 + (0.0 if city_flat else 8.0 * clampf(biome.height, 0.3, 1.0))
 				var c: Vector2 = pth.P[i]
 				var gx0 := maxi(0, int(floor((c.x - R - x0) / CELL)))
 				var gx1 := mini(nx - 1, int(ceil((c.x + R - x0) / CELL)))
@@ -519,6 +525,15 @@ func _tunnel_hills() -> PackedByteArray:
 						if lat > R:
 							continue
 						var target := top - maxf(0.0, lat - (TUN_W + 3.0)) * 0.55 - out * 1.4
+						if city_flat:
+							# Stadt: Unterführung statt Berg. Decke knapp bedeckt, ringsum Straßenniveau
+							if lat < TUN_W + 25.0 and out < 6.0:
+								var cover := maxf(0.0, pth.H[i] + TUN_H + 0.4) if lat < TUN_W + 3.0 else 0.0
+								if hgt[k] > cover and not (keep[k] == 2):
+									hgt[k] = maxf(cover, minf(hgt[k], 0.0))
+								if out <= 0.0 and lat < TUN_W + 3.0 and keep[k] != 2:
+									keep[k] = 1
+							continue
 						var other := dist[k] < 1e5 and dist[k] < lat - 2.0 and dist[k] < Track.HW + 25.0
 						if other:
 							# eine andere Fahrbahn liegt näher (z. B. Weg über den Tunnelberg): Hang bis knapp unter sie
@@ -530,10 +545,36 @@ func _tunnel_hills() -> PackedByteArray:
 	return keep
 
 
+## Unter einem erhöhten Beton-Abzweig (Parkhaus) bleibt der Boden eben, statt dem Weg als Damm zu folgen
+func _parking_ground() -> void:
+	var beton := Track.SURF_NAMES.find("beton")
+	for b: Track in T.branches:
+		if b.SURFI.size() == 0 or b.SURFI[b.N / 2] != beton:
+			continue
+		for i in b.N:
+			var H: float = b.H[i]
+			if H < 0.7:
+				continue
+			var c: Vector2 = b.P[i]
+			var R := b.hw + 14.0
+			var gx0 := maxi(0, int(floor((c.x - R - x0) / CELL)))
+			var gx1 := mini(nx - 1, int(ceil((c.x + R - x0) / CELL)))
+			var gz0 := maxi(0, int(floor((c.y - R - z0) / CELL)))
+			var gz1 := mini(nz - 1, int(ceil((c.y + R - z0) / CELL)))
+			for gz in range(gz0, gz1 + 1):
+				for gx in range(gx0, gx1 + 1):
+					var k := gz * nx + gx
+					if absf(nh[k] - H) > 0.6 or dist[k] > R:
+						continue   # nächste Fahrbahn ist nicht dieser Abzweig
+					hgt[k] = minf(hgt[k], -0.06 + maxf(0.0, dist[k] - (b.hw + 3.0)) * 0.6)
+
+
 ## Abzweige, die über dem Gelände liegen (Bergpfad, Felssims): Damm bis knapp unter die Fahrbahn,
 ## damit der Weg nicht in der Luft hängt. Nicht über anderen Fahrbahnen (Brücken bleiben frei).
 func _branch_fill() -> void:
 	for b: Track in T.branches:
+		if biome.get("city", false) and b.SURFI.size() > 0 and b.SURFI[b.N / 2] == Track.SURF_NAMES.find("beton"):
+			continue   # Parkhaus: steht auf Stützen (Dressing._parking), kein Erddamm
 		for i in range(0, b.N, 2):
 			if b.GAP[i] or b.TUNNEL[i] or b.WATER[i]:
 				continue
@@ -677,11 +718,13 @@ func _free_above(pth: Track, i: int) -> bool:
 
 
 ## Punkt auf dem Rand der Portal-Stirnwand in Richtung o (vom Portalmittelpunkt aus)
+var _wall_top := TUN_H + 9.0
+
 func _wall_pt(o: Vector2) -> Vector2:
 	var c := Vector2(0.0, 3.0)
 	var d := o - c
 	var hx := TUN_W * 3.2
-	var top := TUN_H + 9.0
+	var top := _wall_top
 	var bot := -4.0
 	var t := 1e9
 	if absf(d.x) > 1e-4:
@@ -805,6 +848,12 @@ func _tunnels(pth: Track) -> void:
 		for e: int in [ids[0], ids[ids.size() - 1]]:
 			var e2: int = ids[mini(4, ids.size() - 1)] if e == ids[0] else ids[maxi(ids.size() - 5, 0)]
 			var inward := Vector3(pth.P[e2].x - pth.P[e].x, 0.0, pth.P[e2].y - pth.P[e].y).normalized()
+			# Stirnwand so hoch wie der Hang über der Mündung (die ist ausgeschnitten, sonst sähe man dort durch)
+			var hill := 0.0
+			for dd: float in [4.0, 7.0, 10.0]:
+				var hp := Vector3(pth.P[e].x, 0.0, pth.P[e].y) + inward * dd
+				hill = maxf(hill, height(hp.x, hp.z) - pth.H[e])
+			_wall_top = clampf(hill + 1.5, TUN_H + 9.0, 60.0)
 			for s in arch.size() - 1:
 				var o0 := arch[s] * Vector2(1.25, 1.0) + Vector2(0, arch[s].y * 0.3 + (0.0 if arch[s].y < 0.1 else 1.2))
 				var o1 := arch[s + 1] * Vector2(1.25, 1.0) + Vector2(0, arch[s + 1].y * 0.3 + (0.0 if arch[s + 1].y < 0.1 else 1.2))
@@ -985,7 +1034,8 @@ func _floods() -> Array[float]:
 		# breites Band entlang der Strecke auf Höhe 0, Gelände darüber verdeckt es
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var W := 70.0
+		# Stadt: nur so breit wie die Senke, sonst steht das Wasser in den (innen offenen) Häusern
+		var W := (Track.WALL + 3.0) if biome.get("city", false) else 70.0
 		var prev_l := Vector3.ZERO
 		var prev_r := Vector3.ZERO
 		var first := true
