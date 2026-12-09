@@ -258,7 +258,7 @@ func _side(pth: Track, side: float) -> void:
 		var w: float = pth.WL[ii] if side < 0.0 else pth.WR[ii]
 		# Hecke der Hauptlinie bleibt vor einer Abkürzungs-Einfahrt stehen: man fährt durch sie hindurch (Sichtschutz)
 		var hid := pth.wall_hidden(ii, side) and not (bt == "hecke" and pth.main == null and _near_branch_end(pth, ii, side))
-		var ok := i < last + 1 and w > 0.0 and not pth.GAP[ii] and not pth.TUNNEL[ii] and bt in TYPES and not hid
+		var ok := i < last + 1 and w > 0.0 and not pth.GAP[ii] and not pth.TUNNEL[ii] and not pth.in_warp(ii) and bt in TYPES and not hid
 		if ok and bt == run_t:
 			run.append(ii)
 			continue

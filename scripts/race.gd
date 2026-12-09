@@ -2752,21 +2752,8 @@ func _build_blocks() -> void:
 			var f: Vector2 = b["f"]
 			root.position = Vector3(c.x, float(b["h"]), c.y)
 			root.rotation.y = -f.angle()
-			var ln: float = b["len"]
-			var w: float = b["w"]
-			if str(b["kind"]) == "fass":
-				var mr := mat(Color("d23a2a"), 0.5, 0.2)
-				var mw := mat(Color("eeeeee"), 0.5, 0.2)
-				for q in 4:
-					var px := (float(q % 2) - 0.5) * ln * 0.5
-					var pz := (float(q / 2) - 0.5) * w * 0.55
-					var cy := mesh_inst(_cyl(0.42, 0.42, 1.0), mr if q % 3 == 0 else mw, Vector3(px, 0.5, pz))
-					root.add_child(cy)
-			else:
-				var mc := mat(Color("a9783f"), 0.9)
-				var mc2 := mat(Color("8c6232"), 0.9)
-				root.add_child(mesh_inst(_box(ln, 1.0, w), mc, Vector3(0, 0.5, 0)))
-				root.add_child(mesh_inst(_box(ln * 0.6, 0.8, w * 0.55), mc2, Vector3(0.1, 1.4, -w * 0.15)))
+			# 09.12. Grafik: echte Modelle (Sandfässer / Holzkisten auf Palette), siehe scripts/blocks.gd
+			BranchBlock.build(root, str(b["kind"]), float(b["len"]), float(b["w"]), int(c.x * 31.0 + c.y * 17.0))
 
 
 func _build_warps() -> void:

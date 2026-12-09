@@ -43,6 +43,7 @@ const F_OPEN := 16
 const F_FELS := 32
 const F_FLAT := 64
 const F_STRAND := 128
+const F_WARP := 256     # Looping/Röhre: Gelände frei, keine Felsen/Bäume/Gras
 
 var T: Track
 var biome: Dictionary
@@ -412,6 +413,7 @@ func mask_at(wx: float, wz: float) -> Color:
 func _terrain_mesh() -> void:
 	_keep = _tunnel_hills()
 	_branch_fill()
+	_warp_clear()
 	var keep := _keep
 	# Böschung des Einschnitts: im Gebirge steil (ca. 50°), im Flachland flacher, sonst wirkt sie wie eine Mauer
 	var cut_slope := lerpf(0.7, 1.2, clampf((float(biome.height) - 0.3) / 0.4, 0.0, 1.0))
@@ -567,6 +569,39 @@ func _parking_ground() -> void:
 					if absf(nh[k] - H) > 0.6 or dist[k] > R:
 						continue   # nächste Fahrbahn ist nicht dieser Abzweig
 					hgt[k] = minf(hgt[k], -0.06 + maxf(0.0, dist[k] - (b.hw + 3.0)) * 0.6)
+
+
+## Looping und Röhre: Gelände ringsum unter die Fahrbahn, Zellen markieren (keine Deko dort)
+func _warp_clear() -> void:
+	for pth: Track in T.paths():
+		if pth.WARP.size() != pth.N:
+			continue
+		for i in pth.N:
+			if not pth.in_warp(i):
+				continue
+			var w: Dictionary = pth.warps[pth.WARP[i]]
+			var tube_k := str(w.get("kind", "")) == "tube"
+			var R := (float(w.get("rt", 7.0)) + 6.0) if tube_k else (float(w.get("w", 7.5)) + 5.0)
+			var c: Vector2 = pth.P[i]
+			var H: float = pth.H[i]
+			var R2 := R + 14.0
+			var gx0 := maxi(0, int(floor((c.x - R2 - x0) / CELL)))
+			var gx1 := mini(nx - 1, int(ceil((c.x + R2 - x0) / CELL)))
+			var gz0 := maxi(0, int(floor((c.y - R2 - z0) / CELL)))
+			var gz1 := mini(nz - 1, int(ceil((c.y + R2 - z0) / CELL)))
+			for gz in range(gz0, gz1 + 1):
+				for gx in range(gx0, gx1 + 1):
+					var k := gz * nx + gx
+					var d := Vector2(x0 + gx * CELL, z0 + gz * CELL).distance_to(c)
+					if d > R2:
+						continue
+					nflag[k] |= F_WARP
+					# innen unter der Fahrbahn, außen Böschung mit ca. 45°
+					var cap := H - 0.4 + maxf(0.0, d - R)
+					if hgt[k] > cap:
+						hgt[k] = cap
+					if _keep.size() > k and _keep[k] == 1:
+						_keep[k] = 0
 
 
 ## Abzweige, die über dem Gelände liegen (Bergpfad, Felssims): Damm bis knapp unter die Fahrbahn,
@@ -780,14 +815,15 @@ func _arch() -> Array[Vector2]:
 ## Echte Tunnelröhre? Holz-Abschnitte mit tunnel-Flag sind Scheunen-Durchfahrten (Dressing baut die Scheune),
 ## dort kein Berg und keine Röhre.
 static func tube(pth: Track, i: int) -> bool:
-	return pth.TUNNEL[i] and pth.SURFI[i] != Track.SURF_NAMES.find("holz") and not garage(pth, i)
+	return pth.TUNNEL[i] and not pth.in_warp(i) and pth.SURFI[i] != Track.SURF_NAMES.find("holz") and not garage(pth, i)
 
 
 ## Beton-Abschnitt mit tunnel-Flag in der Stadt = Durchfahrt durch ein Parkhaus (Dressing._garage)
 static func garage(pth: Track, i: int) -> bool:
-	if pth.main == null or not pth.TUNNEL[i] or pth.SURFI[i] != Track.SURF_NAMES.find("beton"):
+	if not pth.TUNNEL[i] or pth.SURFI[i] != Track.SURF_NAMES.find("beton"):
 		return false
-	return str(pth.main.layout.get("biome", "")) in ["stadt_nacht", "hauptstadt", "altstadt"]
+	var lay: Dictionary = pth.main.layout if pth.main != null else pth.layout
+	return str(lay.get("biome", "")) in ["stadt_nacht", "hauptstadt", "altstadt"]
 
 
 func _runs(pth: Track) -> Array:
@@ -1162,7 +1198,7 @@ func _rocks_and_trees() -> void:
 		var wz := z0 + rng.randf() * dpt
 		var k := _cell(wx, wz)
 		var d := far[k]
-		if d < Track.WALL + 4.0 or (nflag[k] & F_FLAT) != 0:
+		if d < Track.WALL + 4.0 or (nflag[k] & (F_FLAT | F_WARP)) != 0:
 			continue
 		var mk := mask[k]
 		if mk.r > 0.3:

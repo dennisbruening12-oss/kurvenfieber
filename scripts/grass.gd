@@ -53,7 +53,7 @@ func _setup(T: Track, houses: Array) -> void:
 			ok *= 1.0 - smoothstep(0.45, 0.75, m.b) * 0.6   # Waldboden / Acker: lichter
 			var d: float = S.dist[k]
 			ok *= smoothstep(Track.HW + 1.6, Track.HW + 3.4, d)
-			if (S.nflag[k] & (Scenery.F_SEA | Scenery.F_TUNNEL)) != 0:
+			if (S.nflag[k] & (Scenery.F_SEA | Scenery.F_TUNNEL | Scenery.F_WARP)) != 0:
 				ok = 0.0
 			if not is_nan(S.nwat[k]) and h < S.nwat[k] + 0.3:
 				ok = 0.0

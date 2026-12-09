@@ -51,6 +51,7 @@ func _run() -> void:
 	if bname == "kueste":
 		_palms()
 	_branches()
+	WarpFx.build(race, T, night)
 	_flush()
 	Edges.build(race, T, S)
 	Grass.build(race, T, S, placed)
@@ -184,7 +185,7 @@ func _edges(pth: Track) -> void:
 				break
 			var w: float = pth.WL[i] if side < 0.0 else pth.WR[i]
 			var bt: String = pth.BL[i] if side < 0.0 else pth.BR[i]
-			if w <= 0.0 or pth.GAP[i] or pth.TUNNEL[i]:
+			if w <= 0.0 or pth.GAP[i] or pth.TUNNEL[i] or pth.in_warp(i):
 				continue
 			if bt != "boxenmauer" and Scenery.pit_zone(pth, i, side):
 				continue   # Ein-/Ausfahrt der Boxengasse frei lassen (keine Leitplanke quer davor)
@@ -348,7 +349,7 @@ func _back_rows() -> void:
 					var bt: String = pth.BL[i] if side < 0.0 else pth.BR[i]
 					var w: float = pth.WL[i] if side < 0.0 else pth.WR[i]
 					var ok := bt == "gebaeude" or (city and bt in ["mauer", "hecke"]) or (bname == "kueste" and bt == "gebaeude")
-					if not ok or pth.TUNNEL[i]:
+					if not ok or pth.TUNNEL[i] or pth.in_warp(i):
 						s += 15.0
 						continue
 					var use_tower := bname in ["hauptstadt", "stadt_nacht"] and ri >= 1 and not towers.is_empty() and rng.randf() < 0.55
@@ -388,7 +389,7 @@ func _street_lights() -> void:
 				side = 1.0
 			k += 1
 			s += spacing
-			if pth.TUNNEL[i] or pth.GAP[i]:
+			if pth.TUNNEL[i] or pth.GAP[i] or pth.in_warp(i):
 				continue
 			var w: float = pth.WL[i] if side < 0.0 else pth.WR[i]
 			if w <= 0.0:
@@ -433,7 +434,7 @@ func _gantries() -> void:
 	while s < T.L - 80.0:
 		var i := T.idx_at(s)
 		s += 420.0
-		if T.TUNNEL[i] or T.BRIDGE[i] or absf(T.slope(i)) > 0.04:
+		if T.TUNNEL[i] or T.in_warp(i) or T.BRIDGE[i] or absf(T.slope(i)) > 0.04:
 			continue
 		var wl: float = T.WL[i] if T.WL[i] > 0.0 else Track.HW + 3.0
 		var wr: float = T.WR[i] if T.WR[i] > 0.0 else Track.HW + 3.0
@@ -450,7 +451,7 @@ func _gantries() -> void:
 		while s2 < T.L:
 			var i2 := T.idx_at(s2)
 			s2 += 25.0
-			if T.TUNNEL[i2]:
+			if T.TUNNEL[i2] or T.in_warp(i2):
 				continue
 			for side: float in [-1.0, 1.0]:
 				var w: float = T.WL[i2] if side < 0.0 else T.WR[i2]
@@ -602,6 +603,7 @@ func _palms() -> void:
 
 # ---------- Abkürzungen: Scheune über Holzabschnitten, Sichtschutz an der Einfahrt ----------
 func _branches() -> void:
+	_garage_main()
 	for b: Track in T.branches:
 		_barn_over(b)
 		_hide_entry(b)
@@ -660,6 +662,15 @@ func _try_stand(s: float, side: float, length: float, rows: int) -> bool:
 
 ## Platz für Parkhäuser freihalten, bevor Häuser an der Hauptstraße gesetzt werden
 func _garage_reserve() -> void:
+	var box := _garage_main_box()
+	if box.size.x > 0.0:
+		var q := box.position
+		while q.x <= box.end.x:
+			q.y = box.position.y
+			while q.y <= box.end.y:
+				placed.append([q, 6.0])
+				q.y += 6.0
+			q.x += 6.0
 	for b: Track in T.branches:
 		for i in range(0, b.N, 3):
 			if Scenery.garage(b, i):
@@ -831,6 +842,181 @@ func _garage(b: Track) -> void:
 			l.omni_range = 14.0
 			l.position = _bp(b, ids[n], Vector2(0.0, GAR_FLOOR - 1.0))
 			race.add_child(l)
+
+
+## Hauptlinie fährt über Rampen durch ein Parkhaus (Hauptstadt): Beton-Abschnitt, der
+## Parkhaus-Punkte (beton+tunnel) enthält, samt oberem Deck. Liefert Indizes.
+func _garage_main_ids() -> Array[int]:
+	var out: Array[int] = []
+	var beton := Track.SURF_NAMES.find("beton")
+	var hit := false
+	var run: Array[int] = []
+	for i in T.N + 1:
+		var ii := i % T.N
+		if i < T.N and T.SURFI[ii] == beton:
+			run.append(ii)
+			if Scenery.garage(T, ii):
+				hit = true
+		else:
+			if hit:
+				out.append_array(run)
+			run = []
+			hit = false
+	return out
+
+
+func _garage_main_box() -> Rect2:
+	var ids := _garage_main_ids()
+	if ids.size() < 4:
+		return Rect2()
+	var r := Rect2(T.P[ids[0]], Vector2.ZERO)
+	for i in ids:
+		r = r.expand(T.P[i])
+	return r.grow(Track.HW + 3.0)
+
+
+const GM_FLOOR := 5.0
+func _garage_main() -> void:
+	var ids := _garage_main_ids()
+	if ids.size() < 4:
+		return
+	var box := _garage_main_box()
+	var top := 0.0
+	var g0 := 1e9
+	for i in ids:
+		top = maxf(top, T.H[i])
+		g0 = minf(g0, T.H[i])
+	var levels := int(round((top - g0) / GM_FLOOR))
+	if levels < 1:
+		return
+	var hw := Track.HW
+	var cell := 2.5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nxc := int(ceil(box.size.x / cell))
+	var nzc := int(ceil(box.size.y / cell))
+	# Straßenpunkte als Liste [P, H] für schnelle Abfragen
+	var pts: Array = []
+	for i in ids:
+		pts.append([T.P[i], T.H[i]])
+	for lv in range(1, levels + 1):
+		var y := g0 + lv * GM_FLOOR
+		for cx in nxc:
+			for cz in nzc:
+				var c := box.position + Vector2((cx + 0.5) * cell, (cz + 0.5) * cell)
+				var hole := false
+				var road_here := false
+				for pr: Array in pts:
+					var d: float = (pr[0] as Vector2).distance_to(c)
+					if d > hw + 1.8:
+						continue
+					var h: float = pr[1]
+					if h > y - GM_FLOOR + 0.4 and h < y - 0.25:
+						hole = true   # Rampe stößt hier durch die Decke
+						break
+					if absf(h - y) <= 0.25:
+						road_here = true
+				if hole:
+					continue
+				var yy := y - (0.1 if road_here else 0.0)
+				var a := Vector3(c.x - cell * 0.5, yy, c.y - cell * 0.5)
+				var b := Vector3(c.x + cell * 0.5, yy, c.y - cell * 0.5)
+				var cc := Vector3(c.x - cell * 0.5, yy, c.y + cell * 0.5)
+				var d2 := Vector3(c.x + cell * 0.5, yy, c.y + cell * 0.5)
+				st.set_color(Color(0.6, 0.6, 0.58))
+				st.set_normal(Vector3.UP)
+				for v: Vector3 in [a, cc, b, b, cc, d2]:
+					st.add_vertex(v)
+				var o := Vector3(0, -0.4, 0)
+				st.set_color(Color(0.5, 0.5, 0.49))
+				st.set_normal(Vector3.DOWN)
+				for v: Vector3 in [a + o, b + o, cc + o, b + o, d2 + o, cc + o]:
+					st.add_vertex(v)
+		# Brüstung am Rand, offen wo die Straße auf dieser Ebene hinausführt
+		var edges: Array = [[box.position, Vector2(box.end.x, box.position.y)], [Vector2(box.position.x, box.end.y), box.end],
+			[box.position, Vector2(box.position.x, box.end.y)], [Vector2(box.end.x, box.position.y), box.end]]
+		for e: Array in edges:
+			var p0: Vector2 = e[0]
+			var p1: Vector2 = e[1]
+			var ln := p0.distance_to(p1)
+			var nseg := int(ceil(ln / 2.0))
+			for k in nseg:
+				var q0 := p0.lerp(p1, float(k) / nseg)
+				var q1 := p0.lerp(p1, float(k + 1) / nseg)
+				var mid := (q0 + q1) * 0.5
+				var exit := false
+				for pr: Array in pts:
+					if (pr[0] as Vector2).distance_to(mid) < hw + 2.5 and absf(float(pr[1]) - y) < 2.0:
+						exit = true
+						break
+				if exit:
+					continue
+				var v0 := Vector3(q0.x, y - 0.4, q0.y)
+				var v1 := Vector3(q1.x, y - 0.4, q1.y)
+				var v2 := Vector3(q0.x, y + 1.1, q0.y)
+				var v3 := Vector3(q1.x, y + 1.1, q1.y)
+				st.set_color(Color(0.72, 0.72, 0.7) if lv % 2 == 0 else Color(0.68, 0.68, 0.66))
+				st.set_normal(Vector3.UP)
+				for v: Vector3 in [v0, v1, v2, v2, v1, v3]:
+					st.add_vertex(v)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := Visuals.surface_mat(0.9, 0.2)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.add_to_group("dressing")
+	mi.add_to_group("garage")
+	race.add_child(mi)
+	# Stützenraster, nicht auf Fahrbahnen
+	var col_xf: Array = []
+	var lamp_xf: Array = []
+	var x := box.position.x + 0.4
+	while x <= box.end.x:
+		var z := box.position.y + 0.4
+		while z <= box.end.y:
+			var c := Vector2(x, z)
+			var free := true
+			for pr: Array in pts:
+				if (pr[0] as Vector2).distance_to(c) < hw + 0.9:
+					free = false
+					break
+			if free:
+				var h := levels * GM_FLOOR
+				col_xf.append(Transform3D(Basis().scaled(Vector3(0.6, h, 0.6)), Vector3(x, g0 + h * 0.5, z)))
+			for lv in range(1, levels + 1):
+				# Leuchte nur unter echter Decke: nicht über Rampen-Durchbrüchen, nicht dicht über einer Fahrbahn
+				var lp := Vector2(x + 3.7, z + 3.7)
+				var ly := g0 + lv * GM_FLOOR - 0.46
+				if not box.has_point(lp):
+					continue
+				var ok := true
+				for pr: Array in pts:
+					if (pr[0] as Vector2).distance_to(lp) > hw + 2.5:
+						continue
+					var h: float = pr[1]
+					if h > ly - 3.6 and h < ly + 0.6:
+						ok = false
+						break
+				if ok:
+					lamp_xf.append(Transform3D(Basis().scaled(Vector3(2.4, 0.08, 0.25)), Vector3(lp.x, ly, lp.y)))
+			z += 7.5
+		x += 7.5
+	var bx := BoxMesh.new()
+	bx.size = Vector3.ONE
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(0.7, 0.7, 0.68)
+	cm.roughness = 0.9
+	bx.material = cm
+	Props.multi(race, bx, col_xf, true, "dressing")
+	var lamp := StandardMaterial3D.new()
+	lamp.albedo_color = Color("eef4ff")
+	lamp.emission_enabled = true
+	lamp.emission = Color("dfe9ff")
+	lamp.emission_energy_multiplier = 3.0
+	var lb := BoxMesh.new()
+	lb.size = Vector3.ONE
+	lb.material = lamp
+	Props.multi(race, lb, lamp_xf, false, "dressing")
 
 
 ## Halbe Gebäudebreite an Index i zu einer Seite: bis max, aber nicht über eine andere Fahrbahn

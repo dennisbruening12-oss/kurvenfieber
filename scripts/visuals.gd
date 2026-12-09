@@ -910,6 +910,12 @@ func _process(delta: float) -> void:
 			target = 0.45
 		p.pitch_scale = lerpf(p.pitch_scale, target, 1.0 - exp(-8.0 * delta))
 	_underwater(delta)
+	if _rain != null and race.me != null and race.me.path != null:
+		# unter Dach (Tunnel, Parkhaus, Röhre) kein Regen um die Kamera
+		var pth: Track = race.me.path
+		var ti: int = race.me.ti
+		var roof: bool = pth.TUNNEL[ti] or pth.in_warp(ti)
+		_rain.visible = not roof
 	if _music:
 		# zur Siegerehrung ausblenden (dort läuft eigene Musik)
 		var mv := -80.0 if race.state == "ceremony" else MUSIC_DB
