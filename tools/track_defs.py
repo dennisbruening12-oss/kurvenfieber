@@ -451,7 +451,9 @@ TRACKS.append({
     ],
     "pit_def": {"from": "m:-60", "to": "m:140", "side": -1, "style": "berg"},
     "boxes_def": ["steinschlag", "kehre2", "huette", "eistunnel", "landung"],
-    "pads_def": [["kehre2", 0.0], ["eistunnel", 0.0]],
+    "pads_def": [["kehre2", 0.0], ["eistunnel", 0.0], ["m:-300", 0.0], ["m:-262", -3.0], ["m:-232", 3.0]],
+    # 09.12. (Dennis): Röhre im Tal, man fährt am Boden, an der Wand und an der Decke
+    "warps_def": [{"kind": "tube", "at": "m:-295", "len": 100.0, "rt": 7.0, "turns": 1.0, "vmin": 16.0}],
     "jumps_def": [{"at": "sprung1", "len": 13, "h": 2.8},
                   {"at": "sprung2", "len": 13, "h": 3.2, "gap": 11}],
     "traps_def": [{"kind": "baum", "at": "huette", "side": -1}],

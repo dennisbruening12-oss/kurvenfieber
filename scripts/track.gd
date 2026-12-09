@@ -76,6 +76,12 @@ var GAP: Array[bool] = []
 var JUMP := PackedFloat32Array()    # Zusatzhöhe einer Sprungschanze an diesem Punkt (0 = keine)
 var jumps: Array = []               # [{s0, s1, h, lat, w, gap}] Rampe von s0 bis zur Kante s1 (m auf diesem Pfad)
 var traps: Array = []               # [{kind, s, side, lat, i}] auslösbare Fallen (Logik in obstacles.gd)
+## 09.12.: Sonderabschnitte. Physik fährt dort eine gerade, ebene Strecke; das Bild (Auto, Kamera,
+## Fahrbahn) wird verformt: "loop" = Looping, "tube" = Röhre mit Fahrt an Wand und Decke.
+## [{kind, s0, s1, len, p0: Vector2, f: Vector2, n: Vector2, h0, r, k, w, rt, turns}]
+var warps: Array = []
+const LOOP_HW := 3.6   # halbe Fahrbahnbreite im Looping (Physik wird dort eingeengt)
+var WARP: PackedInt32Array = PackedInt32Array()   # je Punkt: Index in warps oder -1
 var water_regions: Array = []       # [{i0, i1, y, levels}] Wasserflächen, levels = Wasserstand je Runde
 var WATER_R := PackedInt32Array()   # Wasserfläche an diesem Punkt (-1 = keine)
 var BRIDGE: Array[bool] = []        # hier verläuft ein anderer Streckenteil darunter
@@ -322,6 +328,22 @@ func _fill(d: Dictionary) -> void:
 		var js0: float = float(jd["at"]) * L
 		jumps.append({"s0": js0, "s1": js0 + float(jd["len"]), "h": float(jd["h"]), "lat": float(jd.get("lat", 0.0)),
 			"w": float(jd.get("w", 2.0 * HW + 1.0)), "gap": float(jd.get("gap", 0.0))})
+	for wd in d.get("warps", []):
+		var ws: float = float(wd["at"]) * L
+		var wl: float = float(wd.get("len", 75.0))
+		var j0 := idx_at(ws)
+		var fw := (point_at(ws + 2.0) - point_at(ws)).normalized()
+		warps.append({"kind": str(wd.get("kind", "loop")), "s0": ws, "s1": ws + wl, "len": wl,
+			"p0": point_at(ws), "f": fw, "n": Vector2(-fw.y, fw.x), "h0": H[j0],
+			"r": wl / TAU, "k": float(wd.get("k", 1.3)), "w": float(wd.get("w", 7.5)),
+			"rt": float(wd.get("rt", 7.0)), "turns": float(wd.get("turns", 1.0)), "vmin": float(wd.get("vmin", 17.0))})
+	WARP.resize(N)
+	WARP.fill(-1)
+	for wi in warps.size():
+		for i in N:
+			var u := fposmod(SS[i] - float(warps[wi]["s0"]), L)
+			if u <= float(warps[wi]["len"]):
+				WARP[i] = wi
 	for td in d.get("traps", []):
 		var ts: float = float(td["at"]) * L
 		traps.append({"kind": td["kind"], "s": ts, "side": float(td.get("side", 1.0)), "lat": float(td.get("lat", 9.0 * float(td.get("side", 1.0)))), "i": idx_at(ts)})
@@ -344,6 +366,66 @@ func _fill(d: Dictionary) -> void:
 		EDGE_L.append(sl / cnt)
 		EDGE_R.append(sr / cnt)
 		EDGE.append((sl + sr) / (2.0 * cnt))
+
+
+## Sonderabschnitt an Position s (m auf diesem Pfad), sonst {}
+func warp_at(s: float) -> Dictionary:
+	for w in warps:
+		var u := fposmod(s - float(w["s0"]), L)
+		if u <= float(w["len"]):
+			return w
+	return {}
+
+
+func in_warp(i: int) -> bool:
+	return WARP.size() > i and WARP[i] >= 0
+
+
+## Roll-Winkel der Röhre bei u (0 = Boden). turns = Anzahl voller Umdrehungen,
+## dazwischen kurze Stücke auf dem Boden, an der Wand und an der Decke.
+static func tube_roll(w: Dictionary, u: float) -> float:
+	var x := clampf(u / maxf(1.0, float(w["len"])), 0.0, 1.0)
+	var e := 0.12   # Anfang und Ende flach
+	if x < e or x > 1.0 - e:
+		return 0.0
+	var q := (x - e) / (1.0 - 2.0 * e)
+	# Treppenform: verweilt kurz bei 90°, 180°, 270°
+	var steps := 4.0 * float(w["turns"])
+	var t := q * steps
+	var fl := floorf(t)
+	var fr := t - fl
+	fr = clampf((fr - 0.25) / 0.5, 0.0, 1.0)
+	fr = fr * fr * (3.0 - 2.0 * fr)
+	return (fl + fr) * PI * 0.5
+
+
+## Bild-Transform eines Punkts im Sonderabschnitt: Spalten x = vorwärts, y = oben, z = rechts.
+## u = Weg seit Abschnittsbeginn, lat = Querversatz, lift = Höhe über der Fahrbahn.
+static func warp_xf(w: Dictionary, u: float, lat: float, lift: float = 0.0, roll_k: float = 1.0) -> Transform3D:
+	var f2: Vector2 = w["f"]
+	var n2: Vector2 = w["n"]
+	var p2: Vector2 = w["p0"]
+	var f := Vector3(f2.x, 0.0, f2.y)
+	var n := Vector3(n2.x, 0.0, n2.y)
+	var up := Vector3.UP
+	var base := Vector3(p2.x, float(w["h0"]), p2.y) + f * u
+	if str(w["kind"]) == "tube":
+		var rt: float = w["rt"]
+		var psi := tube_roll(w, u) * roll_k + lat / rt
+		var axis := base + up * rt
+		var outv := n * sin(psi) - up * cos(psi)     # vom Röhrenmittelpunkt zur Fahrbahn
+		var o := axis + outv * (rt - lift)
+		var y := -outv
+		var x := f
+		return Transform3D(Basis(x, y, x.cross(y)), o)
+	var r: float = w["r"]
+	var k: float = w["k"]
+	var hw: float = float(w["w"]) * 0.5
+	var phi := u / maxf(0.01, r)
+	var c := base + f * (k * r * sin(phi)) + up * (r * (1.0 - cos(phi))) + n * (lat + hw * sin(phi))
+	var tng := (f * (1.0 + k * cos(phi)) + up * sin(phi) + n * (hw * cos(phi) / r)).normalized()
+	var upc := n.cross(tng).normalized()
+	return Transform3D(Basis(tng, upc, tng.cross(upc)), c + upc * lift)
 
 
 ## Markiert Punkte, unter denen ein anderer Streckenteil (tiefer) durchführt

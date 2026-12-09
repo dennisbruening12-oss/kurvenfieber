@@ -305,7 +305,7 @@ def build(t):
     P = resample(pts, d)
     Lm = d[-1]
     mk = marks(fr)
-    out = {k: v for k, v in t.items() if k not in ("segs", "start", "branch_defs", "pit_def", "pads_def", "boxes_def", "obst_def", "jumps_def", "traps_def", "wp")}
+    out = {k: v for k, v in t.items() if k not in ("segs", "start", "branch_defs", "pit_def", "pads_def", "boxes_def", "obst_def", "jumps_def", "traps_def", "warps_def", "wp")}
     out["pts"] = [[round(p[0], 2), round(p[1], 2)] for p in P]
     out["profile"] = profile(fr)
     out["surface"] = ranges(fr, "surf", "asphalt")
@@ -361,6 +361,12 @@ def build(t):
             if key in j:
                 jd[key] = float(j[key])
         out["jumps"].append(jd)
+    # 09.12.: Sonderabschnitte (Looping, Röhre) auf gerader, ebener Strecke
+    out["warps"] = []
+    for w in t.get("warps_def", []):
+        wd = dict(w)
+        wd["at"] = fm(w["at"])
+        out["warps"].append(wd)
     out["traps"] = []
     for tr in t.get("traps_def", []):
         out["traps"].append({"kind": tr["kind"], "at": fm(tr["at"]), "side": int(tr.get("side", 1))})

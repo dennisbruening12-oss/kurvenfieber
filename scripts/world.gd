@@ -138,6 +138,10 @@ func _mat(c: Color, rough: float = 0.8, metal: float = 0.0, emis: float = 0.0) -
 
 
 static func pt(pth: Track, i: int, off: float, h: float) -> Vector3:
+	if pth.in_warp(i):   # 09.12.: Looping / Röhre verformt die Fahrbahn
+		var w: Dictionary = pth.warps[pth.WARP[i]]
+		var u := fposmod(pth.SS[i] - float(w["s0"]), pth.L)
+		return Track.warp_xf(w, u, off, h - pth.H[i]).origin
 	var n := pth.normal_at(i)
 	var p := pth.P[i] + n * off
 	return Vector3(p.x, h, p.y)
@@ -206,6 +210,25 @@ func _road(pth: Track) -> void:
 		var hj := pth.H[j] + pth.JUMP[j] + dh
 		var st := hard if sname == "asphalt" or sname == "beton" else soft
 		st.set_color(c)
+		var warp := pth.in_warp(i) or pth.in_warp(j)
+		if warp:
+			# Sonderabschnitt: Normale aus der Verformung, im Looping nur eine Spur breit
+			var hw0 := hw
+			if pth.in_warp(i) and str(pth.warps[pth.WARP[i]]["kind"]) == "loop":
+				hw = Track.LOOP_HW
+			var pa := pt(pth, i, -hw, hi)
+			var pb := pt(pth, j, -hw, hj)
+			var pc := pt(pth, i, hw, hi)
+			st.set_normal((pb - pa).cross(pc - pa).normalized() * -1.0)
+			_quad(st, pa, pb, pc, pt(pth, j, hw, hj))
+			st.set_normal(Vector3.UP)
+			_quad_line_warp(line, pth, i, j, hi, hj)
+			hw = hw0
+			if st == hard:
+				nh += 1
+			else:
+				ns += 1
+			continue
 		_quad(st, pt(pth, i, -hw, hi), pt(pth, j, -hw, hj), pt(pth, i, hw, hi), pt(pth, j, hw, hj))
 		if st == hard:
 			nh += 1
@@ -238,6 +261,18 @@ func _road(pth: Track) -> void:
 	_add(line.commit(), _vmat(0.6), "road_lines")
 
 
+func _quad_line_warp(line: SurfaceTool, pth: Track, i: int, j: int, hi: float, hj: float) -> void:
+	if (i / 3) % 2 != 0:
+		return
+	var a := pt(pth, i, -0.12, hi + 0.006)
+	var b := pt(pth, j, -0.12, hj + 0.006)
+	var c := pt(pth, i, 0.12, hi + 0.006)
+	line.set_color(Color.WHITE)
+	line.set_normal((b - a).cross(c - a).normalized() * -1.0)
+	_quad(line, a, b, c, pt(pth, j, 0.12, hj + 0.006))
+	line.set_normal(Vector3.UP)
+
+
 # ---------- Begrenzungen ----------
 func _walls(pth: Track) -> void:
 	var by_type := {}
@@ -256,7 +291,7 @@ func _walls(pth: Track) -> void:
 				break
 			var w: float = pth.WL[i] if side < 0.0 else pth.WR[i]
 			var bt: String = pth.BL[i] if side < 0.0 else pth.BR[i]
-			if w <= 0.0 or pth.GAP[i] or pth.GAP[j]:
+			if w <= 0.0 or pth.GAP[i] or pth.GAP[j] or pth.in_warp(i) or pth.in_warp(j):
 				continue
 			var a2: Vector2 = pth.P[i] + pth.normal_at(i) * side * w
 			if _covered(pth, a2):
@@ -369,7 +404,7 @@ func _skirts(pth: Track) -> void:
 			var j := _next(pth, i)
 			if j >= pth.N:
 				break
-			if (pth.H[i] < 0.05 and pth.H[j] < 0.05) or pth.GAP[i] or pth.GAP[j]:
+			if (pth.H[i] < 0.05 and pth.H[j] < 0.05) or pth.GAP[i] or pth.GAP[j] or pth.in_warp(i) or pth.in_warp(j):
 				continue
 			var e_i: float = pth.EDGE_L[i] if side < 0.0 else pth.EDGE_R[i]
 			var e_j: float = pth.EDGE_L[j] if side < 0.0 else pth.EDGE_R[j]

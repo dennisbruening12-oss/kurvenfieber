@@ -154,6 +154,9 @@ class Kart:
 	var msg := ""
 	var msg_t := 0.0
 	var wrong_t := 0.0    # so lange fährt der Kart schon gegen die Fahrtrichtung
+	var wroll := 1.0      # Röhre: Anteil der Rollbewegung (sinkt beim Abrutschen auf 0 = Boden)
+	var wxf := Transform3D()   # Bild-Transform im Sonderabschnitt (für die Kamera)
+	var in_warp := false
 	var prev_use := false
 	var node: Node3D
 	var shield_n: Node3D
@@ -261,6 +264,60 @@ func mark_code(k: Kart) -> String:
 	if k.path.is_branch:
 		c += "-" + (("Box") if k.path.is_pit else str(k.path.layout.get("name", "Abzweig")).replace(" ", ""))
 	return c
+
+
+## 09.12.: Looping und Röhre. Physik bleibt auf der geraden Strecke; hier nur Spur-Einengung
+## im Looping und "zu langsam"-Regeln (Looping: Absturz zurück vor die Einfahrt, Röhre: abrutschen).
+func _warp_phys(k: Kart, dt: float) -> void:
+	if k.path != T or T.warps.is_empty() or k.ti >= T.WARP.size() or T.WARP[k.ti] < 0 or air(k):
+		k.wroll = 1.0
+		return
+	var w: Dictionary = T.warps[T.WARP[k.ti]]
+	var p0: Vector2 = w["p0"]
+	var f: Vector2 = w["f"]
+	var n: Vector2 = w["n"]
+	var rel := k.pos - p0
+	var u := rel.dot(f)
+	var la := rel.dot(n)
+	var vmin: float = w["vmin"]
+	if str(w["kind"]) == "loop":
+		var lim := Track.LOOP_HW - 1.0
+		if absf(la) > lim:
+			k.pos = p0 + f * u + n * clampf(la, -lim, lim)
+			var vn := k.vel.dot(n)
+			if vn * la > 0.0:
+				k.vel -= n * vn
+		var phi := u / float(w["r"])
+		if phi > PI * 0.45 and phi < PI * 1.55 and absf(k.sp) < vmin:
+			k.ti = T.idx_at(float(w["s0"]) - 16.0)
+			respawn_on_track(k)
+			k.dmg = minf(100.0, k.dmg + 4.0)
+			say(k, "Zu langsam für den Looping!", 2.0)
+	else:
+		var psi := Track.tube_roll(w, u) * k.wroll + la / float(w["rt"])
+		if k.wroll >= 1.0 and cos(psi) < 0.3 and absf(k.sp) < vmin:
+			k.wroll = 0.99
+			k.sp *= 0.6
+			k.vel *= 0.6
+			say(k, "Abgerutscht! Mehr Tempo in der Röhre", 1.8)
+		if k.wroll < 1.0:
+			k.wroll = maxf(0.0, k.wroll - dt * 1.6)
+
+
+## Bild-Transform eines Karts im Sonderabschnitt (oder in_warp = false)
+func _warp_node(k: Kart) -> void:
+	k.in_warp = false
+	if k.path != T or T.warps.is_empty() or k.ti >= T.WARP.size() or T.WARP[k.ti] < 0 or k.fly >= 0.0:
+		return
+	var w: Dictionary = T.warps[T.WARP[k.ti]]
+	var p0: Vector2 = w["p0"]
+	var f: Vector2 = w["f"]
+	var rel := k.rpos - p0
+	var xf := Track.warp_xf(w, rel.dot(f), rel.dot(w["n"]), maxf(0.0, k.y - float(w["h0"])), k.wroll)
+	var yaw := ad(k.ra, atan2(f.y, f.x))
+	k.wxf = xf
+	k.in_warp = true
+	k.node.global_transform = Transform3D(xf.basis * Basis(Vector3.UP, -yaw), xf.origin)
 
 
 func _wrong_way(k: Kart, dt: float) -> void:
@@ -592,6 +649,7 @@ func step(dt: float) -> void:
 		_flood_upd(dt)
 	for k in karts:
 		track_upd(k, dt)
+		_warp_phys(k, dt)
 		if k.msg_t > 0.0:
 			k.msg_t -= dt
 		_wrong_way(k, dt)
@@ -2203,6 +2261,7 @@ func _process(delta: float) -> void:
 			pitch = atan((hf - hb) / 3.2)
 		k.node.position = Vector3(k.rpos.x, k.y, k.rpos.y)
 		k.node.rotation = Vector3(0.0, -k.ra, lerp_angle(k.node.rotation.z, pitch, 1.0 - exp(-14.0 * delta)))
+		_warp_node(k)
 		k.spark_n.emitting = k.drift and k.drift_t >= 0.25
 		if k.drift:
 			var sc := Color("8fd3ff") if k.drift_t < DRIFT_T1 else (Color("4aa8ff") if k.drift_t < DRIFT_T2 else Color("ff8a1f"))
@@ -2256,6 +2315,16 @@ func _process(delta: float) -> void:
 	if Input.is_action_pressed("look_back"):
 		look_t = PI
 	cam_look = lerp_angle(cam_look, look_t, 1.0 - exp(-(12.0 if look_t != 0.0 else 9.0) * delta))
+	if me.in_warp:
+		# Looping / Röhre: Kamera dreht sich mit der Fahrbahn
+		var wb := me.wxf.basis
+		var wkp := me.wxf.origin
+		var wtarget := wkp - wb.x * CAM_BACK + wb.y * CAM_UP
+		cam_pos = cam_pos.lerp(wtarget, 1.0 - exp(-14.0 * delta))
+		cam.global_position = cam_pos
+		cam.look_at(wkp + wb.x * 3.0 + wb.y * 1.0, wb.y)
+		cam_yaw = me.ra
+		return
 	var fwd := Vector3(cos(cam_yaw + cam_look), 0, sin(cam_yaw + cam_look))
 	var kp := Vector3(me.rpos.x, me.y if me.fall <= 0.0 else maxf(me.y, me.path.H[me.ti] + 2.0), me.rpos.y)
 	var target := kp - fwd * CAM_BACK + Vector3.UP * CAM_UP
@@ -2628,6 +2697,100 @@ func _build_cannons() -> void:
 		add_child(lbl)
 
 
+## 09.12.: Looping (Leitwände, Stützen) und Röhre (Hülle mit Lichtbändern). Fahrbahn baut world.gd verformt.
+## Grafik-Thread kann das in Scenery/Dressing ersetzen (Gruppe "warp_geo").
+func _build_warps() -> void:
+	for w: Dictionary in T.warps:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var lights := SurfaceTool.new()
+		lights.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var ln: float = w["len"]
+		var steps := int(ln / 1.0)
+		if str(w["kind"]) == "loop":
+			for side: float in [-1.0, 1.0]:
+				var lat := side * (Track.LOOP_HW + 0.15)
+				for q in steps:
+					var u0 := ln * q / steps
+					var u1 := ln * (q + 1) / steps
+					var a := Track.warp_xf(w, u0, lat, 0.0)
+					var b := Track.warp_xf(w, u1, lat, 0.0)
+					var a2 := a.origin + a.basis.y * 1.0
+					var b2 := b.origin + b.basis.y * 1.0
+					var nrm := a.basis.z * -side
+					st.set_normal(nrm)
+					st.set_color(Color("d8392a") if (q / 3) % 2 == 0 else Color("f2f2f2"))
+					for v in [a.origin, b.origin, b2, a.origin, b2, a2]:
+						st.add_vertex(v)
+					st.set_normal(-nrm)
+					for v in [a.origin, b2, b.origin, a.origin, a2, b2]:
+						st.add_vertex(v)
+			# Unterseite der Fahrbahn (von außen sichtbar) und Stützen
+			for q in steps:
+				var u0 := ln * q / steps
+				var u1 := ln * (q + 1) / steps
+				var a := Track.warp_xf(w, u0, 0.0, 0.0)
+				var b := Track.warp_xf(w, u1, 0.0, 0.0)
+				var hw := Track.LOOP_HW + 0.3
+				var p1 := a.origin - a.basis.y * 0.35 - a.basis.z * hw
+				var p2 := a.origin - a.basis.y * 0.35 + a.basis.z * hw
+				var p3 := b.origin - b.basis.y * 0.35 - b.basis.z * hw
+				var p4 := b.origin - b.basis.y * 0.35 + b.basis.z * hw
+				st.set_normal(-a.basis.y)
+				st.set_color(Color("7a7f87"))
+				for v in [p1, p2, p3, p2, p4, p3]:
+					st.add_vertex(v)
+			var top := Track.warp_xf(w, ln * 0.5, 0.0, 0.0).origin
+			for sd: float in [-1.0, 1.0]:
+				var base: Vector3 = Track.warp_xf(w, ln * 0.5, 0.0, 0.0).origin
+				var foot := Vector3(base.x, float(w["h0"]) - 2.0, base.z) + Vector3((w["n"] as Vector2).x, 0, (w["n"] as Vector2).y) * sd * (Track.LOOP_HW + 3.0)
+				var pil := mesh_inst(_cyl(0.35, 0.45, top.y - foot.y), mat(Color("9aa0a8"), 0.5, 0.6))
+				pil.position = Vector3(foot.x, (top.y + foot.y) * 0.5, foot.z)
+				pil.add_to_group("warp_geo")
+				add_child(pil)
+		else:
+			var rt: float = w["rt"]
+			var seg := 28
+			for q in steps:
+				var u0 := ln * q / steps
+				var u1 := ln * (q + 1) / steps
+				for m in seg:
+					var la0 := (TAU * m / seg) * rt
+					var la1 := (TAU * (m + 1) / seg) * rt
+					# Hülle ohne Rollbewegung (roll_k 0), damit sie ein gerader Zylinder ist
+					var a := Track.warp_xf(w, u0, la0, -0.02, 0.0)
+					var b := Track.warp_xf(w, u1, la0, -0.02, 0.0)
+					var c := Track.warp_xf(w, u0, la1, -0.02, 0.0)
+					var d := Track.warp_xf(w, u1, la1, -0.02, 0.0)
+					var lit := m % 7 == 3 and q % 4 < 2
+					var tool := lights if lit else st
+					tool.set_normal(a.basis.y)
+					tool.set_color(Color("ffd27a") if lit else (Color("5d636b") if m % 2 == 0 else Color("565c64")))
+					for v in [a.origin, b.origin, c.origin, b.origin, d.origin, c.origin]:
+						tool.add_vertex(v)
+		var gm := StandardMaterial3D.new()
+		gm.vertex_color_use_as_albedo = true
+		gm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		gm.roughness = 0.6
+		gm.metallic = 0.2
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = gm
+		mi.add_to_group("warp_geo")
+		add_child(mi)
+		var lm := StandardMaterial3D.new()
+		lm.vertex_color_use_as_albedo = true
+		lm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		lm.emission_enabled = true
+		lm.emission = Color("ffd27a")
+		lm.emission_energy_multiplier = 2.5
+		var li := MeshInstance3D.new()
+		li.mesh = lights.commit()
+		li.material_override = lm
+		li.add_to_group("warp_geo")
+		add_child(li)
+
+
 func _basis_y_to(dir: Vector3) -> Basis:
 	var y := dir.normalized()
 	var x := y.cross(Vector3.UP).normalized()
@@ -2718,6 +2881,7 @@ func build_world() -> void:
 	pit_block = tw.pit_block if tw.pit_block != null else Node3D.new()
 
 	_build_cannons()
+	_build_warps()
 	# Wasseroberfläche baut Scenery (Grafik-Thread); _build_water() bleibt als Platzhalter ohne Scenery
 
 	# Boost-Panels (Modell vom Grafik-Thread, sonst Platzhalter)
@@ -2743,6 +2907,11 @@ func build_world() -> void:
 			chev.position = Vector3(0, 0.03, 0)
 			node.add_child(chev)
 		add_child(node)
+		if T.in_warp(j):   # Panel in Looping / Röhre: mit der Fahrbahn verformt
+			var w: Dictionary = T.warps[T.WARP[j]]
+			var rel: Vector2 = pd - (w["p0"] as Vector2)
+			var xf := Track.warp_xf(w, rel.dot(w["f"]), rel.dot(w["n"]), 0.06)
+			node.global_transform = xf
 
 	# Berge, Tunnel, Felsen, Bäume (siehe scenery.gd)
 	var scen := Scenery.build(self, T)
