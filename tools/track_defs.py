@@ -366,9 +366,13 @@ TRACKS.append({
         S(50, mark="boulevard"),
         L(28, 90),
         S(50, h=0, mark="einfahrt"),
-        R(18, 360, tunnel=True, h=-8, mark="parkhaus"),
-        S(45, tunnel=True, h=-8),
-        R(24, 90, tunnel=True, h=-4),
+        # 09.12. abends (Dennis): statt Spirale ein Block mit Parkhaus, Hauptweg außen herum
+        L(14, 90, mark0="parkhaus0"),
+        S(40, mark="parkhaus"),
+        R(14, 90),
+        S(28.6),
+        R(14, 86.8),
+        S(46.9, mark0="parkhaus_ab"),
         S(50, b="bande", h=0, mark0="rampe"),
         S(110, surf="beton", b="leitplanke", h=6, mark="fluss"),
         R(28, 90, h=2),
@@ -397,9 +401,11 @@ TRACKS.append({
                   {"kind": "geruest", "at": "baustelle", "side": 1}],
     "obst_def": [{"kind": "bus", "at": "bus", "period": 10.0, "phase": 2.0},
                  {"kind": "tram", "at": "m:-200", "period": 12.0, "phase": 1.0}],
-    "branch_defs": [{"from": "einfahrt-12", "to": "rampe+35", "kind": "abkuerzung", "name": "Parkhausdach",
-                     "segs": [L(30, 20, surf="beton", b="leitplanke", h=2), S(10, surf="beton", b="leitplanke", h=5),
-                              R(30, 20, surf="beton", b="leitplanke", h=5), AUTO(25, surf="beton", b="leitplanke")]}],
+    "branch_defs": [{"from": "parkhaus-28", "to": "parkhaus_ab+45", "kind": "abkuerzung", "name": "Parkhaus",
+                     "lat0": 3.4, "lat1": 3.4, "hw": 3.6,
+                     # 09.12. abends: quer durchs Erdgeschoss des Parkhauses im Häuserblock (beton + tunnel = Parkhaus-Optik)
+                     "segs": [R(12, 90, surf="beton", b="gebaeude", tunnel=True), S(28, surf="beton", b="gebaeude", tunnel=True),
+                              R(12, 90, surf="beton", b="gebaeude", tunnel=True), AUTO(10, surf="beton", b="gebaeude", tunnel=True)]}],
 })
 
 # 9 ---------------------------------------------------------------- Gipfelsturm
