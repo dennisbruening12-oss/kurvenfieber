@@ -723,7 +723,7 @@ var _wall_top := TUN_H + 9.0
 func _wall_pt(o: Vector2) -> Vector2:
 	var c := Vector2(0.0, 3.0)
 	var d := o - c
-	var hx := TUN_W * 3.2
+	var hx := TUN_W * 1.25 + 5.0   # nur knapp über die ausgeschnittene Mündung hinaus (sonst ragt sie vor gekrümmten Einfahrten in die Kamera)
 	var top := _wall_top
 	var bot := -4.0
 	var t := 1e9
