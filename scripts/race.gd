@@ -155,6 +155,8 @@ class Kart:
 	var msg_t := 0.0
 	var wrong_t := 0.0    # so lange fährt der Kart schon gegen die Fahrtrichtung
 	var wroll := 1.0      # Röhre: Anteil der Rollbewegung (sinkt beim Abrutschen auf 0 = Boden)
+	var warp_v := -1.0      # Tempo bei der Einfahrt in Looping/Röhre (-1 = draußen)
+	var warp_boost := false # bei der Einfahrt mit Boost (Panel, Mini-Turbo, Windschatten)
 	var wxf := Transform3D()   # Bild-Transform im Sonderabschnitt (für die Kamera)
 	var in_warp := false
 	var wcam := Transform3D()   # Kamera-Lage im Sonderabschnitt (der Fahrbahn entlang dahinter)
@@ -241,6 +243,9 @@ var preview: Preview
 var cer: Ceremony     # Layout plus Tageszeit/Wetter für Visuals.setup_environment
 var flood: Array = []  # je Wasserfläche: {cur, target, rate} (Wasserstand wechselt pro Runde)
 var flood_lap := 0
+var sperr_lap := 0          # Runde, in der Sperren auf Abzweigen (Poller) stehen (0 = keine)
+var sperr_nodes: Array[Node3D] = []
+var sperr_said := -1
 const FLOOD_TIME := 6.0
 
 
@@ -272,6 +277,7 @@ func mark_code(k: Kart) -> String:
 func _warp_phys(k: Kart, dt: float) -> void:
 	if k.path != T or T.warps.is_empty() or k.ti >= T.WARP.size() or T.WARP[k.ti] < 0 or air(k):
 		k.wroll = 1.0
+		k.warp_v = -1.0
 		return
 	var w: Dictionary = T.warps[T.WARP[k.ti]]
 	var p0: Vector2 = w["p0"]
@@ -281,6 +287,10 @@ func _warp_phys(k: Kart, dt: float) -> void:
 	var u := rel.dot(f)
 	var la := rel.dot(n)
 	var vmin: float = w["vmin"]
+	if k.warp_v < 0.0:
+		k.warp_v = absf(k.sp)
+		k.warp_boost = k.boost > 0.0 or k.magnet > 0.0
+		if OS.get_environment("DBG") != "": print("%s WARP-EIN %s v=%.1f boost=%.2f" % [k.nick, w["kind"], k.sp, k.boost])
 	if str(w["kind"]) == "loop":
 		var lim := Track.LOOP_HW - 1.0
 		if absf(la) > lim:
@@ -289,20 +299,31 @@ func _warp_phys(k: Kart, dt: float) -> void:
 			if vn * la > 0.0:
 				k.vel -= n * vn
 		var phi := u / float(w["r"])
-		if phi > PI * 0.45 and phi < PI * 1.55 and absf(k.sp) < vmin:
-			k.ti = T.idx_at(float(w["s0"]) - 16.0)
+		# 10.12. (Dennis): ohne Boost-Panel zu langsam -> fällt oben raus, Neustart vor den Panels.
+		# Nötig ist mehr als das eigene Endtempo ohne Boost (Panel, Mini-Turbo, Windschatten).
+		var own_top: float = MAXSP * k.vs["top"] * k.rb * (1.0 - 0.4 * k.dmg / 100.0)
+		var need := maxf(vmin, own_top * 1.02)
+		if phi > PI * 0.7 and phi < PI * 1.3 and ((k.warp_v < need and not k.warp_boost) or absf(k.sp) < vmin):
+			if OS.get_environment("DBG") != "": print("%s LOOPING-FAIL ein=%.1f noetig=%.1f" % [k.nick, k.warp_v, need])
+			k.warp_v = -1.0
+			k.ti = T.idx_at(float(w["s0"]) - float(w.get("back", 80.0)))
 			respawn_on_track(k)
-			k.dmg = minf(100.0, k.dmg + 4.0)
-			say(k, "Zu langsam für den Looping!", 2.0)
+			say(k, "Zu langsam! Nimm die Boost-Panels", 2.2)
+			if k == me:
+				Game.rumble(0.5, 0.8, 0.4)
 	else:
-		var psi := Track.tube_roll(w, u) * k.wroll + la / float(w["rt"])
-		if k.wroll >= 1.0 and cos(psi) < 0.3 and absf(k.sp) < vmin:
-			k.wroll = 0.99
-			k.sp *= 0.6
-			k.vel *= 0.6
-			say(k, "Abgerutscht! Mehr Tempo in der Röhre", 1.8)
-		if k.wroll < 1.0:
-			k.wroll = maxf(0.0, k.wroll - dt * 1.6)
+		# 10.12. (Dennis): in der Röhre keine Schwerkraft, aber neben dem Asphalt ist Lava:
+		# wer die Fahrbahn verlässt, startet vor der Röhre neu
+		k.wroll = 1.0
+		if absf(la) > T.hw + 0.4 and u > 2.0 and u < float(w["len"]) - 2.0:
+			if OS.get_environment("DBG") != "": print("%s LAVA u=%.0f lat=%.1f" % [k.nick, u, la])
+			k.warp_v = -1.0
+			k.ti = T.idx_at(float(w["s0"]) - float(w.get("back", 40.0)))
+			respawn_on_track(k)
+			k.dmg = minf(100.0, k.dmg + 8.0)
+			say(k, "Lava! Bleib auf dem Asphalt", 2.2)
+			if k == me:
+				Game.rumble(0.6, 0.9, 0.5)
 
 
 ## Bild-Transform eines Karts im Sonderabschnitt (oder in_warp = false)
@@ -1118,7 +1139,8 @@ func _flood_upd(dt: float) -> void:
 				_scenery_water(r, y, FLOOD_TIME)
 				for k in karts:
 					if k == me:
-						say(k, "Die Flut kommt!" if y > flood[r]["cur"] else "Das Wasser geht zurück", 2.0)
+						var first: bool = float(T.water_regions[r]["levels"][0]) >= flood[r]["cur"] - 0.01
+						say(k, ("Die Flut kommt!" if first else "Die Flut steigt weiter!") if y > flood[r]["cur"] else "Das Wasser geht zurück", 2.0)
 	for r in flood.size():
 		var f: Dictionary = flood[r]
 		if f["cur"] != f["target"]:
@@ -1414,11 +1436,24 @@ const OUT_D := Track.HW + 9.0   # so weit ins Gras, dann zurück
 const OUT_T := 2.5
 
 
+## Sperre (Poller) gilt nur in der Sperr-Runde des jeweiligen Karts
+func block_on(b: Dictionary, k: Kart) -> bool:
+	return not b["sperre"] or clampi(k.lap, 1, laps) == sperr_lap
+
+
+## Sperrt dieser Abzweig für den Kart gerade (Pollerreihe in seiner Runde)?
+func branch_closed(br: Track, k: Kart) -> bool:
+	for b: Dictionary in br.blocks:
+		if b["sperre"] and block_on(b, k):
+			return true
+	return false
+
+
 ## Feste Hindernisse auf Abzweigen (Kisten, Fässer): wie eine kurze Wand, Sprung drüber geht
 func _blocks_hit(k: Kart, pth: Track) -> void:
 	var u: float = pth.SS[k.ti]
 	for b: Dictionary in pth.blocks:
-		if absf(u - float(b["s"])) > 8.0:
+		if absf(u - float(b["s"])) > 8.0 or not block_on(b, k):
 			continue
 		if (k.hop or air(k)) and k.hy - float(b["h"]) > 1.3:
 			continue
@@ -1491,9 +1526,13 @@ func track_upd(k: Kart, dt: float) -> void:
 			return
 	else:
 		k.out_t = 0.0
-	if wall > 0.0 and d > wall - R * 0.5 and not _on_main_road(k, pth):
+	# Wand: Autoecken berücksichtigen (schräg zur Wand ragt das Heck weiter raus),
+	# sonst steckt das Auto optisch in Mauer/Bande und bleibt hängen
+	var da_w := ad(k.a, pth.TA[i])
+	var ext := minf(1.05 * absf(cos(da_w)) + 2.0 * absf(sin(da_w)), 2.0) + 0.1
+	if wall > 0.0 and d > wall - ext and not _on_main_road(k, pth):
 		var n := nrm * signf(lat)
-		k.pos = p + nrm * lat / d * (wall - R * 0.5) + (k.pos - p - nrm * lat)
+		k.pos = p + nrm * lat / d * (wall - ext) + (k.pos - p - nrm * lat)
 		var vn := k.vel.dot(n)
 		if vn > 0.0:
 			k.vel -= n * vn * 1.3
@@ -1618,6 +1657,10 @@ func lap_done(k: Kart) -> void:
 		k.item = ""
 		if k == me:
 			res_t = 2.5
+			# 10.12. (Dennis): Feuerwerk bei der Zieleinfahrt auf jeder Strecke (Effekt baut der Grafik-Thread)
+			var fx: Script = load("res://scripts/warpfx.gd")
+			if fx != null and fx.has_script_method("finish_fireworks"):
+				fx.call("finish_fireworks", self, k)
 			if Game.is_time_trial():
 				var prev: float = Game.best_times.get(track_id, -1.0)
 				record = prev < 0.0 or k.ftime < prev
@@ -2085,7 +2128,7 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 				k.route_for = b.s0
 				# gute Fahrer nehmen Abkürzungen öfter (Hardcore fast immer)
 				var pr := 0.5 if b.kind == "alternativ" else clampf(0.15 + (k.skill - 0.9) * 4.5, 0.05, 0.92)
-				k.route = b if rng.randf() < pr else null
+				k.route = b if rng.randf() < pr and not branch_closed(b, k) else null
 				if k == me and Game.shot_when.begins_with("mark:"):
 					# Test-Foto an einer Markierung: Abzweig aus dem Code erzwingen (oder meiden)
 					var mp := Game.shot_when.split("-")
@@ -2126,7 +2169,12 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 		for dd in [0.0, 15.0, 35.0]:
 			if T.SURFI[T.idx_at(fposmod(k.s + dd, T.L))] == SAND_I:
 				on_sand = true
-		if on_sand or k.skill > 0.97:
+		var loop_ahead := false
+		for w2: Dictionary in T.warps:
+			var dw := fposmod(float(w2["s0"]) - k.s, T.L)
+			if str(w2["kind"]) == "loop" and dw < 110.0:
+				loop_ahead = true   # vor dem Looping Panels Pflicht
+		if on_sand or loop_ahead or k.skill > 0.97:
 			var best := 1e9
 			for q in T.pads.size():
 				var dp := fposmod(T.SS[T.pad_idx[q]] - k.s, T.L)
@@ -2149,6 +2197,8 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 		# Abkürzung mit Hindernissen: am nächsten Block vorbei auf die freie Seite
 		var ub: float = k.path.SS[k.ti]
 		for b: Dictionary in k.path.blocks:
+			if b["sperre"]:
+				continue
 			var db: float = float(b["s"]) - ub
 			if db > -4.0 and db < 30.0:
 				var bl: float = b["lat"]
@@ -2288,6 +2338,16 @@ func _process(delta: float) -> void:
 			print("SHOT s=%.1f sp=%.1f warp=%s wroll=%.2f node=%s cam=%s fall=%.1f" % [me.s, me.sp, me.in_warp, me.wroll, me.node.global_position, cam.global_position, me.fall])
 		get_viewport().get_texture().get_image().save_png(Game.shot_path)
 		get_tree().quit()
+	if sperr_lap > 0 and me != null:
+		var on := clampi(me.lap, 1, laps) == sperr_lap
+		for nd in sperr_nodes:
+			nd.visible = on
+		if on and sperr_said != me.lap and state == "race" and me.path == T:
+			for br: Track in T.branches:
+				var dsb := fposmod(br.s0 - me.s, T.L)
+				if branch_closed(br, me) and dsb < 160.0 and dsb > 20.0:
+					sperr_said = me.lap
+					say(me, "%s in dieser Runde gesperrt!" % str(br.layout.get("name", "Abzweig")), 2.5)
 	var tt := Time.get_ticks_msec() / 1000.0
 	# Zwischen zwei Simulationsschritten interpolieren, damit die Bewegung bei jeder Bildrate flüssig ist
 	var interp := state == "count" or state == "race"
@@ -2395,6 +2455,13 @@ func _process(delta: float) -> void:
 	cam_pos = cam_pos.lerp(target, 1.0 - exp(-(10.0 if absf(cam_look) > 0.05 else 8.0) * delta))
 	if absf(cam_look) > 0.3:
 		cam_pos = target   # beim Umschauen ohne Nachziehen
+	# nie unter die Fahrbahn (Kuppen, Senken, steile Rampen): Mindesthöhe über der Straße an der Kamera
+	if me.fall <= 0.0 and me.fly < 0.0:
+		var c2 := Vector2(cam_pos.x, cam_pos.z)
+		var cn: Array = me.path.nearest(c2, me.ti)
+		if float(cn[1]) < me.path.hw + 3.0:
+			var gh: float = me.path.height_at(c2, cn[0]) + me.path.jump_h(me.path.SS[cn[0]], 0.0)
+			cam_pos.y = maxf(cam_pos.y, gh + 1.3)
 	cam.global_position = cam_pos
 	cam.look_at(kp + fwd * 3.0 + Vector3.UP * 1.0)
 	var want_fov := 68.0 + absf(me.sp) / MAXSP * 10.0 + (8.0 if me.boost > 0.0 else 0.0)
@@ -2765,6 +2832,10 @@ func _build_cannons() -> void:
 func _build_blocks() -> void:
 	for br: Track in T.branches:
 		for b: Dictionary in br.blocks:
+			if b["sperre"] and sperr_lap == 0:
+				sperr_lap = rng.randi_range(1, maxi(1, laps))
+				if OS.get_environment("SPERRE") != "":
+					sperr_lap = OS.get_environment("SPERRE").to_int()
 			var root := Node3D.new()
 			root.add_to_group("branch_blocks")
 			add_child(root)
@@ -2772,8 +2843,19 @@ func _build_blocks() -> void:
 			var f: Vector2 = b["f"]
 			root.position = Vector3(c.x, float(b["h"]), c.y)
 			root.rotation.y = -f.angle()
-			# 09.12. Grafik: echte Modelle (Sandfässer / Holzkisten auf Palette), siehe scripts/blocks.gd
-			BranchBlock.build(root, str(b["kind"]), float(b["len"]), float(b["w"]), int(c.x * 31.0 + c.y * 17.0))
+			if str(b["kind"]) == "poller":
+				# Stahlpoller gelb-schwarz (Platzhalter, Grafik kann ersetzen)
+				var my := mat(Color("f2c318"), 0.5, 0.3)
+				var mk := mat(Color("1c1c1c"), 0.5, 0.3)
+				root.add_child(mesh_inst(_cyl(0.32, 0.36, 1.1), my, Vector3(0, 0.55, 0)))
+				for q in 2:
+					root.add_child(mesh_inst(_cyl(0.37, 0.37, 0.12), mk, Vector3(0, 0.45 + q * 0.35, 0)))
+			else:
+				# 09.12. Grafik: echte Modelle (Sandfässer / Holzkisten auf Palette), siehe scripts/blocks.gd
+				BranchBlock.build(root, str(b["kind"]), float(b["len"]), float(b["w"]), int(c.x * 31.0 + c.y * 17.0))
+			if b["sperre"]:
+				root.add_to_group("branch_sperre")
+				sperr_nodes.append(root)
 
 
 func _build_warps() -> void:
@@ -2959,6 +3041,12 @@ func build_world() -> void:
 
 	_build_cannons()
 	_build_warps()
+	if OS.get_environment("WALLDUMP") != "":
+		# Test: WALLDUMP=von:bis druckt Wände der Hauptlinie (Meter)
+		var wd := OS.get_environment("WALLDUMP").split(":")
+		for i in T.N:
+			if T.SS[i] >= wd[0].to_float() and T.SS[i] <= wd[1].to_float():
+				print("WALL s=%.0f WL=%.1f WR=%.1f FL=%.1f FR=%.1f BL=%s BR=%s H=%.1f" % [T.SS[i], T.WL[i], T.WR[i], T.FL[i], T.FR[i], T.BL[i], T.BR[i], T.H[i]])
 	_build_blocks()
 	# Wasseroberfläche baut Scenery (Grafik-Thread); _build_water() bleibt als Platzhalter ohne Scenery
 

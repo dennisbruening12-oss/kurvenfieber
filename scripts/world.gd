@@ -531,8 +531,9 @@ func _pit() -> void:
 	sl.modulate = Color("f5c518")
 	sl.outline_size = 16
 	sl.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	var sp := T.P[T.idx_at(pit.s0 - 25.0)] + T.normal_at(T.idx_at(pit.s0 - 25.0)) * side * (Track.HW + 5.0)
-	sl.position = Vector3(sp.x, pit.H[si] + 6.0, sp.y)
+	# 10.12.: über dem Fahrbahnrand statt hinter der Wand (stand sonst in Häusern/Felsen)
+	var sp := T.P[T.idx_at(pit.s0 - 25.0)] + T.normal_at(T.idx_at(pit.s0 - 25.0)) * side * (Track.HW - 2.0)
+	sl.position = Vector3(sp.x, T.H[T.idx_at(pit.s0 - 25.0)] + 5.2, sp.y)
 	race.add_child(sl)
 
 

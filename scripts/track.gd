@@ -351,7 +351,8 @@ func _fill(d: Dictionary) -> void:
 		var bf := Vector2(cos(TA[bi]), sin(TA[bi]))
 		var bn := normal_at(bi)
 		blocks.append({"s": bs, "lat": float(bd["lat"]), "len": float(bd.get("len", 2.0)), "w": float(bd.get("w", 2.6)),
-			"kind": str(bd.get("kind", "kisten")), "c": point_at(bs) + bn * float(bd["lat"]), "f": bf, "n": bn, "h": H[bi]})
+			"kind": str(bd.get("kind", "kisten")), "c": point_at(bs) + bn * float(bd["lat"]), "f": bf, "n": bn, "h": H[bi],
+			"sperre": bool(bd.get("sperre", false))})
 	for td in d.get("traps", []):
 		var ts: float = float(td["at"]) * L
 		traps.append({"kind": td["kind"], "s": ts, "side": float(td.get("side", 1.0)), "lat": float(td.get("lat", 9.0 * float(td.get("side", 1.0)))), "i": idx_at(ts)})

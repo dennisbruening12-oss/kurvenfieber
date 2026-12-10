@@ -46,7 +46,7 @@ TRACKS.append(WP({
     "sky": "3d7fd6", "horizon": "bfe0f5", "grass": "3f8f3c", "sun": -48.0, "sun_energy": 1.2,
     "pit_def": {"from": "m:-40", "to": "m:110", "side": -1, "style": "dorf"},
     "pads_def": [["alm", 0.0]],
-    "boxes_def": ["kirche", "gasse", "kehre", "markt", "rathaus"],
+    "boxes_def": ["kirche", "gasse", "kehre", "markt", "gasse2+113", "rathaus"],   # 10.12.: Boxen auf dem längeren Weg neben der Scheune
     "jumps_def": [{"at": "wiese", "len": 12, "h": 2.2},
                   {"at": "bach", "len": 13, "h": 3.0, "gap": 9},
                   {"at": "bahn+12", "len": 12, "h": 3.4}],
@@ -92,7 +92,7 @@ TRACKS.append(WP({
     "pads_def": [["damm0", 3.0], ["tunnel0", 0.0]],
     "jumps_def": [{"at": "sprung1", "len": 13, "h": 2.8},
                   {"at": "sprung2", "len": 14, "h": 3.2, "gap": 10}],
-    "traps_def": [{"kind": "baum", "at": "holzlager", "side": 1},
+    "traps_def": [{"kind": "baum", "at": "holzlager", "side": 1}, {"kind": "geruest", "at": "tunnel0+58", "side": 1},
                   {"kind": "baum", "at": "forstweg", "side": -1}],
     "obst_def": [{"kind": "felsbrocken", "at": "tunnel0", "period": 8.0, "phase": 2.0}],
     "branch_defs": [{"from": "waldweg-20", "to": "waldweg1+25", "kind": "abkuerzung", "name": "Holzfällerweg", "lat0": 3.4, "lat1": -3.4, "hw": 3.6,
@@ -199,7 +199,7 @@ TRACKS.append(WP({
     P(430, 155, 50, surf="sand", b="strand", h=1, mark="strand0"),
     P(330, 165, 26, surf="treibsand", b="strand", h=0, mark="wellen"),
     P(210, 195, 26, surf="sand", b="strand", h=0),
-    P(130, 230, 22, surf="asphalt", bl="mauer", br="offen", h=-6.5, water=-1.6, flood=[-1.6, -1.0, -0.5], mark="flut"),
+    P(130, 230, 22, surf="asphalt", bl="mauer", br="offen", h=-6.5, water=-7.4, flood=[-7.4, -3.6, -1.6, -0.8], mark="flut"),
     P(40, 265, 22, surf="holz", b="zaun", h=0, mark="steg"),
     P(-40, 225, 20, surf="pflaster", b="gebaeude", mark="gasse"),
     P(-60, 150, 20, surf="pflaster", b="gebaeude"),
@@ -227,6 +227,8 @@ TRACKS.append(WP({
     # 08.12.: Oben übers Containerdeck (lenken) oder unten gerade durch den Containertunnel
     "branch_defs": [{"from": "kai-40", "to": "m:-60", "kind": "alternativ", "name": "Containertunnel",
                      "lat0": 3.4, "lat1": -3.4, "hw": 4.0,
+                     # 10.12. (Dennis): in einer zufälligen Runde versperrt eine Pollerreihe die Durchfahrt
+                     "blocks_m": [[48, l, 0.8, 0.8, "poller", "sperre"] for l in (-5.6, -3.4, -1.2, 1.2, 3.4, 5.6)],
                      "segs": [R(25, 50, surf="beton", b="container", h=0),
                               S(60, surf="beton", b="container", tunnel=True, h=0),
                               L(30, 30, surf="beton", b="container", tunnel=True, h=0),

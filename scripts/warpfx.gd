@@ -155,7 +155,9 @@ static func _flame_post(root: Node3D, p: Vector3, night: bool, early: bool) -> v
 			li.light_energy = 3.0
 		var off := root.get_tree().create_timer(1.3)
 		off.timeout.connect(func():
-			fl.emitting = false
+			# Szene kann inzwischen gewechselt sein (Rennende): dann ist fl schon freigegeben
+			if is_instance_valid(fl):
+				fl.emitting = false
 			if li != null and is_instance_valid(li):
 				li.light_energy = 0.0))
 	if not early:
