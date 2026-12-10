@@ -315,6 +315,28 @@ static func grass_mat(base: Color = Color("3f8f3c")) -> StandardMaterial3D:
 ## Setzt das Auto-Modell in `body` (Fahrtrichtung +X). Gibt false zurück, wenn kein Modell da ist.
 ## skin: {lack, reifen, spur} mit Skin-IDs aus Skins.LIST (z. B. Game.equipped); leer = einfacher Lack in col.
 static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR, skin: Dictionary = {}) -> bool:
+	var ok := _make_car(body, col, car_id, skin)
+	_hold_mats(body)
+	return ok
+
+
+## Wird ein Auto im selben Bild gebaut und wieder freigegeben (Menü baut die Vorschau mehrfach),
+## verschwinden die neuen Materialien, bevor der Renderer sie verarbeitet hat:
+## "material_casts_shadows: Parameter material is null". Darum die letzten Materialien kurz festhalten.
+static var _held: Array = []
+static func _hold_mats(root: Node) -> void:
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if mi.material_override != null:
+			_held.append(mi.material_override)
+		for s in mi.get_surface_override_material_count():
+			var m := mi.get_surface_override_material(s)
+			if m != null:
+				_held.append(m)
+	if _held.size() > 400:
+		_held = _held.slice(_held.size() - 400)
+
+
+static func _make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR, skin: Dictionary = {}) -> bool:
 	_skin = skin
 	var def: Dictionary = car_def(car_id)
 	if not _car_scenes.has(car_id):
