@@ -318,7 +318,11 @@ func _warp_node(k: Kart) -> void:
 	var yaw := ad(k.ra, atan2(f.y, f.x))
 	k.wxf = xf
 	k.in_warp = true
-	if k == me:
+	if k == me and str(w["kind"]) == "tube":
+		# Röhre: Achse gerade, Kamera einfach hinter dem Auto in dessen Drehlage
+		# (hinten wäre die Stufen-Drehung der Röhre schon eine Vierteldrehung anders)
+		k.wcam = Transform3D(xf.basis, xf.origin - xf.basis.x * CAM_BACK + xf.basis.y * CAM_UP)
+	elif k == me:
 		var uc := rel.dot(f) - CAM_BACK
 		var xc := Track.warp_xf(w, maxf(0.0, uc), rel.dot(w["n"]) * 0.6, 0.0, k.wroll)
 		xc.origin += xc.basis.x * minf(0.0, uc) + xc.basis.y * CAM_UP
@@ -1393,6 +1397,8 @@ func _try_join(k: Kart, b: Track, bd: float) -> void:
 	var u: float = b.SS[nr[0]]
 	if u > b.join and u < b.L - b.join:
 		return
+	if near1 and not near0 and u > b.L * 0.5:
+		return   # am Ende einer Abzweigung nicht auf sie wechseln (sonst Hin und Her an der Mündung)
 	# übereinander liegende Wege (Dach über dem Tunnel): nur auf gleicher Höhe wechseln
 	if not k.hop and absf(b.height_at(k.pos, nr[0]) - k.hy) > 2.5:
 		return
@@ -1433,6 +1439,7 @@ func _blocks_hit(k: Kart, pth: Track) -> void:
 		if vn < 0.0:
 			k.vel -= nn * vn * 1.3
 			wall_hit(k, -vn)
+			if OS.get_environment("DBG") != "": print("%s BLOCK u=%.0f vn=%.1f lat=%.1f" % [k.nick, u, vn, k.lat])
 			if k == me and -vn > 6.0:
 				say(k, "Kisten im Weg!", 1.0)
 
@@ -2074,7 +2081,7 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 	if k.mode == "race" and k.path == T:
 		for b in T.branches:
 			var ds := fposmod(b.s0 - k.s, T.L)
-			if ds < 90.0 and ds > 40.0 and k.route_for != b.s0:
+			if ds < 150.0 and ds > 25.0 and k.route_for != b.s0:
 				k.route_for = b.s0
 				# gute Fahrer nehmen Abkürzungen öfter (Hardcore fast immer)
 				var pr := 0.5 if b.kind == "alternativ" else clampf(0.15 + (k.skill - 0.9) * 4.5, 0.05, 0.92)
@@ -2143,11 +2150,12 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 		var ub: float = k.path.SS[k.ti]
 		for b: Dictionary in k.path.blocks:
 			var db: float = float(b["s"]) - ub
-			if db > -1.5 and db < 30.0:
+			if db > -4.0 and db < 30.0:
 				var bl: float = b["lat"]
-				k.lane = bl - signf(bl) * (float(b["w"]) * 0.5 + 1.9)
+				k.lane = -bl   # gespiegelt: Mitte der freien Seite
 				k.lane_wide = true
-				tsp = minf(tsp, 26.0)
+				if db < 18.0:
+					tsp = minf(tsp, 29.0)
 				break
 	if obst != null:
 		tsp = obst.ai_limit(k, tsp)

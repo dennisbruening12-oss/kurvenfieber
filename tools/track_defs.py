@@ -470,8 +470,8 @@ TRACKS.append(WP({
     "branch_defs": [{"from": "landung+12", "to": "baustelle+18", "kind": "abkuerzung", "name": "Hinterhof",
                      "lat0": 3.4, "lat1": 3.4, "hw": 3.0,
                      # Hindernisse auf der Abkürzung: [Meter ab Abzweig, Querlage, Länge, Breite, Art]
-                     "blocks_m": [[60, -1.4, 2.0, 2.6, "kisten"], [95, 1.4, 2.0, 2.6, "fass"], [130, -1.4, 2.0, 2.6, "kisten"],
-                                  [165, 1.4, 2.0, 2.6, "fass"], [232, -1.3, 2.0, 2.6, "kisten"]],
+                     "blocks_m": [[60, -1.6, 1.8, 2.0, "kisten"], [95, 1.6, 1.8, 2.0, "fass"], [130, -1.6, 1.8, 2.0, "kisten"],
+                                  [165, 1.6, 1.8, 2.0, "fass"], [232, -1.6, 1.8, 2.0, "kisten"]],
                      "segs": [R(10, 55, surf="pflaster", **GB), S(14, surf="pflaster", **GB), L(14, 55, surf="pflaster", **GB),
                               S(160, surf="pflaster", **GB), L(24, 60, surf="pflaster", **GB), S(20, surf="pflaster", tunnel=True, **GB),
                               AUTO(16, surf="pflaster", **GB)]}],

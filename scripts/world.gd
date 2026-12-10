@@ -208,19 +208,24 @@ func _road(pth: Track) -> void:
 			c = c.darkened(0.03)
 		var hi := pth.H[i] + pth.JUMP[i] + dh   # Sprungschanze hebt die Fahrbahn an
 		var hj := pth.H[j] + pth.JUMP[j] + dh
-		var st := hard if sname == "asphalt" or sname == "beton" else soft
-		st.set_color(c)
 		var warp := pth.in_warp(i) or pth.in_warp(j)
+		var st := hard if sname == "asphalt" or sname == "beton" or warp else soft   # Looping/Röhre immer Asphalt
+		st.set_color(c)
 		if warp:
 			# Sonderabschnitt: Normale aus der Verformung, im Looping nur eine Spur breit
 			var hw0 := hw
 			if pth.in_warp(i) and str(pth.warps[pth.WARP[i]]["kind"]) == "loop":
 				hw = Track.LOOP_HW
-			var pa := pt(pth, i, -hw, hi)
-			var pb := pt(pth, j, -hw, hj)
-			var pc := pt(pth, i, hw, hi)
-			st.set_normal((pb - pa).cross(pc - pa).normalized() * -1.0)
-			_quad(st, pa, pb, pc, pt(pth, j, hw, hj))
+			# in der Röhre quer unterteilen, sonst liegt die Fahrbahn als flache Sehne in der Röhre
+			var nq := 10 if str(pth.warps[pth.WARP[i if pth.in_warp(i) else j]]["kind"]) == "tube" else 1
+			for q in nq:
+				var l0 := -hw + 2.0 * hw * q / nq
+				var l1 := -hw + 2.0 * hw * (q + 1) / nq
+				var pa := pt(pth, i, l0, hi)
+				var pb := pt(pth, j, l0, hj)
+				var pc := pt(pth, i, l1, hi)
+				st.set_normal((pb - pa).cross(pc - pa).normalized() * -1.0)
+				_quad(st, pa, pb, pc, pt(pth, j, l1, hj))
 			st.set_normal(Vector3.UP)
 			_quad_line_warp(line, pth, i, j, hi, hj)
 			hw = hw0
