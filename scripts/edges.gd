@@ -30,6 +30,7 @@ func _run() -> void:
 	for t in TYPES:
 		_hide("bounds_" + t)
 	_surfaces()
+	_build_hash()
 	for pth: Track in T.paths():
 		for side: float in [-1.0, 1.0]:
 			_side(pth, side)
@@ -257,7 +258,12 @@ func _side(pth: Track, side: float) -> void:
 			bt = "offen"   # Ein-/Ausfahrt der Boxengasse frei lassen
 		var w: float = pth.WL[ii] if side < 0.0 else pth.WR[ii]
 		# Hecke der Hauptlinie bleibt vor einer Abkürzungs-Einfahrt stehen: man fährt durch sie hindurch (Sichtschutz)
-		var hid := pth.wall_hidden(ii, side) and not (bt == "hecke" and pth.main == null and _near_branch_end(pth, ii, side))
+		var screen := bt == "hecke" and pth.main == null and _near_branch_end(pth, ii, side)
+		var hid := pth.wall_hidden(ii, side) and not screen
+		# Wand läge mitten auf einer anderen befahrbaren Fläche (Nachbarstück derselben Strecke, Boxengasse,
+		# Abzweig): dort hält einen die Physik nicht auf, also auch keine Wand zeigen
+		if not hid and not screen and w > 0.0 and bt != "boxenmauer" and _inside_other(pth, ii, side):
+			hid = true
 		var ok := i < last + 1 and w > 0.0 and not pth.GAP[ii] and not pth.TUNNEL[ii] and not pth.in_warp(ii) and bt in TYPES and not hid
 		if ok and bt == run_t:
 			run.append(ii)
@@ -266,6 +272,51 @@ func _side(pth: Track, side: float) -> void:
 		run = [ii] if ok else []
 		run_t = bt if ok else ""
 	_finish(pth, side, run_t, run)
+
+
+## Raster aller Fahrbahnpunkte (8-m-Zellen) für schnelle Nachbarsuche
+const HCELL := 8.0
+var _hash := {}
+
+func _build_hash() -> void:
+	for pth: Track in T.paths():
+		for j in pth.N:
+			var key := Vector2i(floori(pth.P[j].x / HCELL), floori(pth.P[j].y / HCELL))
+			if not _hash.has(key):
+				_hash[key] = []
+			_hash[key].append([pth, j])
+
+
+func _inside_other(pth: Track, i: int, side: float) -> bool:
+	var wp: Array = _wall_point(pth, i, side)
+	var p: Vector2 = wp[0]
+	var h: float = wp[2]
+	var c := Vector2i(floori(p.x / HCELL), floori(p.y / HCELL))
+	for dz in range(-2, 3):
+		for dx in range(-2, 3):
+			for e: Array in _hash.get(c + Vector2i(dx, dz), []):
+				var o: Track = e[0]
+				var j: int = e[1]
+				if o == pth:
+					# dasselbe Stück der eigenen Strecke zählt nicht
+					var ds := absf(pth.SS[j] - pth.SS[i])
+					if pth.closed:
+						ds = minf(ds, pth.L - ds)
+					if ds < 40.0:
+						continue
+				if absf(o.H[j] - h) > 2.5:
+					continue
+				var rel: Vector2 = p - o.P[j]
+				var lat := rel.dot(o.normal_at(j))
+				var along := absf(rel.dot(Vector2(cos(o.TA[j]), sin(o.TA[j]))))
+				if along > 1.6:
+					continue
+				var ow: float = o.WR[j] if lat > 0.0 else o.WL[j]
+				if ow <= 0.0:
+					ow = o.hw + 2.0
+				if absf(lat) < ow - 0.4:
+					return true
+	return false
 
 
 func _near_branch_end(pth: Track, i: int, side: float) -> bool:

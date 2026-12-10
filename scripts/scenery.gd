@@ -713,8 +713,17 @@ func _container_tunnel(pth: Track, ids: Array) -> void:
 		var yaw := -atan2(f.y, f.x)
 		var nrm := pth.normal_at(i)
 		var roof := _free_above(pth, i)
+		# Krümmung: ein gerader 12-m-Container ragt in der Kurve mit den Enden nach innen (Pfeilhöhe)
+		var ia := maxi(i - 6, 0)
+		var ib := mini(i + 6, pth.N - 1)
+		var dth := absf(angle_difference(pth.TA[ia], pth.TA[ib]))
+		var seg := maxf(1.0, pth.P[ia].distance_to(pth.P[ib]))
+		var sag := 12.2 * 12.2 * dth / (8.0 * seg)
 		for side: float in [-1.0, 1.0]:
-			var c := pth.P[i] + nrm * side * (w + 1.3)
+			var wall: float = pth.WL[i] if side < 0.0 else pth.WR[i]
+			if wall <= 0.0:
+				wall = w
+			var c := pth.P[i] + nrm * side * (maxf(w, wall + 0.15) + 1.25 + sag)
 			var y: float = pth.H[i]
 			for lv in 2:
 				var nm: String = names[rng.randi() % names.size()]
@@ -863,6 +872,18 @@ func _tunnels(pth: Track) -> void:
 			var i0: int = ids[n]
 			var i1: int = ids[n + 1]
 			var near_other := _other_near(pth, i0)
+			# Gehweg zwischen Fahrbahnrand und Tunnelwand, sonst sieht man dort Gelände oder ein Loch
+			for sd: float in [-1.0, 1.0]:
+				var f00 := _ptp(pth, i0, Vector2(sd * (pth.hw - 0.3), -0.03))
+				var f01 := _ptp(pth, i0, Vector2(sd * TUN_W, -0.03))
+				var f10 := _ptp(pth, i1, Vector2(sd * (pth.hw - 0.3), -0.03))
+				var f11 := _ptp(pth, i1, Vector2(sd * TUN_W, -0.03))
+				if near_other and _opening(pth, i0, (f00 + f11) * 0.5 + Vector3.UP * 0.5):
+					continue
+				st.set_color(Color(0.5, 0.5, 0.5))
+				st.set_normal(Vector3.UP)
+				for v: Vector3 in [f00, f10, f01, f01, f10, f11]:
+					st.add_vertex(v)
 			for s in arch.size() - 1:
 				var p00 := _ptp(pth, i0, arch[s])
 				var p01 := _ptp(pth, i0, arch[s + 1])
@@ -1034,7 +1055,7 @@ func _water() -> void:
 			any = true
 			var wx := x0 + x * CELL
 			var wz := z0 + z * CELL
-			var e := CELL * 0.05
+			var e := 0.0   # keine Überlappung: doppelt durchsichtige Ränder flackern als Vierecke
 			st.set_normal(Vector3.UP)
 			for v: Vector2 in [Vector2(-e, -e), Vector2(CELL + e, -e), Vector2(-e, CELL + e), Vector2(CELL + e, -e), Vector2(CELL + e, CELL + e), Vector2(-e, CELL + e)]:
 				st.set_uv(Vector2(wx + v.x, wz + v.y) * 0.05)
@@ -1072,31 +1093,42 @@ func _floods() -> Array[float]:
 		var b: float = float(e[1]) * T.L + 40.0
 		if b < a:
 			b += T.L
-		# breites Band entlang der Strecke auf Höhe 0, Gelände darüber verdeckt es
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		# Stadt: nur so breit wie die Senke, sonst steht das Wasser in den (innen offenen) Häusern
+		# Fläche aus Rasterzellen im Abstand W um den Abschnitt (früher Band aus Quads: das faltete sich
+		# in Kurven übereinander, doppelt durchsichtige Stellen flackerten als Vierecke)
 		var W := (Track.WALL + 3.0) if biome.get("city", false) else 70.0
-		var prev_l := Vector3.ZERO
-		var prev_r := Vector3.ZERO
-		var first := true
+		var mask := PackedByteArray()
+		mask.resize(nx * nz)
 		var sv := a
 		while sv <= b + 0.1:
-			var ss := fposmod(sv, T.L)
-			var i := T.idx_at(ss)
-			var c := T.point_at(ss)
-			var n := T.normal_at(i)
-			var l := Vector3(c.x - n.x * W, 0, c.y - n.y * W)
-			var r := Vector3(c.x + n.x * W, 0, c.y + n.y * W)
-			if not first:
+			var c := T.point_at(fposmod(sv, T.L))
+			var gx0 := maxi(0, int(floor((c.x - W - x0) / CELL)))
+			var gx1 := mini(nx - 2, int(ceil((c.x + W - x0) / CELL)))
+			var gz0 := maxi(0, int(floor((c.y - W - z0) / CELL)))
+			var gz1 := mini(nz - 2, int(ceil((c.y + W - z0) / CELL)))
+			for gz in range(gz0, gz1 + 1):
+				for gx in range(gx0, gx1 + 1):
+					if Vector2(x0 + (gx + 0.5) * CELL, z0 + (gz + 0.5) * CELL).distance_to(c) <= W:
+						mask[gz * nx + gx] = 1
+			sv += 3.0
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for gz in nz - 1:
+			var gx := 0
+			while gx < nx - 1:
+				if mask[gz * nx + gx] == 0:
+					gx += 1
+					continue
+				var g0 := gx
+				while gx < nx - 1 and mask[gz * nx + gx] == 1:
+					gx += 1
+				var xa := x0 + g0 * CELL
+				var xb := x0 + gx * CELL
+				var za := z0 + gz * CELL
+				var zb := za + CELL
 				st.set_normal(Vector3.UP)
-				for v: Vector3 in [prev_l, prev_r, l, prev_r, r, l]:
+				for v: Vector3 in [Vector3(xa, 0, za), Vector3(xb, 0, za), Vector3(xa, 0, zb), Vector3(xb, 0, za), Vector3(xb, 0, zb), Vector3(xa, 0, zb)]:
 					st.set_uv(Vector2(v.x, v.z) * 0.05)
 					st.add_vertex(v)
-			prev_l = l
-			prev_r = r
-			first = false
-			sv += 4.0
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
 		mi.material_override = _water_mat(true)

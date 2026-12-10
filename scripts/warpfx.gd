@@ -221,3 +221,81 @@ static func _fireworks(root: Node3D, apex: Vector3, n: Vector3, hw: float) -> vo
 		b.position = spots[(k * 3) % spots.size()] + Vector3(sin(k * 1.7), cos(k * 2.3) * 0.5, cos(k * 1.1)) * 4.0
 		b.restart()
 		t.wait_time = 0.7 + fmod(k * 0.37, 1.1))
+
+
+## Zieleinfahrt des Spielers (race.gd ruft das auf jeder Strecke): ca. 7 s Feuerwerk über der Ziellinie,
+## Raketen steigen links und rechts auf und platzen in Farben. Räumt sich danach selbst weg.
+static func finish_fireworks(race: Node3D, k) -> void:
+	if race == null or k == null or k.node == null or not is_instance_valid(k.node):
+		return
+	var root := Node3D.new()
+	root.name = "FinishFx"
+	race.add_child(root)
+	var base: Vector3 = k.node.global_position
+	var f := Vector3(cos(k.a), 0.0, sin(k.a))
+	var n := Vector3(-f.z, 0.0, f.x)
+	var cols: Array = [Color("ff3b3b"), Color("ffd23b"), Color("3bd1ff"), Color("b05bff"), Color("4dff7a"), Color("ff8a2a"), Color("ffffff")]
+	var pool: Array = []
+	for q in 8:
+		var b := CPUParticles3D.new()
+		b.mesh = _quad(0.7, false)
+		b.amount = 150
+		b.lifetime = 2.0
+		b.one_shot = true
+		b.explosiveness = 0.95
+		b.emitting = false
+		b.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		b.emission_sphere_radius = 0.3
+		b.spread = 180.0
+		b.initial_velocity_min = 10.0
+		b.initial_velocity_max = 14.0
+		b.gravity = Vector3(0, -4.0, 0)
+		b.damping_min = 2.0
+		b.damping_max = 3.0
+		root.add_child(b)
+		pool.append(b)
+	var trails: Array = []
+	for q in 4:
+		var r := CPUParticles3D.new()
+		r.mesh = _quad(0.35, false)
+		r.amount = 24
+		r.lifetime = 0.6
+		r.one_shot = true
+		r.explosiveness = 0.0
+		r.emitting = false
+		r.direction = Vector3.UP
+		r.spread = 4.0
+		r.initial_velocity_min = 26.0
+		r.initial_velocity_max = 30.0
+		r.gravity = Vector3(0, -6.0, 0)
+		r.color_ramp = _ramp([Color(1, 0.95, 0.8, 1), Color(1, 0.6, 0.2, 0.0)])
+		root.add_child(r)
+		trails.append(r)
+	var t := Timer.new()
+	t.wait_time = 0.4
+	t.autostart = true
+	root.add_child(t)
+	var st := [0]
+	t.timeout.connect(func():
+		if not is_instance_valid(root):
+			return
+		var i: int = st[0]
+		st[0] = i + 1
+		if i >= 18:
+			t.stop()
+			root.get_tree().create_timer(2.5).timeout.connect(func():
+				if is_instance_valid(root):
+					root.queue_free())
+			return
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var ahead := 25.0 + float((i * 7) % 5) * 6.0
+		var lat := side * (10.0 + float((i * 3) % 4) * 4.0)
+		var ground := base + f * ahead + n * lat
+		var tr: CPUParticles3D = trails[i % trails.size()]
+		tr.position = ground + Vector3.UP * 1.0
+		tr.restart()
+		var b: CPUParticles3D = pool[i % pool.size()]
+		var c: Color = cols[(i * 5 + 1) % cols.size()]
+		b.color_ramp = _ramp([Color(1, 1, 1, 1), c, Color(c.r, c.g, c.b, 0.0)])
+		b.position = ground + Vector3.UP * (16.0 + float((i * 11) % 7))
+		b.restart())

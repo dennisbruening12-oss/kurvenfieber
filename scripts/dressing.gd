@@ -46,11 +46,14 @@ func _run() -> void:
 		_container_yards()
 		_ships()
 		_container_deck()
+		_jump_screens()
 	if bname in ["alpin", "wald", "hochgebirge"]:
 		_chalets()
 	if bname == "kueste":
 		_palms()
 	_branches()
+	if bname in ["stadt_nacht", "hauptstadt", "altstadt"]:
+		_curve_screens()
 	WarpFx.build(race, T, night)
 	_flush()
 	Edges.build(race, T, S)
@@ -125,8 +128,10 @@ func _road_grid() -> void:
 				var q := a.lerp(b, float(k) / steps)
 				var key := Vector2i(floori(q.x / RG), floori(q.y / RG))
 				if not _rg.has(key):
-					_rg[key] = PackedVector2Array()
-				_rg[key].append(q)
+					_rg[key] = PackedVector3Array()
+				# z = Freihaltemaß dieses Punkts: Physik-Wand (oder Fahrbahnrand) + 0,4 m
+				var keep := maxf(maxf(p.WL[i], p.WR[i]), p.hw + 1.0) + 0.4
+				_rg[key].append(Vector3(q.x, q.y, keep))
 
 
 func road_dist(q: Vector2) -> float:
@@ -139,9 +144,25 @@ func road_dist(q: Vector2) -> float:
 			var arr = _rg.get(Vector2i(cx + dx, cy + dy))
 			if arr == null:
 				continue
-			for pt: Vector2 in arr:
-				best = minf(best, q.distance_squared_to(pt))
+			for pt: Vector3 in arr:
+				best = minf(best, q.distance_squared_to(Vector2(pt.x, pt.y)))
 	return sqrt(best)
+
+
+## Abstand zur nächsten Freihaltezone (negativ = liegt auf Fahrbahn oder innerhalb der Wand)
+func road_clear(q: Vector2) -> float:
+	_road_grid()
+	var cx := floori(q.x / RG)
+	var cy := floori(q.y / RG)
+	var best := 1e9
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			var arr = _rg.get(Vector2i(cx + dx, cy + dy))
+			if arr == null:
+				continue
+			for pt: Vector3 in arr:
+				best = minf(best, q.distance_to(Vector2(pt.x, pt.y)) - pt.z)
+	return best
 
 
 ## Liegt das Rechteck (Mitte c, Achsen f/n, Länge along, Tiefe depth) komplett neben der Fahrbahn?
@@ -151,7 +172,7 @@ func _fp_ok(c: Vector2, f: Vector2, n: Vector2, along: float, depth: float) -> b
 	for a in nu + 1:
 		for b in nv + 1:
 			var q := c + f * (along * (float(a) / nu - 0.5)) + n * (depth * (float(b) / nv - 0.5))
-			if road_dist(q) < ROAD_KEEP:
+			if road_clear(q) < 0.0:
 				return false
 	return true
 
@@ -240,11 +261,30 @@ func _house(pth: Track, i: int, side: float, w: float) -> float:
 			c = c2
 			fits = true
 			break
+	var sa := 1.0
+	var sd := 1.0
+	if not fits:
+		# Lücke: schmaleres/flacheres Haus einpassen (Stadtbild geschlossen, sonst sieht man
+		# offenen Boden und hält an einer unsichtbaren Wand)
+		for tr: Array in [[1.0, 0.6], [0.6, 0.6], [0.6, 0.45], [0.45, 0.45]]:
+			var a2: float = along * tr[0]
+			var d2: float = depth * tr[1]
+			var c3 := pth.P[i] + n * (w + 0.6 + d2 * 0.5) + f * a2 * 0.5
+			if _fp_ok(c3, f, n, a2, d2) and _free(c3, minf(a2, d2) * 0.45, 0.0):
+				c = c3
+				sa = tr[0]
+				sd = tr[1]
+				along = a2
+				depth = d2
+				r = minf(a2, d2) * 0.45
+				fits = true
+				break
 	if not fits:
 		return 4.0
 	placed.append([c, r])
 	var yaw := _yaw(pth, i) + rot + (PI if side < 0.0 else 0.0)
-	_add_batch(pick[0], pick[1], _xf(c, pth.H[i] - 0.3, yaw, Vector3.ONE * pick[2]))
+	var scl := (Vector3(sa, 1.0, sd) if rot == 0.0 else Vector3(sd, 1.0, sa)) * float(pick[2])
+	_add_batch(pick[0], pick[1], _xf(c, pth.H[i] - 0.3, yaw, scl))
 	return along + rng.randf_range(0.4, 2.5)
 
 
@@ -297,6 +337,121 @@ func _good_house(n: String, sz: Vector3) -> bool:
 	var lo := minf(sz.x, sz.z)
 	var hi := maxf(sz.x, sz.z)
 	return lo > 6.0 and lo > hi * 0.22
+
+
+## Hafen: Nach Sprüngen, hinter denen die Straße abbiegt, steht geradeaus eine hohe Containerwand,
+## damit es nicht so aussieht, als ginge es geradeaus weiter
+func _jump_screens() -> void:
+	var names := ["CT_Container_40ft_High_Cube_Blue", "CT_Container_40ft_High_Cube_Orange", "CT_Container_40ft_Standard_Green", "CT_Container_40ft_Reefer_High_Cube"]
+	for pth: Track in T.paths():
+		for j: Dictionary in pth.jumps:
+			var i0 := pth.idx_at(float(j["s1"]))
+			var f := Vector2(cos(pth.TA[i0]), sin(pth.TA[i0]))
+			var p0: Vector2 = pth.P[i0]
+			# Wie weit folgt die Straße der Geraden? Erster Punkt der Geraden außerhalb jeder Fahrbahn
+			var hit := Vector2.INF
+			var d := 20.0
+			while d < 110.0:
+				var q := p0 + f * d
+				# nur die eigene Fahrbahn zählt (darunter liegende Wege wie der Containertunnel nicht)
+				var nr: Array = pth.nearest(q)
+				var ww: float = maxf(pth.WL[nr[0]], pth.WR[nr[0]])
+				if float(nr[1]) > maxf(ww, pth.hw + 2.0) + 3.0 and road_clear(q) > -6.0:
+					hit = q
+					break
+				d += 2.0
+			if OS.get_environment("SDBG") != "":
+				print("JUMPSCREEN s1=", j["s1"], " d=", d, " hit=", hit)
+			if hit == Vector2.INF or d < 24.0:
+				continue
+			var n := Vector2(-f.y, f.x)
+			var c := hit + f * 2.0
+			var yaw := -atan2(f.y, f.x) + PI * 0.5   # Container quer zur Sprungrichtung
+			var y := minf(pth.H[i0], S.height(c.x, c.y) if S != null else pth.H[i0])
+			# Wand aus 20-Fuß-Containern (6 m) quer zur Flugrichtung; jedes Stück einzeln prüfen
+			var made := 0
+			for k: int in [0, -1, 1, -2, 2, -3, 3]:
+				for push: float in [0.0, 4.0, 8.0]:
+					var ck: Vector2 = c + n * (k * 6.3) + f * push
+					var yy := y - 0.05
+					var ends: Array = [ck, ck + n * 3.1, ck - n * 3.1]
+					var ok := true
+					for q: Vector2 in ends:
+						if road_clear(q) < 0.4:
+							ok = false
+					if not ok:
+						# Darunter verläuft ein tieferer Weg (Containertunnel): Stapel auf dessen Dach setzen
+						var top := -1e9
+						var blocked := false
+						for o: Track in T.paths():
+							for q: Vector2 in ends:
+								var nr2: Array = o.nearest(q)
+								if float(nr2[1]) < maxf(o.WL[nr2[0]], o.WR[nr2[0]]) + 0.5:
+									if o != pth and o.H[nr2[0]] < pth.H[i0] - 3.0 and o.TUNNEL[nr2[0]]:
+										top = maxf(top, o.H[nr2[0]] + 8.3)
+									else:
+										blocked = true
+						if blocked or top < -1e8:
+							continue
+						yy = top
+					if not _free(ck, 2.5, 0.0):
+						continue
+					var levels := clampi(int(ceil((pth.H[i0] + 3.0 - yy) / 2.6)), 1 if yy > y else 3, 5)
+					if OS.get_environment("SDBG") != "":
+						print("  stack k=", k, " at ", ck, " y=", yy, " levels=", levels)
+					for lv in levels:
+						var nm: String = "CT_Container_20ft_Standard_Red" if (k + lv) % 2 == 0 else names[(k + 4 + lv) % names.size()]
+						var sc := Vector3.ONE if nm.contains("20ft") else Vector3(0.5, 1.0, 1.0)
+						_add_batch("port", nm, _xf(ck, yy, yaw, sc))
+						yy += maxf(Props.size("port", nm).y, 2.6)
+					placed.append([ck, 3.0])
+					made += 1
+					break
+				if made >= 5:
+					break
+
+
+## Stadt: In scharfen Kurven geradeaus ein Haus, damit man nicht denkt, es geht geradeaus weiter
+## (und nicht vor einer unsichtbaren Wand auf freiem Platz steht)
+func _curve_screens() -> void:
+	var pool := _house_pool()
+	if pool.is_empty():
+		return
+	for pth: Track in T.paths():
+		if pth.is_pit:
+			continue
+		var i := 0
+		while i < pth.N:
+			var j := mini(i + 20, pth.N - 1) if not pth.closed else (i + 20) % pth.N
+			var turn := absf(angle_difference(pth.TA[i], pth.TA[j]))
+			if turn < 0.6 or pth.TUNNEL[i] or pth.in_warp(i):
+				i += 4
+				continue
+			var f := Vector2(cos(pth.TA[i]), sin(pth.TA[i]))
+			var n := Vector2(-f.y, f.x)
+			var d := 12.0
+			while d < 70.0:
+				var q := pth.P[i] + f * d
+				if road_clear(q) > 0.5:
+					break
+				d += 2.0
+			if d < 70.0:
+				for tries in 4:
+					var pick: Array = pool[rng.randi() % pool.size()]
+					var sz: Vector3 = Props.size(pick[0], pick[1]) * float(pick[2])
+					var done := false
+					for sc: float in [1.0, 0.7, 0.5]:
+						var wid := sz.x * sc
+						var dep := sz.z * sc
+						var c := pth.P[i] + f * (d + dep * 0.5 + 0.5)
+						if _fp_ok(c, n, f, wid, dep) and _free(c, minf(wid, dep) * 0.45, 0.0):
+							placed.append([c, minf(wid, dep) * 0.45])
+							_add_batch(pick[0], pick[1], _xf(c, pth.H[i] - 0.3, -atan2(n.y, n.x), Vector3(sc, 1.0, sc) * float(pick[2])))
+							done = true
+							break
+					if done:
+						break
+			i += 12
 
 
 ## Containerstapel (1-3 hoch) an der Begrenzung
@@ -485,10 +640,17 @@ func _harbor() -> void:
 				_add_batch("port", "CT_Quay_Mooring_Bollard", _xf(T.P[i] + n * (Track.FALL + 0.8), T.H[i], 0.0))
 				next_q = s + 12.0
 				if cranes < 3 and rng.randf() < 0.12:
-					var cc := T.P[i] + n * (Track.FALL + 24.0)
-					if _free(cc, 10.0, Track.HW + 10.0):
-						_add_batch("port", "CT_Crane_STS_Quay_Crane", _xf(cc, T.H[i], _yaw(T, i) + PI / 2.0))
-						placed.append([cc, 12.0])
+					# Kran ist 94 m lang (quer zur Kante) und 21 m breit: ganze Grundfläche muss frei sein
+					var cc := T.P[i] + n * (Track.FALL + 52.0)
+					var f2 := Vector2(cos(T.TA[i]), sin(T.TA[i]))
+					var ok := true
+					for a: float in [-47.0, -30.0, -15.0, 0.0, 15.0, 30.0, 47.0]:
+						for b: float in [-11.0, 0.0, 11.0]:
+							if not _free(cc + n * a + f2 * b, 0.0, Track.HW + 4.0):
+								ok = false
+					if ok and _free(cc, 30.0, 0.0):
+						_add_batch("port", "CT_Crane_STS_Quay_Crane", _xf(cc, minf(T.H[i], 0.0), _yaw(T, i) + PI / 2.0))
+						placed.append([cc, 30.0])
 						cranes += 1
 	# Lichtmasten auf dem Gelände
 	var s3 := 40.0
@@ -696,8 +858,9 @@ func _garage(b: Track) -> void:
 	var wl: Array[float] = []
 	var wr: Array[float] = []
 	for i: int in ids:
-		wl.append(_garage_w(b, i, -1.0, b.hw + ext))
-		wr.append(_garage_w(b, i, 1.0, b.hw + ext))
+		# nie innerhalb der Physik-Wand (WL/WR), sonst fährt man durch Stützen und Mauern
+		wl.append(maxf(_garage_w(b, i, -1.0, b.hw + ext), _wall(b, i, -1.0) + 0.3))
+		wr.append(maxf(_garage_w(b, i, 1.0, b.hw + ext), _wall(b, i, 1.0) + 0.3))
 	var concrete := Color(0.6, 0.6, 0.58)
 	var slab_col := Color(0.52, 0.52, 0.5)
 	for lv in range(1, GAR_LEVELS + 1):
@@ -754,7 +917,7 @@ func _garage(b: Track) -> void:
 		var i: int = ids[e]
 		var wlx: float = wl[e]
 		var wrx: float = wr[e]
-		var gate_w := b.hw + 0.6
+		var gate_w := maxf(b.hw + 0.6, maxf(_wall(b, i, -1.0), _wall(b, i, 1.0)) + 0.2)
 		var gate_h := 3.2
 		var top := GAR_LEVELS * GAR_FLOOR + 1.1
 		var quads: Array = [
@@ -810,7 +973,11 @@ func _garage(b: Track) -> void:
 		if acc < 7.5 and n != ids.size() - 1:
 			continue
 		acc = 0.0
-		for lat: float in [-wl[n] + 0.3, -(b.hw + 0.9), b.hw + 0.9, wr[n] - 0.3]:
+		var inl := _wall(b, i, -1.0) + 0.45
+		var inr := _wall(b, i, 1.0) + 0.45
+		for lat: float in [-wl[n] + 0.3, -inl, inr, wr[n] - 0.3]:
+			if (lat < 0.0 and lat < -wl[n] + 0.5 and lat != -wl[n] + 0.3) or (lat > 0.0 and lat > wr[n] - 0.5 and lat != wr[n] - 0.3):
+				continue   # innere Stütze fiele mit der äußeren zusammen
 			var p := _bp(b, i, Vector2(lat, 0.0))
 			var h := GAR_LEVELS * GAR_FLOOR
 			col_xf.append(Transform3D(Basis(Vector3.UP, -b.TA[i]).scaled(Vector3(0.5, h, 0.5)), p + Vector3(0, h * 0.5, 0)))
@@ -1017,6 +1184,12 @@ func _garage_main() -> void:
 	lb.size = Vector3.ONE
 	lb.material = lamp
 	Props.multi(race, lb, lamp_xf, false, "dressing")
+
+
+## Abstand der Physik-Wand (Track.WL/WR) zur Mitte, ohne Wand die Fahrbahnkante + 1 m
+func _wall(pth: Track, i: int, side: float) -> float:
+	var w: float = pth.WL[i] if side < 0.0 else pth.WR[i]
+	return w if w > 0.0 else pth.hw + 1.0
 
 
 ## Halbe Gebäudebreite an Index i zu einer Seite: bis max, aber nicht über eine andere Fahrbahn

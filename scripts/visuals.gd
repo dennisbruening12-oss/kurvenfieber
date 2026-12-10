@@ -709,6 +709,7 @@ func _ready() -> void:
 	if game != null and game.has_signal("gfx_changed") and not game.gfx_changed.is_connected(Visuals.refresh_env):
 		game.gfx_changed.connect(Visuals.refresh_env)
 	_weather_fx()
+	_headlights()
 	_start_music()
 	var eng: AudioStream = _stream(SND_ENGINE, true)
 	if eng:
@@ -748,6 +749,51 @@ func _ready() -> void:
 			a.bus = bus("Effekte")
 			add_child(a)
 			_impact_pool.append(a)
+
+
+## Abends/nachts (und bei Regen): Scheinwerferkegel an allen Autos. Spieler mit Schatten und weiter,
+## Bots ohne Schatten und kürzer (Leistung). Dazu leuchtende Lichtpunkte vorn, damit man entgegenkommende sieht.
+func _headlights() -> void:
+	var el = race.get("env_layout")
+	if not (el is Dictionary):
+		return
+	var tod: String = el.get("time_of_day", "nacht" if el.get("night", false) else "tag")
+	var dark: bool = tod in ["nacht", "abend"] or el.get("night", false)
+	if not dark and el.get("weather", "klar") != "regen":
+		return
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color("fff6e0")
+	glow.emission_enabled = true
+	glow.emission = Color("fff1cc")
+	glow.emission_energy_multiplier = 4.0
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var dot := SphereMesh.new()
+	dot.radius = 0.11
+	dot.height = 0.16
+	dot.material = glow
+	for k in race.karts:
+		if k.node == null:
+			continue
+		var me: bool = k == race.me
+		for sd: float in [-1.0, 1.0]:
+			var d := MeshInstance3D.new()
+			d.mesh = dot
+			d.position = Vector3(2.05, 0.68, sd * 0.68)
+			d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			k.node.add_child(d)
+			if not me and sd > 0.0:
+				continue   # Bots: ein Kegel aus der Mitte reicht
+			var sp := SpotLight3D.new()
+			sp.light_color = Color("fff1d6")
+			sp.light_energy = (6.0 if me else 4.0) * (1.0 if dark else 0.5)
+			sp.spot_range = 55.0 if me else 30.0
+			sp.spot_angle = 28.0 if me else 32.0
+			sp.spot_attenuation = 0.8
+			sp.shadow_enabled = me
+			sp.position = Vector3(2.0, 0.75, (sd * 0.6) if me else 0.0)
+			sp.rotation = Vector3(0.0, -PI * 0.5, 0.0)
+			sp.rotate_object_local(Vector3.RIGHT, -0.12)
+			k.node.add_child(sp)
 
 
 ## Audio-Bus aus den Einstellungen (Musik, Effekte, Sprecher), sonst Master

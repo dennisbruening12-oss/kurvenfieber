@@ -2843,16 +2843,8 @@ func _build_blocks() -> void:
 			var f: Vector2 = b["f"]
 			root.position = Vector3(c.x, float(b["h"]), c.y)
 			root.rotation.y = -f.angle()
-			if str(b["kind"]) == "poller":
-				# Stahlpoller gelb-schwarz (Platzhalter, Grafik kann ersetzen)
-				var my := mat(Color("f2c318"), 0.5, 0.3)
-				var mk := mat(Color("1c1c1c"), 0.5, 0.3)
-				root.add_child(mesh_inst(_cyl(0.32, 0.36, 1.1), my, Vector3(0, 0.55, 0)))
-				for q in 2:
-					root.add_child(mesh_inst(_cyl(0.37, 0.37, 0.12), mk, Vector3(0, 0.45 + q * 0.35, 0)))
-			else:
-				# 09.12. Grafik: echte Modelle (Sandfässer / Holzkisten auf Palette), siehe scripts/blocks.gd
-				BranchBlock.build(root, str(b["kind"]), float(b["len"]), float(b["w"]), int(c.x * 31.0 + c.y * 17.0))
+			# Grafik: echte Modelle (Sandfässer, Holzkisten auf Palette, Stahlpoller), siehe scripts/blocks.gd
+			BranchBlock.build(root, str(b["kind"]), float(b["len"]), float(b["w"]), int(c.x * 31.0 + c.y * 17.0))
 			if b["sperre"]:
 				root.add_to_group("branch_sperre")
 				sperr_nodes.append(root)
@@ -2909,24 +2901,60 @@ func _build_warps() -> void:
 				add_child(pil)
 		else:
 			var rt: float = w["rt"]
-			var seg := 28
+			var seg := 40
+			# 10.12. Grafik: Hülle dreht mit der Fahrbahn (roll_k 1), alles neben dem Asphaltband ist Lava
+			var lava := SurfaceTool.new()
+			lava.begin(Mesh.PRIMITIVE_TRIANGLES)
 			for q in steps:
 				var u0 := ln * q / steps
 				var u1 := ln * (q + 1) / steps
 				for m in seg:
-					var la0 := (TAU * m / seg) * rt
-					var la1 := (TAU * (m + 1) / seg) * rt
-					# Hülle ohne Rollbewegung (roll_k 0), damit sie ein gerader Zylinder ist
-					var a := Track.warp_xf(w, u0, la0, -0.02, 0.0)
-					var b := Track.warp_xf(w, u1, la0, -0.02, 0.0)
-					var c := Track.warp_xf(w, u0, la1, -0.02, 0.0)
-					var d := Track.warp_xf(w, u1, la1, -0.02, 0.0)
-					var lit := m % 7 == 3 and q % 4 < 2
+					var la0 := (TAU * m / seg - PI) * rt
+					var la1 := (TAU * (m + 1) / seg - PI) * rt
+					var a := Track.warp_xf(w, u0, la0, -0.02)
+					var b := Track.warp_xf(w, u1, la0, -0.02)
+					var c := Track.warp_xf(w, u0, la1, -0.02)
+					var d := Track.warp_xf(w, u1, la1, -0.02)
+					var mid := (la0 + la1) * 0.5
+					if absf(mid) > T.hw + 0.2:
+						lava.set_normal(a.basis.y)
+						lava.set_uv(Vector2(u0, la0))
+						lava.add_vertex(a.origin)
+						lava.set_uv(Vector2(u1, la0))
+						lava.add_vertex(b.origin)
+						lava.set_uv(Vector2(u0, la1))
+						lava.add_vertex(c.origin)
+						lava.set_uv(Vector2(u1, la0))
+						lava.add_vertex(b.origin)
+						lava.set_uv(Vector2(u1, la1))
+						lava.add_vertex(d.origin)
+						lava.set_uv(Vector2(u0, la1))
+						lava.add_vertex(c.origin)
+						continue
+					# Randstreifen (gelb-schwarz) direkt am Asphalt, sonst Beton unter der Fahrbahn
+					var edge := absf(mid) > T.hw - 1.0
+					var lit := edge and q % 4 < 2
 					var tool := lights if lit else st
 					tool.set_normal(a.basis.y)
-					tool.set_color(Color("ffd27a") if lit else (Color("5d636b") if m % 2 == 0 else Color("565c64")))
+					tool.set_color(Color("ffb02e") if lit else (Color("1d1d1f") if edge else Color("5d636b")))
 					for v in [a.origin, b.origin, c.origin, b.origin, d.origin, c.origin]:
 						tool.add_vertex(v)
+			var lm2 := ShaderMaterial.new()
+			lm2.shader = load("res://shaders/lava.gdshader")
+			var lmi := MeshInstance3D.new()
+			lmi.mesh = lava.commit()
+			lmi.material_override = lm2
+			lmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			lmi.add_to_group("warp_geo")
+			add_child(lmi)
+			for q in 4:
+				var ol := OmniLight3D.new()
+				ol.light_color = Color("ff7a1f")
+				ol.light_energy = 2.5
+				ol.omni_range = rt * 2.6
+				ol.position = Track.warp_xf(w, ln * (q + 0.5) / 4.0, 0.0, rt).origin
+				ol.add_to_group("warp_geo")
+				add_child(ol)
 		var gm := StandardMaterial3D.new()
 		gm.vertex_color_use_as_albedo = true
 		gm.cull_mode = BaseMaterial3D.CULL_DISABLED

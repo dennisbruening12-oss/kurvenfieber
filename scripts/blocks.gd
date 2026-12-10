@@ -14,6 +14,8 @@ static func build(root: Node3D, kind: String, ln: float, w: float, seed: int) ->
 	rng.seed = seed
 	if kind == "fass":
 		_barrels(root, ln, w, rng)
+	elif kind == "poller":
+		_bollard(root)
 	else:
 		_crates(root, ln, w, rng)
 
@@ -119,3 +121,47 @@ static func _crates(root: Node3D, ln: float, w: float, rng: RandomNumberGenerato
 	_crate(root, s * 0.95, top + spots[rng.randi() % 2] * 0.6, rng.randf_range(-0.25, 0.25))
 	if rng.randf() < 0.7:
 		_crate(root, s * 0.8, top + spots[2 + rng.randi() % 2] * 0.6, rng.randf_range(-0.3, 0.3))
+
+
+## Versenkbarer Stahlpoller: gelb-schwarz, Reflexstreifen, LED-Ring oben, Bodenplatte
+static func _bollard(root: Node3D) -> void:
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color("f2c318")
+	steel.metallic = 0.55
+	steel.roughness = 0.35
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color("161616")
+	black.roughness = 0.5
+	var refl := StandardMaterial3D.new()
+	refl.albedo_color = Color("e8eef2")
+	refl.metallic = 0.3
+	refl.roughness = 0.15
+	var led := StandardMaterial3D.new()
+	led.albedo_color = Color("ff2a1a")
+	led.emission_enabled = true
+	led.emission = Color("ff2a1a")
+	led.emission_energy_multiplier = 3.0
+	var plate := StandardMaterial3D.new()
+	plate.albedo_color = Color("6c7076")
+	plate.metallic = 0.7
+	plate.roughness = 0.5
+	_cyl(root, 0.55, 0.55, 0.05, 0.025, plate)
+	_cyl(root, 0.3, 0.3, 1.05, 0.55, steel)
+	_cyl(root, 0.31, 0.31, 0.12, 0.42, black)
+	_cyl(root, 0.31, 0.31, 0.12, 0.72, black)
+	_cyl(root, 0.305, 0.305, 0.06, 0.92, refl)
+	_cyl(root, 0.26, 0.3, 0.06, 1.1, led)
+	_cyl(root, 0.24, 0.26, 0.04, 1.15, steel)
+
+
+static func _cyl(root: Node3D, rt: float, rb: float, h: float, y: float, m: Material) -> void:
+	var c := CylinderMesh.new()
+	c.top_radius = rt
+	c.bottom_radius = rb
+	c.height = h
+	c.radial_segments = 20
+	c.material = m
+	var mi := MeshInstance3D.new()
+	mi.mesh = c
+	mi.position = Vector3(0, y, 0)
+	root.add_child(mi)
