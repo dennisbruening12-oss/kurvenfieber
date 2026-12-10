@@ -507,8 +507,10 @@ TRACKS.append(WP({
     P(208, 255, 12, surf="beton", b="mauer", h=15, mark="dach"),
     P(208, 350, 0, surf="pflaster", b="gebaeude", h=0),
     P(208, 440, 18, surf="pflaster", b="gebaeude", mark="schloss"),
-    P(110, 495, 28, b="fels", h=-2, mark="fluss0"),
-    P(-30, 505, 28, b="fels", tunnel=True, h=-9, water=0.0, mark="fluss"),
+    # 10.12.: Fluss-Unterführung: bis zum Wasser eben, dann in ~25 m auf -4,5 (sonst sichtbarer flacher Übergang)
+    P(110, 495, 28, b="fels", h=0, mark="fluss0"),
+    P(-30, 505, 28, b="fels", tunnel=True, h=-4.5, water=0.0),
+    P(-50.6, 490.8, 0, b="fels", tunnel=True, h=-4.8, water=0.0, mark="fluss"),
     P(-110, 450, 28, b="mauer", h=8, mark="schanze"),
     P(-110, 370, 0, cannon=12, h=6),
     P(-110, 285, 0, b="gebaeude", h=2, mark="landung"),
