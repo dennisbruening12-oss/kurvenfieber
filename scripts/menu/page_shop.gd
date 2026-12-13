@@ -1,0 +1,502 @@
+extends MenuPage
+## Shop: Reiter Empfohlen / Loot-Boxen / Skins / Fahrzeuge (L1/R1) als Kachelraster.
+## Loot-Box öffnen: Kiste fällt aufs Podest, Deckel springt auf, Licht in Seltenheitsfarbe, dann Karte mit Gewinn.
+
+var tabs: MenuPage.Tabs
+var sc: ScrollContainer
+var grid: GridContainer
+var side: PanelContainer
+var side_box: VBoxContainer
+var tiles: Array[MenuTile] = []
+var rng := RandomNumberGenerator.new()
+# Öffnen
+var opening := false
+var reveal: Control
+var can_close := false
+var won := {}
+
+
+func build() -> void:
+	crumb = "CREDITS AUSGEBEN"
+	title = "SHOP"
+	shot = "side"
+	rng.randomize()
+	tabs = MenuPage.Tabs.new().setup(["Empfohlen", "Loot-Boxen", "Skins", "Fahrzeuge"])
+	tabs.position = Vector2(96, 226)
+	add_child(tabs)
+	side = MenuUI.panel(26, 16)
+	side.position = Vector2(1300, 262)
+	side.custom_minimum_size = Vector2(520, 0)
+	add_child(side)
+	side_box = MenuUI.vbox(12)
+	side.add_child(side_box)
+
+
+func enter(a) -> void:
+	if a != null and str(a).is_valid_int():
+		tabs.set_idx(int(str(a)))
+	if not opening:
+		m.stage.show_crate(false)
+	_fill()
+
+
+func leave() -> void:
+	m.stage.show_crate(false)
+	m.stage.show_vehicle(Game.vehicle)
+	opening = false
+	if reveal != null:
+		reveal.queue_free()
+		reveal = null
+
+
+func on_input(e: InputEvent) -> bool:
+	if opening:
+		if can_close and (e.is_action_pressed("ui_accept") or e.is_action_pressed("ui_cancel")):
+			_close_reveal()
+		return true
+	if is_lb(e) or is_rb(e):
+		tabs.set_idx(tabs.idx + (-1 if is_lb(e) else 1))
+		MenuUI.sfx(self, "whoosh")
+		last_focus = null
+		_fill()
+		return true
+	if is_extra(e) and Game.loot_boxes > 0:
+		open_box()
+		return true
+	return false
+
+
+func prompts() -> Array:
+	if opening:
+		return [["ok", "Weiter"]]
+	var p := [["tabs", "Reiter"], ["ok", "Kaufen"]]
+	if Game.loot_boxes > 0:
+		p.append(["extra", "Box öffnen (%d)" % Game.loot_boxes])
+	p.append(["back", "Zurück"])
+	return p
+
+
+# ---------------------------------------------------------------- Raster
+func _fill(focus_id: String = "") -> void:
+	if sc != null:
+		sc.queue_free()
+	tiles.clear()
+	var cols := [3, 3, 5, 4][tabs.idx] as int
+	var r := MenuPage.scroll_grid(cols, 16, Vector2(1220, 690))
+	sc = r[0]
+	grid = r[1]
+	sc.position = Vector2(74, 254)
+	add_child(sc)
+	var first: MenuTile = null
+	match tabs.idx:
+		0:
+			first = _featured()
+		1:
+			first = _boxes()
+		2:
+			first = _skins(focus_id)
+		3:
+			first = _vehicles(focus_id)
+	_side()
+	m.set_prompts(prompts())
+	last_focus = first if first != null else (tiles[0] if not tiles.is_empty() else null)
+	if last_focus != null and is_visible_in_tree():
+		last_focus.grab_focus.call_deferred()
+
+
+func _add(t: MenuTile) -> MenuTile:
+	t.lift = 1.05
+	grid.add_child(t)
+	tiles.append(t)
+	track_focus(t)
+	return t
+
+
+func _box_tile(sz: Vector2, ttl: String, sub: String, price: int, col: Color) -> MenuTile:
+	var t := MenuTile.make(sz, ttl, sub, col)
+	t.set_image(MenuUI.grad_tex(col.darkened(0.35), Color("0b1018"), false, 128))
+	t.set_glyph("box", Color(1, 1, 1, 0.9), 0.46)
+	if price > 0:
+		t.add_badge(MenuUI.num(price) + " C", MenuUI.GOLD if Game.credits >= price else Color(1, 1, 1, 0.3))
+	return t
+
+
+## Tagesangebot: 4 Skins nach Datum, dazu Box-Paket
+func _daily() -> Array:
+	var d := Time.get_date_dict_from_system()
+	var r := RandomNumberGenerator.new()
+	r.seed = d["year"] * 10000 + d["month"] * 100 + d["day"]
+	var pool := []
+	for id in Skins.LIST:
+		if Game.skin_price(id) > 0:
+			pool.append(id)
+	pool.sort()
+	var out := []
+	while out.size() < 4 and not pool.is_empty():
+		out.append(pool.pop_at(r.randi() % pool.size()))
+	return out
+
+
+func _featured() -> MenuTile:
+	var b := _add(_box_tile(Vector2(370, 290), "3 LOOT-BOXEN", "Paketpreis statt %s" % MenuUI.num(Skins.BOX_PRICE * 3), Game.BOX_BUNDLE[1], MenuUI.ORANGE))
+	b.add_badge("-%d %%" % roundi(100.0 - 100.0 * Game.BOX_BUNDLE[1] / (Skins.BOX_PRICE * 3.0)), MenuUI.RED, false)
+	b.pressed.connect(_buy_bundle)
+	b.focus_entered.connect(_side_box_info)
+	for id in _daily():
+		_add(_skin_tile(id, Vector2(370, 290)))
+	var ex := Vehicles.LIST.size() - 1
+	for i in range(Vehicles.LIST.size() - 1, 0, -1):
+		if not Game.owns_vehicle(i):
+			ex = i
+			break
+	_add(_veh_tile(ex, Vector2(370, 290)))
+	return b
+
+
+func _boxes() -> MenuTile:
+	var o := _add(_box_tile(Vector2(370, 420), "BOX ÖFFNEN", "%d im Inventar" % Game.loot_boxes, 0, MenuUI.ORANGE_HI))
+	o.title_l.add_theme_font_size_override("font_size", 40)
+	if Game.loot_boxes <= 0:
+		o.set_locked(true)
+	o.pressed.connect(open_box)
+	o.focus_entered.connect(_side_box_info)
+	var b1 := _add(_box_tile(Vector2(370, 420), "1 LOOT-BOX", "Ein Skin oder mit Glück ein Fahrzeug", Skins.BOX_PRICE, MenuUI.BLUE))
+	b1.pressed.connect(_buy_box)
+	b1.focus_entered.connect(_side_box_info)
+	var b3 := _add(_box_tile(Vector2(370, 420), "3 LOOT-BOXEN", "Paketpreis", Game.BOX_BUNDLE[1], MenuUI.RED))
+	b3.pressed.connect(_buy_bundle)
+	b3.focus_entered.connect(_side_box_info)
+	return o
+
+
+func _skins(focus_id: String) -> MenuTile:
+	var ids := []
+	for id in Skins.LIST:
+		if Game.skin_price(id) > 0:
+			ids.append(id)
+	ids.sort_custom(func(x, y) -> bool:
+		var ox: bool = Game.inventory.has(x)
+		var oy: bool = Game.inventory.has(y)
+		if ox != oy:
+			return oy
+		if Skins.rarity_of(x) != Skins.rarity_of(y):
+			return Skins.rarity_of(x) > Skins.rarity_of(y)
+		return str(x) < str(y))
+	var first: MenuTile = null
+	for id in ids:
+		var t := _add(_skin_tile(id, Vector2(222, 222)))
+		if id == focus_id:
+			first = t
+	return first
+
+
+func _vehicles(focus_id: String) -> MenuTile:
+	var first: MenuTile = null
+	for i in range(1, Vehicles.LIST.size()):
+		var t := _add(_veh_tile(i, Vector2(276, 226)))
+		if focus_id == "veh_%d" % i:
+			first = t
+	return first
+
+
+func _skin_tile(id: String, sz: Vector2) -> MenuTile:
+	var sk := Skins.get_skin(id)
+	var rar := int(sk.get("rarity", 0))
+	var has: bool = Game.inventory.has(id)
+	var kind: String = sk.get("kind", "lack")
+	var t := MenuTile.make(sz, sk.get("name", id), str(Skins.RARITY_NAMES[rar]) + " · " + {"lack": "Lackierung", "reifen": "Reifen", "spur": "Boost-Spur"}.get(kind, ""), Skins.RARITY_COLS[rar])
+	t.set_bg(Color("0e141d"))
+	t.title_l.add_theme_font_size_override("font_size", 21 if sz.x < 300 else 26)
+	var c1 := Color(str(sk.get("color", "ffffff")))
+	t.set_image(MenuUI.grad_tex(c1.darkened(0.45), Color("0e141d")))
+	if kind == "spur":
+		var g := GradientTexture2D.new()
+		g.fill = GradientTexture2D.FILL_RADIAL
+		g.fill_from = Vector2(0.5, 0.42)
+		g.fill_to = Vector2(0.95, 0.42)
+		var gr := Gradient.new()
+		gr.set_color(0, Color(str(sk.get("color2", sk.get("color", "ffffff")))).lerp(Color.WHITE, 0.6))
+		gr.set_color(1, Color(c1, 0.0))
+		gr.add_point(0.35, c1)
+		g.gradient = gr
+		t.set_image(g, false)
+		t.img.stretch_mode = TextureRect.STRETCH_SCALE
+	else:
+		var skin: Dictionary = Game.skins_for(Game.vehicle).duplicate()
+		skin[kind] = id
+		m.thumbs.request(Game.vehicle, skin, func(tex: Texture2D) -> void:
+			if is_instance_valid(t):
+				t.img.texture = tex
+				t.img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
+	if has:
+		t.add_badge("✓ BESITZT DU", MenuUI.GREEN)
+	else:
+		t.add_badge(MenuUI.num(Game.skin_price(id)) + " C", MenuUI.GOLD if Game.credits >= Game.skin_price(id) else Color(1, 1, 1, 0.3))
+	t.focus_entered.connect(func() -> void: _side_skin(id))
+	t.pressed.connect(func() -> void: _buy_skin(id))
+	return t
+
+
+func _veh_tile(i: int, sz: Vector2) -> MenuTile:
+	var v: Dictionary = Vehicles.LIST[i]
+	var has := Game.owns_vehicle(i)
+	var t := MenuTile.make(sz, str(v["name"]).to_upper(), "Motorrad" if v.get("type", "") == "motorrad" else "Fahrzeug", MenuUI.ORANGE)
+	t.set_bg(Color("10161f"))
+	t.set_image(MenuUI.grad_tex(Color(str(v.get("color", "444444"))).darkened(0.5), Color("0e141d")))
+	m.thumbs.request(i, Game.skins_for(i), func(tex: Texture2D) -> void:
+		if is_instance_valid(t):
+			t.img.texture = tex
+			t.img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
+	if has:
+		t.add_badge("✓ IN DER GARAGE", MenuUI.GREEN)
+	elif i == Game.STORY_VEHICLE:
+		t.add_badge("STORY", MenuUI.BLUE)
+	else:
+		t.add_badge(MenuUI.num(Game.VEH_PRICES[i]) + " C", MenuUI.GOLD if Game.credits >= Game.VEH_PRICES[i] else Color(1, 1, 1, 0.3))
+	t.focus_entered.connect(func() -> void: _side_veh(i))
+	t.pressed.connect(func() -> void: _buy_veh(i))
+	return t
+
+
+# ---------------------------------------------------------------- Seitenkarte
+func _side_clear(plain: bool = false) -> void:
+	for c in side_box.get_children():
+		c.queue_free()
+	side.add_theme_stylebox_override("panel", MenuUI.empty_box() if plain else MenuUI.glass(26, 16))
+
+
+func _side() -> void:
+	_side_box_info()
+
+
+func _side_box_info() -> void:
+	_side_clear()
+	side_box.add_child(MenuUI.lbl("LOOT-BOX", 18, MenuUI.ORANGE_HI, "b"))
+	side_box.add_child(MenuUI.lbl("WAS IST DRIN?", 40, MenuUI.TEXT, "t"))
+	side_box.add_child(MenuUI.wrap(MenuUI.lbl("Ein Skin für Lack, Reifen oder Boost-Spur. Mit %d %% Glück ein Fahrzeug, das dir noch fehlt. Doppelte Skins werden zu Credits." % roundi(Skins.VEHICLE_CHANCE * 100.0), 20, MenuUI.MUTED, "s"), 468))
+	side_box.add_child(MenuUI.spacer(4))
+	for i in Skins.RARITY_NAMES.size():
+		var h := MenuUI.hbox(10)
+		var dot := ColorRect.new()
+		dot.color = Skins.RARITY_COLS[i]
+		dot.custom_minimum_size = Vector2(14, 14)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(dot)
+		var l := MenuUI.lbl(Skins.RARITY_NAMES[i], 22, MenuUI.TEXT, "s")
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(l)
+		h.add_child(MenuUI.lbl("%s %%" % str(Skins.RARITY_WEIGHTS[i]).replace(".", ","), 22, Skins.RARITY_COLS[i], "b"))
+		h.add_child(MenuUI.lbl("· Duplikat %s C" % MenuUI.num(Skins.DUPLICATE_CREDITS[i]), 18, MenuUI.FAINT, "s"))
+		side_box.add_child(h)
+	side_box.add_child(MenuUI.spacer(4))
+	var hb := MenuUI.hbox(10)
+	hb.add_child(MenuGlyph.make("box", 30, MenuUI.ORANGE_HI))
+	hb.add_child(MenuUI.lbl("Du hast %d Box%s" % [Game.loot_boxes, "" if Game.loot_boxes == 1 else "en"], 24, MenuUI.TEXT, "b"))
+	side_box.add_child(hb)
+
+
+func _side_skin(id: String) -> void:
+	_side_clear()
+	var sk := Skins.get_skin(id)
+	var rar := int(sk.get("rarity", 0))
+	side_box.add_child(MenuUI.lbl(str(Skins.RARITY_NAMES[rar]).to_upper(), 18, Skins.RARITY_COLS[rar], "b"))
+	side_box.add_child(MenuUI.wrap(MenuUI.lbl(sk.get("name", id), 44, MenuUI.TEXT, "t"), 468))
+	var kind: String = sk.get("kind", "lack")
+	side_box.add_child(MenuUI.lbl({"lack": "Lackierung", "reifen": "Reifen", "spur": "Boost-Spur"}.get(kind, ""), 21, MenuUI.MUTED, "s"))
+	side_box.add_child(MenuUI.spacer(6))
+	if Game.inventory.has(id):
+		side_box.add_child(MenuUI.lbl("In deiner Sammlung. Anlegen in Garage → Skins.", 20, MenuUI.GREEN, "s"))
+	else:
+		side_box.add_child(MenuUI.credits_chip(Game.skin_price(id), 30))
+	if kind != "spur":
+		m.stage.show_vehicle(Game.vehicle, {kind: id})
+
+
+func _side_veh(i: int) -> void:
+	_side_clear(true)
+	var pnl := PageGarage.stats_panel()
+	side_box.add_child(pnl)
+	PageGarage.fill_stats(pnl.get_meta("ui"), i)
+	m.stage.show_vehicle(i)
+
+
+# ---------------------------------------------------------------- Kaufen
+func _bought(focus_id: String = "") -> void:
+	MenuUI.sfx(self, "buy")
+	m.refresh_top()
+	m.stage.flash()
+	_fill(focus_id)
+
+
+func _buy_box() -> void:
+	if not Game.buy_box():
+		m.deny("Noch %s Credits nötig" % MenuUI.num(Skins.BOX_PRICE - Game.credits))
+		return
+	m.toast("Loot-Box gekauft · Dreieck zum Öffnen")
+	_bought()
+
+
+func _buy_bundle() -> void:
+	if not Game.buy_bundle():
+		m.deny("Noch %s Credits nötig" % MenuUI.num(Game.BOX_BUNDLE[1] - Game.credits))
+		return
+	m.toast("3 Loot-Boxen gekauft")
+	_bought()
+
+
+func _buy_skin(id: String) -> void:
+	if Game.inventory.has(id):
+		m.deny("Hast du schon")
+		return
+	var p := Game.skin_price(id)
+	if Game.credits < p:
+		m.deny("Noch %s Credits nötig" % MenuUI.num(p - Game.credits))
+		return
+	m.ask("Skin kaufen?", "%s für %s Credits kaufen?" % [Skins.get_skin(id).get("name", id), MenuUI.num(p)], "KAUFEN", func() -> void:
+		if Game.buy_skin(id):
+			_bought(id))
+
+
+func _buy_veh(i: int) -> void:
+	if Game.owns_vehicle(i):
+		m.deny("Steht schon in deiner Garage")
+		return
+	if i == Game.STORY_VEHICLE:
+		m.deny("Gibt es im Story-Modus (Kapitel 1 aufs Podest)")
+		return
+	var p: int = Game.VEH_PRICES[i]
+	if Game.credits < p:
+		m.deny("Noch %s Credits nötig" % MenuUI.num(p - Game.credits))
+		return
+	m.ask("Fahrzeug kaufen?", "%s für %s Credits freischalten?" % [Vehicles.LIST[i]["name"], MenuUI.num(p)], "KAUFEN", func() -> void:
+		if Game.buy_vehicle(i):
+			m.stage.bump()
+			_bought("veh_%d" % i))
+
+
+# ---------------------------------------------------------------- Box öffnen
+func open_box() -> void:
+	if opening:
+		return
+	if Game.loot_boxes <= 0:
+		m.deny("Keine Loot-Box im Inventar")
+		return
+	opening = true
+	can_close = false
+	m.set_prompts([])
+	var tw := create_tween().set_parallel(true)
+	for n in [tabs, sc, side]:
+		tw.tween_property(n, "modulate:a", 0.0, 0.25)
+	m.stage.go("box", false)
+	m.stage.spin = 0.12
+	m.stage.show_crate(true)
+	MenuUI.sfx(self, "whoosh")
+	won = Game.open_box(rng)
+	m.refresh_top()
+	await get_tree().create_timer(1.3).timeout
+	if not opening:
+		return
+	var rar := int(won.get("rarity", 0))
+	var col: Color = Skins.RARITY_COLS[rar]
+	m.stage.open_crate(col)
+	m.flash(col, 0.5)
+	MenuUI.sfx(self, "buy")
+	Game.rumble(0.4, 0.6 + 0.1 * rar, 0.35)
+	await get_tree().create_timer(1.1).timeout
+	if not opening:
+		return
+	# Gewinn am Auto zeigen
+	if won.has("veh") or Skins.get_skin(str(won.get("id", ""))).get("kind", "") in ["lack", "reifen"]:
+		m.stage.go("garage", false)
+		m.stage.spin = 0.32
+	if won.has("veh"):
+		m.stage.show_crate(false)
+		m.stage.show_vehicle(int(won["veh"]), {}, true)
+	else:
+		var sk := Skins.get_skin(str(won.get("id", "")))
+		if sk.get("kind", "") in ["lack", "reifen"]:
+			m.stage.show_crate(false)
+			m.stage.show_vehicle(Game.vehicle, {sk["kind"]: won["id"]}, true)
+	_show_reveal()
+
+
+func _show_reveal() -> void:
+	var rar := int(won.get("rarity", 0))
+	var col: Color = Skins.RARITY_COLS[rar]
+	reveal = Control.new()
+	reveal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	reveal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(reveal)
+	var glow := MenuUI.grad_rect(Color(col, 0.0), Color(col, 0.28))
+	glow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	glow.anchor_top = 0.55
+	reveal.add_child(glow)
+	var v := MenuUI.vbox(2)
+	v.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	v.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	v.offset_bottom = -130
+	v.offset_left = -600
+	v.offset_right = 600
+	v.alignment = BoxContainer.ALIGNMENT_END
+	reveal.add_child(v)
+	var name_txt := ""
+	var sub := ""
+	if won.has("veh"):
+		name_txt = str(Vehicles.LIST[int(won["veh"])]["name"])
+		sub = "NEUES FAHRZEUG"
+	else:
+		var sk := Skins.get_skin(str(won.get("id", "")))
+		name_txt = str(sk.get("name", won.get("id", "")))
+		sub = str(Skins.RARITY_NAMES[rar]).to_upper() + " · " + {"lack": "LACKIERUNG", "reifen": "REIFEN", "spur": "BOOST-SPUR"}.get(sk.get("kind", ""), "")
+	var sl := MenuUI.lbl(sub, 26, col, "b")
+	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sl)
+	var nl := MenuUI.title(name_txt.to_upper(), 96)
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(nl)
+	var info := ""
+	if won.get("neu", false):
+		info = "NEU IN DEINER SAMMLUNG"
+	else:
+		info = "SCHON VORHANDEN · +%s CREDITS" % MenuUI.num(int(won.get("credits", 0)))
+	var b := MenuUI.badge(info, MenuUI.GREEN if won.get("neu", false) else MenuUI.GOLD)
+	var bc := CenterContainer.new()
+	bc.add_child(b)
+	v.add_child(bc)
+	reveal.modulate.a = 0.0
+	v.scale = Vector2(0.9, 0.9)
+	v.pivot_offset = Vector2(600, 120)
+	var tw := reveal.create_tween().set_parallel(true)
+	tw.tween_property(reveal, "modulate:a", 1.0, 0.3)
+	tw.tween_property(v, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	MenuUI.sweep(nl, 1.0)
+	m.set_prompts([["ok", "Weiter"]])
+	await get_tree().create_timer(0.6).timeout
+	can_close = true
+
+
+func _close_reveal() -> void:
+	MenuUI.sfx(self, "ok")
+	opening = false
+	can_close = false
+	if reveal != null:
+		reveal.queue_free()
+		reveal = null
+	m.stage.spin = 0.32
+	m.stage.show_crate(false)
+	m.stage.show_vehicle(Game.vehicle, {}, true)
+	m.stage.go(shot, blur)
+	var tw := create_tween().set_parallel(true)
+	for n in [tabs, side]:
+		tw.tween_property(n, "modulate:a", 1.0, 0.25)
+	m.refresh_top()
+	_fill()
+
+
+func back() -> bool:
+	if opening:
+		if can_close:
+			_close_reveal()
+		return true
+	return false

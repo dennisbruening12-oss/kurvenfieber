@@ -14,7 +14,9 @@ var cam: Camera3D
 var cars: Array[Node3D] = []
 var car_z0: Array[float] = []
 var ui: CanvasLayer
-var logo: Label
+var logo: TextureRect
+var logo_mat: ShaderMaterial
+var backdrop: TextureRect
 var bar: ColorRect
 var sub: Label
 var fade: ColorRect
@@ -310,25 +312,52 @@ func _ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(root)
-	logo = Game.label("KURVENFIEBER", 150, Game.YEL, 0)
-	logo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	logo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	logo.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
-	logo.add_theme_constant_override("shadow_offset_x", 0)
-	logo.add_theme_constant_override("shadow_offset_y", 8)
-	logo.add_theme_constant_override("shadow_outline_size", 24)
-	logo.modulate.a = 0.0
+	# Abdunklung hinter dem Logo, damit Schrift und Logo vor der hellen Stadt gut lesbar sind
+	backdrop = TextureRect.new()
+	var g := GradientTexture2D.new()
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.5, 0.5)
+	g.fill_to = Vector2(1.0, 0.5)
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0.01, 0.015, 0.03, 0.82))
+	gr.set_color(1, Color(0.01, 0.015, 0.03, 0.0))
+	gr.add_point(0.55, Color(0.01, 0.015, 0.03, 0.55))
+	g.gradient = gr
+	backdrop.texture = g
+	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	backdrop.stretch_mode = TextureRect.STRETCH_SCALE
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop.modulate.a = 0.0
+	root.add_child(backdrop)
+	logo = TextureRect.new()
+	logo.texture = load("res://assets/ui/logo.png") if ResourceLoader.exists("res://assets/ui/logo.png") else null
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.set_anchors_preset(Control.PRESET_CENTER)
+	logo.offset_left = -560
+	logo.offset_right = 560
+	logo.offset_top = -200
+	logo.offset_bottom = 94
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo_mat = ShaderMaterial.new()
+	logo_mat.shader = load("res://shaders/ui_shine.gdshader")
+	logo_mat.set_shader_parameter("reveal", 0.0)
+	logo.material = logo_mat
 	root.add_child(logo)
 	bar = ColorRect.new()
 	bar.color = Game.RED
 	bar.size = Vector2(0, 10)
 	root.add_child(bar)
-	sub = Game.label("DIE TOUR DURCH VELARIA", 34, Color(1, 1, 1, 0.9), 0)
+	sub = Game.label("DIE TOUR DURCH VELARIA", 36, Color(1, 1, 1, 0.95), 0)
+	sub.add_theme_font_override("font", MenuUI.font("b"))
+	sub.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	sub.add_theme_constant_override("shadow_offset_y", 3)
+	sub.add_theme_constant_override("shadow_outline_size", 10)
 	sub.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	sub.offset_top = 250
+	sub.offset_top = 270
 	sub.modulate.a = 0.0
 	root.add_child(sub)
 	var hint := Game.label("Beliebige Taste: Überspringen", 20, Color(1, 1, 1, 0.4), 0)
@@ -410,12 +439,16 @@ func _update_ui() -> void:
 	fade.color.a = clampf(1.0 - t / 0.8, 0.0, 1.0) if not leaving else fade.color.a
 	var lt := t - 7.0
 	if lt > 0.0:
-		var u := clampf(lt / 0.6, 0.0, 1.0)
-		logo.modulate.a = u
-		logo.scale = Vector2.ONE * lerpf(1.25, 1.0, 1.0 - pow(1.0 - u, 3.0))
+		var u := clampf(lt / 0.7, 0.0, 1.0)
+		backdrop.modulate.a = clampf(lt / 0.5, 0.0, 1.0)
+		logo_mat.set_shader_parameter("reveal", 1.0 - pow(1.0 - u, 3.0))
+		logo_mat.set_shader_parameter("shine", clampf((lt - 0.8) / 0.9, 0.0, 1.0) if lt > 0.8 and lt < 1.8 else -1.0)
+		logo_mat.set_shader_parameter("glow", 0.25 * exp(-maxf(0.0, lt - 0.7) * 3.0))
+		logo.scale = Vector2.ONE * lerpf(1.08, 1.0, 1.0 - pow(1.0 - u, 3.0))
 		logo.pivot_offset = logo.size * 0.5
 		var vw := get_viewport().get_visible_rect().size
-		var bw := clampf((lt - 0.2) / 0.7, 0.0, 1.0) * vw.x * 0.36
-		bar.size = Vector2(bw, 10)
-		bar.position = Vector2(vw.x * 0.5 - bw * 0.5, vw.y * 0.5 + 92)
+		var bw := clampf((lt - 0.2) / 0.7, 0.0, 1.0) * vw.x * 0.3
+		bar.size = Vector2(bw, 6)
+		bar.color = MenuUI.ORANGE
+		bar.position = Vector2(vw.x * 0.5 - bw * 0.5, vw.y * 0.5 + 118)
 		sub.modulate.a = clampf((lt - 0.8) / 0.6, 0.0, 1.0)

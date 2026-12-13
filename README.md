@@ -34,6 +34,19 @@ In GitHub Desktop auf *Fetch origin* bzw. *Pull origin* klicken, dann in Godot e
 - Cup-Reihenfolge: Ring (kurz), Gipfelsturm (lang), Felsenschlucht (mittel).
 - Streckendaten (Höhen, Tunnel, Wasser, Kanonen, Landschaftstyp) stehen in `scripts/track.gd` unter `LAYOUTS`.
 
+## 0.7: Neues Menü (Menü-Vorschau)
+
+- Titelbild mit Logo, danach eine echte 3D-Garage (Halle, Spinde, Werkzeugschränke, Podest mit LED-Ringen). Schriften: Racing Sans One und Saira Semi Condensed.
+- Hauptmenü: Lokales Spiel, Online, Garage, Profil, Shop, Einstellungen, Beenden. Rechts oben das nächste Rennturnier mit Countdown.
+- Lokales Spiel: Story (1 Spieler), Einzelrennen, Cup, Zeitrennen (1 bis 4 Spieler). Spielerauswahl: Controller mit Touchpad (Xbox: Start) anmelden, Tastatur mit STRG; lang halten (1,5 s) meldet ab. Jeder wählt Auto und Namen (Dreieck = zufälliger Name) und drückt Bereit. Die Renneinstellung bedient nur Spieler 1. Splitscreen im Rennen folgt, bis dahin fährt Spieler 1.
+- Online (nur Oberfläche, noch ohne Server): Casual (Einzel, Gesamt, Chaos mit 16, Cup), Ranked (Duell 1 gegen 1, Standard), Rennturniere alle 2 Stunden mit Rang-Stufen. Lobby mit Suche, Timer, Kartenabstimmung (2 Strecken + Zufall) und Bots, die freie Plätze füllen. Am Ende kann man eine Offline-Probefahrt starten.
+- Garage: erst Fahrzeug, dann Upgrades und großer Skins-Knopf, Skins im Raster (Lack, Reifen, Boost-Spur).
+- Profil: Banner (Farbe + Muster), Bild, Titel, Name (Bildschirmtastatur). Shop: Empfohlen, Loot-Boxen (Kiste öffnet sich auf dem Podest), Skins, Fahrzeuge.
+- Einstellungen: Video, Audio, Steuerung, alles mit dem Controller (links/rechts ändert den Wert).
+- Bedienung: Kreuz/Enter auswählen, Kreis/Esc zurück, L1/R1 bzw. Q/E Reiter, Dreieck/F Zusatzaktion, rechter Stick dreht das Auto.
+
+Menü einzeln testen (ohne Rennen): Projekt in Godot öffnen und `scenes/main_menu.tscn` starten (F6). Eine Seite direkt öffnen: `godot --path . res://scenes/main_menu.tscn -- --menupage=shop` (auch `profile`, `settings`, `garage`, `online`, `tournament`, `players:single:4`, `room:casual`, `box`). Alle Menü-Skripte prüfen: `godot --headless --path . res://tests/script_check.tscn`.
+
 ## Prototyp 0.4: Neues Hauptmenü
 
 - Intro mit Logo, danach eine Garage mit drehendem Fahrzeug auf beleuchtetem Drehteller.

@@ -71,9 +71,15 @@ const RACE_CREDITS := [500, 400, 330, 270, 220, 180, 150, 120]   # pro Platz im 
 const UPGRADE_KEYS := [["acc", "Beschleunigung"], ["top", "Höchsttempo"], ["handling", "Handling"], ["weight", "Robustheit"], ["fuel", "Sparsamkeit"]]
 var credits := START_CREDITS
 ## Profil (statt Garage): Name, Bild, Titel, Bannerfarbe
-var profile := {"name": "", "avatar": 0, "title": "neuling", "banner": "f5c518"}
+var profile := {"name": "", "avatar": 0, "title": "neuling", "banner": "f5c518", "banner_style": 0}
 const TITLES := {"neuling": "Neuling", "kurvenkratzer": "Kurvenkratzer", "boxenprofi": "Boxenprofi", "drifter": "Drift-König", "champion": "Champion von Velaria",
-	"kometenjaeger": "Kometenjäger", "fieberroute": "Fieberroute gefahren", "komet": "Der neue Komet"}
+	"kometenjaeger": "Kometenjäger", "fieberroute": "Fieberroute gefahren", "komet": "Der neue Komet",
+	"turnier_0": "Bronze-Turniersieger", "turnier_1": "Silber-Turniersieger", "turnier_2": "Gold-Turniersieger", "turnier_3": "Platin-Turniersieger",
+	"turnier_4": "Diamant-Turniersieger", "turnier_5": "Champion-Turniersieger", "turnier_6": "Fieber-Legende"}
+## Online-Ränge (Ranked und Turnier-Stufen). Turniersieg = Titel der Stufe, danach spielt man die nächste Stufe.
+const RANKS := ["Bronze", "Silber", "Gold", "Platin", "Diamant", "Champion", "Fieber-Legende"]
+const RANK_COLS := ["c8814a", "c9d3de", "ffc93c", "4fd6c8", "7fb2ff", "ff5a7a", "ff6a1f"]
+var tour_tier := 0       # Stufe des nächsten Turniers (0 = Bronze)
 const BANNERS := ["f5c518", "e5482f", "2fbf71", "3d8bfd", "a35bff", "ff6fae", "1fd1c1", "f08a24"]
 
 
@@ -87,7 +93,13 @@ var titles_unlocked: Array = ["neuling"]
 ## die anderen vor allem aus Loot-Boxen und für Credits im Shop
 var veh_owned: Array = [0]
 const STORY_VEHICLE := 1
-const VEH_PRICES := [0, 2500, 4000, 4000, 4000, 3500, 6000]
+const VEH_PRICES := [0, 8000, 15000, 15000, 15000, 12000, 25000]   # Shop: "für sehr viele Coins" (13.12.)
+## Skins direkt im Shop kaufen (Preis nach Seltenheit; exklusive Story-Skins nie)
+const SKIN_PRICES := [300, 750, 1500, 3000]
+const BOX_BUNDLE := [3, 1100]   # 3 Loot-Boxen zum Paketpreis
+## Lokaler Mehrspieler (Spielerauswahl im Menü): [{dev: "pad:0"|"kbm", name, vehicle, color}]
+## Splitscreen im Rennen folgt; bis dahin fährt Spieler 1.
+var players: Array = []
 ## Skins pro Fahrzeug: "Fahrzeugindex" -> {lack, reifen, spur}; equipped = Satz des aktiven Fahrzeugs
 var equipped_by: Dictionary = {}
 ## Belohnungen aus dem letzten Rennen/Cup für das Geschenk-Fenster: [{kind, id, text}]
@@ -177,6 +189,32 @@ func open_box(rng: RandomNumberGenerator) -> Dictionary:
 		credits += res["credits"]
 	save_settings()
 	return res
+
+
+func skin_price(id: String) -> int:
+	var sk := Skins.get_skin(id)
+	if sk.is_empty() or sk.get("exclusive", false):
+		return 0
+	return SKIN_PRICES[clampi(int(sk.get("rarity", 0)), 0, 3)]
+
+
+func buy_skin(id: String) -> bool:
+	var p := skin_price(id)
+	if p <= 0 or inventory.has(id) or credits < p:
+		return false
+	credits -= p
+	inventory.append(id)
+	save_settings()
+	return true
+
+
+func buy_bundle() -> bool:
+	if credits < BOX_BUNDLE[1]:
+		return false
+	credits -= BOX_BUNDLE[1]
+	loot_boxes += BOX_BUNDLE[0]
+	save_settings()
+	return true
 
 
 func buy_box() -> bool:
@@ -664,6 +702,7 @@ func save_settings() -> void:
 	c.set_value("garage", "owned", veh_owned)
 	c.set_value("profile", "boxes", loot_boxes)
 	c.set_value("profile", "titles", titles_unlocked)
+	c.set_value("online", "tour_tier", tour_tier)
 	c.save(SAVE_PATH)
 
 
@@ -671,8 +710,7 @@ func load_settings() -> void:
 	var c := ConfigFile.new()
 	if c.load(SAVE_PATH) == OK:
 		var b: int = c.get_value("race", "bots", 1)
-		if b in [0, 1, 7]:
-			bots = b
+		bots = clampi(b, 0, 7)
 		laps_adj = clampi(c.get_value("race", "laps_adj", 0), -1, 1)
 		difficulty = clampi(c.get_value("race", "difficulty", 1), 0, 3)
 		var tr: int = c.get_value("race", "track", 0)
@@ -718,6 +756,7 @@ func load_settings() -> void:
 			vehicle = 0
 		loot_boxes = int(c.get_value("profile", "boxes", loot_boxes))
 		titles_unlocked = c.get_value("profile", "titles", titles_unlocked)
+		tour_tier = clampi(int(c.get_value("online", "tour_tier", 0)), 0, RANKS.size() - 1)
 		for id in inventory.duplicate():
 			if Skins.get_skin(id).is_empty():
 				inventory.erase(id)
@@ -752,12 +791,12 @@ func _font(path: String) -> Font:
 	return f
 
 
-## Schriften: m = Fließtext, b = Buttons/Überschriften, x = große Titel
+## Schriften: m = Fließtext (Saira Semi Condensed), b = Buttons (Saira Bold), x = große Titel (Racing Sans One)
 func fonts() -> void:
 	if font_m == null:
-		font_m = _font("res://assets/fonts/Exo2-Medium.ttf")
-		font_b = _font("res://assets/fonts/Exo2-Bold.ttf")
-		font_x = _font("res://assets/fonts/Exo2-ExtraBold.ttf")
+		font_m = _font("res://assets/fonts/SairaSemiCondensed-Medium.ttf")
+		font_b = _font("res://assets/fonts/SairaSemiCondensed-Bold.ttf")
+		font_x = _font("res://assets/fonts/RacingSansOne-Regular.ttf")
 
 
 func make_theme() -> Theme:

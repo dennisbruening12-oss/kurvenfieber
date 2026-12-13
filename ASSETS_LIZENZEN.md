@@ -43,6 +43,10 @@ Nur im privaten Repo verwenden, nicht weitergeben (Lizenz: https://www.cgtrader.
 | assets/props/pine.glb | Pine Sylvestris (SpeedTree, LOD1, Nadel-Atlas) | CGTrader-Abo |
 | assets/props/maple.glb | Maple Tree Pack (auf 30.000 Dreiecke reduziert) | CGTrader-Abo |
 | assets/cars/sport_bike.glb (+ sport_bike_*.webp) | Sport Bike, LOD1, Texturen auf 1024 px | CGTrader-Abo |
+| assets/menu/kit/SM_*/ | Garage Asset Pack (Spinde, Werkzeugschränke, Regale, Schreibtisch, Fässer, Lüftung, Lampen, Schilder) für die 3D-Garage im Menü, Texturen auf 1K verkleinert | CGTrader-Abo, gekauft 13.12.2026 |
+| assets/menu/loot/crate_scifi.glb | Crate SciFi Game Ready (Kiste mit Deckel-Animation) für das Öffnen der Loot-Boxen | CGTrader-Abo, 13.12.2026 |
+| assets/menu/loot/crate_mk4.glb, lootbox_01-03.glb | weitere Loot-Kisten (vorbereitet, noch nicht im Menü) | CGTrader-Abo, 13.12.2026 |
+| assets/menu/loot/pokal_gold.glb | Pokal (für Siegerehrung/Turnier vorbereitet) | CGTrader-Abo, 13.12.2026 |
 
 Vor dem Release: zu jeder Zeile oben die genaue CGTrader-URL und den Autor aus der Einkaufsliste eintragen.
 
@@ -70,7 +74,6 @@ Vor dem Release: zu jeder Zeile oben die genaue CGTrader-URL und den Autor aus d
 | assets/ui/items/*.png (tools/item_icons.py) | 15 Geschenk-Symbole | selbst gezeichnet per Skript |
 | scripts/chalet.gd | Almhütten, Chalets, Scheunen | prozedural |
 | scripts/ship.gd | Containerschiff (Container aus port.glb, CGTrader-Abo) | prozedural |
-| assets/ui/logo.png (tools/logo.py) | Logo-Schriftzug "KURVENFIEBER" | per Skript aus Schrift Exo 2 (OFL) |
 | assets/ui/tracks/*.jpg, assets/ui/loading_*.jpg (tools/track_images.py) | Streckenbilder für Menü, Ladebildschirm, Siegerehrung | Screenshots aus dem Spiel |
 | shaders/car_skin.gdshader | Lackmuster und Finish der Skins | prozedural |
 | assets/sfx/beep_kurz.wav, beep_lang.wav, mond_whoosh.wav | Countdown-Töne, Mond-Abstieg | synthetisiert per Skript |
@@ -94,4 +97,11 @@ Links zu allen Dateien: tools/audio_links.tsv (Laden mit tools/audio_holen.bat).
 
 | Datei | Inhalt | Lizenz |
 |---|---|---|
-| assets/fonts/Exo2-Medium.ttf, Exo2-Bold.ttf, Exo2-ExtraBold.ttf | Schrift Exo 2 (Google Fonts) | SIL Open Font License 1.1, siehe assets/fonts/OFL.txt |
+| assets/fonts/RacingSansOne-Regular.ttf | Überschriften, Titel, große Zahlen (Racing Sans One, Google Fonts) | SIL Open Font License 1.1, siehe assets/fonts/OFL_RacingSansOne.txt |
+| assets/fonts/SairaSemiCondensed-Medium.ttf, -SemiBold.ttf, -Bold.ttf | Fließtext und Buttons (Saira Semi Condensed, Google Fonts) | SIL Open Font License 1.1, siehe assets/fonts/OFL_Saira.txt |
+
+## Logo (KI-Bild)
+
+| Datei | Inhalt | Herkunft |
+|---|---|---|
+| assets/ui/logo.png, logo_hoch.png, icon_k.png, keyart.jpg, icon.png | Logo "KURVENFIEBER", Hochformat, App-Icon "K", Keyart ohne Text | von Dennis mit Google Gemini erzeugt und freigegeben (13.12.2026), Originale in grafik/logo/final/. Für die Steam-Angabe: KI-generiertes Bild. |
