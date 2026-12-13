@@ -209,7 +209,7 @@ TRACKS.append(WP({
 ]))
 
 # 5 ---------------------------------------------------------------- Hafen
-BC = dict(surf="beton", b="container")
+BC = dict(surf="beton", b="kai")   # 13.12.: Hafengelände offen (Container als feste Körper), daneben Reset wie Absturz
 TRACKS.append(WP({
     "id": "hafen", "name": "Hafen", "kind": "kurz", "biome": "hafen", "laps": 4,
     "chapter": 2, "story": "Zwischen Containern und Kränen geht es um jeden Zentimeter. Über das Hafenbecken hilft nur die Kanone.",
@@ -304,7 +304,7 @@ TRACKS.append({
     "traps_def": [{"kind": "geruest", "at": "baustelle0", "side": 1},
                   {"kind": "werbetafel", "at": "m:-180", "side": -1}],
     "obst_def": [{"kind": "kran", "at": "baustelle", "period": 5.0, "phase": 0.0}],
-    "traffic": {"n": 5, "speed": 15.0, "lane": 4.2},
+    "traffic": {"n": 7, "speed": 15.0, "lane": 5.2, "lanes": [5.2], "n_back": 6, "speed_back": 17.0, "back_lane": -5.2},
     # 08.12. abends: Rastplatz links neben der Autobahn, ohne Unterführung (Dennis: Wege überlappten optisch)
     "branch_defs": [{"from": "rastplatz0-25", "to": "rastplatz+46", "kind": "alternativ", "name": "Rastplatz",
                      "lat0": -3.4, "lat1": -3.4, "hw": 4.2, "boxes_m": [75, 100],

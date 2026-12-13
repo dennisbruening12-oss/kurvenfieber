@@ -29,7 +29,7 @@ const PB1 := 0.0
 const BOUNDS := {
 	"bande": [11.5, 0.0], "zaun": [11.0, 0.0], "fels": [10.8, 0.0], "gebaeude": [9.8, 0.0],
 	"container": [9.8, 0.0], "leitplanke": [10.4, 0.0], "mauer": [10.0, 0.0], "hecke": [10.5, 0.0],
-	"feld": [26.0, 0.0], "strand": [30.0, 0.0], "offen": [0.0, FALL], "wasser": [0.0, FALL],
+	"feld": [26.0, 0.0], "strand": [30.0, 0.0], "kai": [26.0, 0.0], "offen": [0.0, FALL], "wasser": [0.0, FALL],
 	"boxenmauer": [PIT_OFF - PIT_HW - 0.4, 0.0],
 }
 ## Untergrund: [Tempo-Faktor, Grip-Faktor]
@@ -390,22 +390,27 @@ func in_warp(i: int) -> bool:
 	return WARP.size() > i and WARP[i] >= 0
 
 
-## Roll-Winkel der Röhre bei u (0 = Boden). turns = Anzahl voller Umdrehungen,
-## dazwischen kurze Stücke auf dem Boden, an der Wand und an der Decke.
+## Roll-Winkel der Röhre bei u (0 = Boden). turns = Anzahl voller Umdrehungen.
+## 13.12. (Dennis): gleichmäßig verdrehte Fahrbahn statt Stufen mit Knicken: kurzes weiches
+## Ein- und Auslaufen, dazwischen konstante Drehrate.
 static func tube_roll(w: Dictionary, u: float) -> float:
 	var x := clampf(u / maxf(1.0, float(w["len"])), 0.0, 1.0)
-	var e := 0.12   # Anfang und Ende flach
+	var e := 0.08   # Anfang und Ende flach
 	if x < e or x > 1.0 - e:
-		return 0.0
+		return 0.0 if x < e else TAU * float(w["turns"])
 	var q := (x - e) / (1.0 - 2.0 * e)
-	# Treppenform: verweilt kurz bei 90°, 180°, 270°
-	var steps := 4.0 * float(w["turns"])
-	var t := q * steps
-	var fl := floorf(t)
-	var fr := t - fl
-	fr = clampf((fr - 0.25) / 0.5, 0.0, 1.0)
-	fr = fr * fr * (3.0 - 2.0 * fr)
-	return (fl + fr) * PI * 0.5
+	var r := 0.18   # Anteil für sanftes Ein-/Auslaufen
+	# Rampenprofil: Drehrate steigt weich an, bleibt konstant, fällt weich ab (stetig differenzierbar)
+	var m := 1.0 / (1.0 - r)   # Rate im Mittelteil
+	var y: float
+	if q < r:
+		y = m * q * q / (2.0 * r)
+	elif q > 1.0 - r:
+		var p := 1.0 - q
+		y = 1.0 - m * p * p / (2.0 * r)
+	else:
+		y = m * (q - r * 0.5)
+	return y * TAU * float(w["turns"])
 
 
 ## Bild-Transform eines Punkts im Sonderabschnitt: Spalten x = vorwärts, y = oben, z = rechts.

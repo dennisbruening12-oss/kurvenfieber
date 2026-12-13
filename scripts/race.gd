@@ -61,6 +61,7 @@ class Kart:
 	var spin := 0.0
 	var spin_dir := 1.0
 	var off := false
+	var off_soft := false  # neben der Strecke auf gleichem Untergrund (Strand): nicht ausbremsen
 	var in_pit := false
 	var hold := false
 	var pit_t := 0.0
@@ -154,6 +155,8 @@ class Kart:
 	var msg := ""
 	var msg_t := 0.0
 	var wrong_t := 0.0    # so lange fährt der Kart schon gegen die Fahrtrichtung
+	var wband := 0.0      # Röhre: zuletzt angewendeter Querversatz der Fahrbahndrehung
+	var wband_ok := false
 	var wroll := 1.0      # Röhre: Anteil der Rollbewegung (sinkt beim Abrutschen auf 0 = Boden)
 	var warp_v := -1.0      # Tempo bei der Einfahrt in Looping/Röhre (-1 = draußen)
 	var warp_boost := false # bei der Einfahrt mit Boost (Panel, Mini-Turbo, Windschatten)
@@ -243,6 +246,11 @@ var preview: Preview
 var cer: Ceremony     # Layout plus Tageszeit/Wetter für Visuals.setup_environment
 var flood: Array = []  # je Wasserfläche: {cur, target, rate} (Wasserstand wechselt pro Runde)
 var flood_lap := 0
+# 13.12.: feste Körper neben der Strecke (Häuser, Container, Kranfüße, Laternen), von der Grafik
+# per add_solid() angemeldet. Raster 16 m -> Liste von Solid-Indizes.
+var solids: Array[Dictionary] = []
+var solid_grid := {}
+const SOLID_CELL := 16.0
 var sperr_lap := 0          # Runde, in der Sperren auf Abzweigen (Poller) stehen (0 = keine)
 var sperr_nodes: Array[Node3D] = []
 var sperr_said := -1
@@ -278,6 +286,7 @@ func _warp_phys(k: Kart, dt: float) -> void:
 	if k.path != T or T.warps.is_empty() or k.ti >= T.WARP.size() or T.WARP[k.ti] < 0 or air(k):
 		k.wroll = 1.0
 		k.warp_v = -1.0
+		k.wband_ok = false
 		return
 	var w: Dictionary = T.warps[T.WARP[k.ti]]
 	var p0: Vector2 = w["p0"]
@@ -313,8 +322,17 @@ func _warp_phys(k: Kart, dt: float) -> void:
 				Game.rumble(0.5, 0.8, 0.4)
 	else:
 		# 10.12. (Dennis): in der Röhre keine Schwerkraft, aber neben dem Asphalt ist Lava:
-		# wer die Fahrbahn verlässt, startet vor der Röhre neu
+		# wer die Fahrbahn verlässt, startet vor der Röhre neu.
+		# 13.12.: die Fahrbahn dreht sich unter dem Auto weg; ohne Lenken fährt man geradeaus
+		# weiter (keine Schwerkraft) und landet neben dem Asphalt -> selbst mitlenken.
 		k.wroll = 1.0
+		var band := Track.tube_roll(w, u) * float(w["rt"])
+		if k.wband_ok:
+			var sh := band - k.wband
+			k.pos -= n * sh
+			la -= sh
+		k.wband = band
+		k.wband_ok = true
 		if absf(la) > T.hw + 0.4 and u > 2.0 and u < float(w["len"]) - 2.0:
 			if OS.get_environment("DBG") != "": print("%s LAVA u=%.0f lat=%.1f" % [k.nick, u, la])
 			k.warp_v = -1.0
@@ -342,7 +360,8 @@ func _warp_node(k: Kart) -> void:
 	if k == me and str(w["kind"]) == "tube":
 		# Röhre: Achse gerade, Kamera einfach hinter dem Auto in dessen Drehlage
 		# (hinten wäre die Stufen-Drehung der Röhre schon eine Vierteldrehung anders)
-		k.wcam = Transform3D(xf.basis, xf.origin - xf.basis.x * CAM_BACK + xf.basis.y * CAM_UP)
+		var cb := xf.basis * Basis(Vector3.UP, -yaw * 0.6)
+		k.wcam = Transform3D(cb, xf.origin - cb.x * CAM_BACK + cb.y * CAM_UP)
 	elif k == me:
 		var uc := rel.dot(f) - CAM_BACK
 		var xc := Track.warp_xf(w, maxf(0.0, uc), rel.dot(w["n"]) * 0.6, 0.0, k.wroll)
@@ -986,13 +1005,15 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		th = 0.0  # Motor aus: ausrollen
 	var mx: float = MAXSP * k.vs["top"] * (1.0 - 0.4 * k.dmg / 100.0)
 	mx *= k.rb
-	if k.off:
+	if k.off and not k.off_soft:
 		mx = minf(mx, OFFSP)
 	if k.boost > 0.0:
 		mx *= 1.35
 		k.boost -= dt
 	var sf: Array = k.path.surf_at(k.ti)
-	if k.path.SURFI[k.ti] == SAND_I and (k.boost > 0.0 or k.hop):
+	if k.off_soft:
+		sf = Track.SURF["sand"]  # Strand neben der Fahrbahn: wie Sand, kein Treibsand
+	elif k.path.SURFI[k.ti] == SAND_I and (k.boost > 0.0 or k.hop):
 		sf = [0.97, 0.85]   # Treibsand: mit Boost oder im Sprung kommt man drüber
 	if not k.hop:
 		mx *= sf[0]
@@ -1010,15 +1031,15 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 	if k.wet:
 		mx *= 0.8
 	# Drift: L1 halten + lenken bei Tempo. Loslassen gibt Mini-Turbo je nach Driftdauer.
-	if not k.drift and dr and absf(st) > 0.3 and k.sp > 12.0 and not k.off and k.spin <= 0.0:
+	if not k.drift and dr and absf(st) > 0.3 and k.sp > 12.0 and not (k.off and not k.off_soft) and k.spin <= 0.0:
 		k.drift = true
 		k.drift_dir = signf(st)
 		k.drift_t = 0.0
-	if k.drift and (not dr or k.sp < 8.0 or k.off or k.spin > 0.0):
-		if k.drift_t >= DRIFT_T2 and not k.off:
+	if k.drift and (not dr or k.sp < 8.0 or (k.off and not k.off_soft) or k.spin > 0.0):
+		if k.drift_t >= DRIFT_T2 and not (k.off and not k.off_soft):
 			k.boost = maxf(k.boost, 1.1)
 			say(k, "Super-Mini-Turbo!", 0.8)
-		elif k.drift_t >= DRIFT_T1 and not k.off:
+		elif k.drift_t >= DRIFT_T1 and not (k.off and not k.off_soft):
 			k.boost = maxf(k.boost, 0.55)
 			say(k, "Mini-Turbo!", 0.6)
 		k.drift = false
@@ -1070,7 +1091,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 			var sl := k.path.slope(k.ti) * cos(ad(k.a, k.path.TA[k.ti]))
 			k.sp -= 9.81 * sl * 0.8 * dt
 	var dir := Vector2(cos(k.a), sin(k.a))
-	var g := minf(1.0, (1.5 if k.spin > 0.0 else (5.0 if k.off else (3.2 if k.drift else 9.0))) * (0.7 if k.wet else 1.0) * (sf[1] * grip_w if not k.off else grip_w) * dt)
+	var g := minf(1.0, (1.5 if k.spin > 0.0 else (5.0 if k.off and not k.off_soft else (3.2 if k.drift else 9.0))) * (0.7 if k.wet else 1.0) * (sf[1] * grip_w if not k.off or k.off_soft else grip_w) * dt)
 	if k.hop:
 		g = minf(1.0, 1.2 * dt)   # in der Luft kaum Haftung: Richtung bleibt, Lenken dreht nur das Auto
 	k.vel += (dir * k.sp - k.vel) * g
@@ -1436,6 +1457,77 @@ const OUT_D := Track.HW + 9.0   # so weit ins Gras, dann zurück
 const OUT_T := 2.5
 
 
+## Festen Körper anmelden (Grafik-Thread): Mitte c (x,z), Längsrichtung f (normiert), halbe Länge hl
+## entlang f, halbe Breite hw quer, Höhe y0..y1. breakable = umfahrbar (Laterne, Schild): dann
+## kippt node um (node.knock(dir) falls vorhanden, sonst einfache Kippbewegung) und der Kart wird nur gebremst.
+func add_solid(c: Vector2, f: Vector2, hl: float, hw: float, y0: float = -50.0, y1: float = 50.0, breakable: bool = false, node: Node3D = null) -> void:
+	var fn := f.normalized() if f.length() > 0.001 else Vector2.RIGHT
+	var sd := {"c": c, "f": fn, "n": Vector2(-fn.y, fn.x), "hl": hl, "hw": hw, "y0": y0, "y1": y1,
+		"brk": breakable, "node": node, "gone": false}
+	var idx := solids.size()
+	solids.append(sd)
+	var r := sqrt(hl * hl + hw * hw) + 1.5
+	var gx0 := floori((c.x - r) / SOLID_CELL)
+	var gx1 := floori((c.x + r) / SOLID_CELL)
+	var gz0 := floori((c.y - r) / SOLID_CELL)
+	var gz1 := floori((c.y + r) / SOLID_CELL)
+	for gx in range(gx0, gx1 + 1):
+		for gz in range(gz0, gz1 + 1):
+			var key := Vector2i(gx, gz)
+			if not solid_grid.has(key):
+				solid_grid[key] = []
+			solid_grid[key].append(idx)
+
+
+## Kart gegen feste Körper (Kart als Kreis mit Radius aus halber Breite/Länge je nach Winkel)
+func _solids_hit(k: Kart) -> void:
+	if solids.is_empty() or k.in_warp:
+		return
+	var key := Vector2i(floori(k.pos.x / SOLID_CELL), floori(k.pos.y / SOLID_CELL))
+	if not solid_grid.has(key):
+		return
+	for idx: int in solid_grid[key]:
+		var sd: Dictionary = solids[idx]
+		if sd["gone"]:
+			continue
+		if k.hy > float(sd["y1"]) or k.hy + 1.4 < float(sd["y0"]):
+			continue
+		var d: Vector2 = k.pos - sd["c"]
+		var f: Vector2 = sd["f"]
+		var n: Vector2 = sd["n"]
+		var ax := d.dot(f)
+		var ay := d.dot(n)
+		var hl: float = float(sd["hl"]) + 1.25
+		var hw: float = float(sd["hw"]) + 1.25
+		if absf(ax) >= hl or absf(ay) >= hw:
+			continue
+		var px := hl - absf(ax)
+		var py := hw - absf(ay)
+		var nn: Vector2 = f * signf(ax) if px < py else n * signf(ay)
+		var vn := k.vel.dot(nn)
+		if sd["brk"]:
+			sd["gone"] = true
+			k.sp *= 0.8
+			k.vel *= 0.8
+			var nd: Node3D = sd["node"]
+			if nd != null and is_instance_valid(nd):
+				var dir3 := Vector3(k.vel.x, 0, k.vel.y).normalized()
+				if nd.has_method("knock"):
+					nd.call("knock", dir3)
+				else:
+					var ax3 := Vector3.UP.cross(dir3).normalized()
+					if ax3.length() > 0.1:
+						var tw := create_tween()
+						tw.tween_property(nd, "basis", Basis(ax3, PI * 0.47) * nd.basis, 0.6).set_ease(Tween.EASE_IN)
+			if k == me:
+				Game.rumble(0.2, 0.4, 0.15)
+			continue
+		k.pos += nn * minf(px, py)
+		if vn < 0.0:
+			k.vel -= nn * vn * 1.3
+			wall_hit(k, -vn)
+
+
 ## Sperre (Poller) gilt nur in der Sperr-Runde des jeweiligen Karts
 func block_on(b: Dictionary, k: Kart) -> bool:
 	return not b["sperre"] or clampi(k.lap, 1, laps) == sperr_lap
@@ -1515,7 +1607,9 @@ func track_upd(k: Kart, dt: float) -> void:
 		return
 	# Neben der Strecke ohne Wand: nach ein paar Metern zurücksetzen (ohne Schaden)
 	var btype: String = pth.BR[i] if lat > 0.0 else pth.BL[i]
-	var open_side := wall <= 0.0 or wall > OUT_D or btype == "feld" or btype == "strand"
+	# Strand: bis zum Zaun frei befahrbar (Zaun = Wand), gleich schnell wie auf dem Sand
+	k.off_soft = k.off and btype == "strand" and not pth.is_pit
+	var open_side := wall <= 0.0 or (wall > OUT_D and btype != "strand") or btype == "feld" or btype == "kai"
 	if open_side and not pth.is_pit and not k.hop and d > pth.hw + 1.5 and not _on_main_road(k, pth):
 		k.out_t += dt
 		if d > OUT_D or k.out_t > OUT_T:
@@ -1540,6 +1634,7 @@ func track_upd(k: Kart, dt: float) -> void:
 	_ramp_sides(k, pth, nrm, dt)
 	if not pth.blocks.is_empty():
 		_blocks_hit(k, pth)
+	_solids_hit(k)
 	# Boxenstopp
 	var was := k.in_pit
 	var u: float = pth.SS[i]
@@ -2215,6 +2310,13 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 	var tp := route_point(k, look)
 	var tgt: Vector2 = tp[0]
 	var tpath: Track = tp[2]
+	if k.path == T and k.ti < T.WARP.size() and T.WARP[k.ti] >= 0:
+		# Röhre: die Fahrbahn dreht sich weg -> Ziel um den kommenden Versatz vorhalten
+		var wt: Dictionary = T.warps[T.WARP[k.ti]]
+		if str(wt["kind"]) == "tube":
+			var ut := (k.pos - (wt["p0"] as Vector2)).dot(wt["f"])
+			var dsh := (Track.tube_roll(wt, ut + look) - Track.tube_roll(wt, ut)) * float(wt["rt"])
+			tgt += (wt["n"] as Vector2) * dsh
 	if not tpath.is_pit:
 		var la: float = tp[1]
 		var lw := 2.6 if tpath.WL[tpath.idx_at(0)] > 0.0 else 2.0
