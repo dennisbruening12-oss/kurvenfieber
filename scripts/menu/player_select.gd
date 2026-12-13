@@ -387,10 +387,7 @@ func _build_panel(s: Dictionary, i: int, r: Rect2) -> void:
 	# Tastenhinweise im Feld
 	var pr := MenuUI.hbox(18)
 	p.add_child(pr)
-	pr.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	pr.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	pr.offset_right = -84
-	pr.offset_top = 28
+	pr.position = Vector2(r.size.x - 84 - 330, 28)
 	for x in [["ok", "Bereit"], ["extra", "Würfeln"], ["alt", "Name"]]:
 		var ph := MenuUI.hbox(6)
 		ph.add_child(MenuGlyph.make(x[0], 24))
