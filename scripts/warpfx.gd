@@ -223,6 +223,145 @@ static func _fireworks(root: Node3D, apex: Vector3, n: Vector3, hw: float) -> vo
 		t.wait_time = 0.7 + fmod(k * 0.37, 1.1))
 
 
+## Finale (Hauptstadt): Dauerfeuerwerk über Start/Ziel, Flammensäulen entlang der Zielgeraden,
+## Konfetti-Kanonen und Fahnen in Landesfarben, damit die letzte Strecke nach großem Finale aussieht
+static func finale(race: Node3D, T: Track, night: bool) -> void:
+	var root := Node3D.new()
+	root.name = "FinaleFx"
+	root.add_to_group("warp_fx")
+	race.add_child(root)
+	var i0 := 0
+	var p0 := T.P[i0]
+	var f2 := Vector2(cos(T.TA[i0]), sin(T.TA[i0]))
+	var n2 := T.normal_at(i0)
+	var apex := Vector3(p0.x, T.H[i0], p0.y)
+	var n := Vector3(n2.x, 0, n2.y)
+	var f := Vector3(f2.x, 0, f2.y)
+	# zwei Feuerwerks-Pools: über der Linie und 60 m davor
+	_fireworks(root, apex, n, Track.HW + 6.0)
+	_fireworks(root, apex - f * 60.0, n, Track.HW + 10.0)
+	_fireworks(root, apex + f * 50.0, n, Track.HW + 8.0)
+	# Flammensäulen an beiden Rändern der Zielgeraden
+	for k in range(-8, 3):
+		var s := fposmod(k * 22.0, T.L)
+		var i := T.idx_at(s)
+		if T.TUNNEL[i] or T.GAP[i]:
+			continue
+		for sd: float in [-1.0, 1.0]:
+			var w: float = T.WL[i] if sd < 0.0 else T.WR[i]
+			if w <= 0.0:
+				w = Track.HW + 2.0
+			var q: Vector2 = T.P[i] + T.normal_at(i) * sd * (w + 1.2)
+			_flame_post(root, Vector3(q.x, T.H[i], q.y), night, k % 2 == 0)
+	# Konfetti-Kanonen links und rechts der Linie
+	for sd: float in [-1.0, 1.0]:
+		for off: float in [-6.0, 6.0]:
+			var w2: float = T.WL[i0] if sd < 0.0 else T.WR[i0]
+			if w2 <= 0.0:
+				w2 = Track.HW + 2.0
+			var q2: Vector2 = p0 + f2 * off + n2 * sd * (w2 + 2.5)
+			_confetti(root, Vector3(q2.x, T.H[i0] + 0.5, q2.y), -n * sd)
+	# Fahnen (Landesfarben Velaria-artig, keine echten Flaggen) entlang der Geraden
+	var cols: Array = [Color("c8281e"), Color("f2c200"), Color("1d4e9e"), Color("f2f2f2")]
+	var k2 := 0
+	for k in range(-12, 5):
+		var i := T.idx_at(fposmod(k * 12.0 + 6.0, T.L))
+		if T.TUNNEL[i] or T.GAP[i]:
+			continue
+		for sd: float in [-1.0, 1.0]:
+			var w3: float = T.WL[i] if sd < 0.0 else T.WR[i]
+			if w3 <= 0.0:
+				w3 = Track.HW + 2.0
+			var q3: Vector2 = T.P[i] + T.normal_at(i) * sd * (w3 + 0.6)
+			_flag(root, Vector3(q3.x, T.H[i], q3.y), cols[k2 % cols.size()], k2)
+			k2 += 1
+
+
+static func _confetti(root: Node3D, p: Vector3, dir: Vector3) -> void:
+	var c := CPUParticles3D.new()
+	c.mesh = _quad(0.18, false)
+	c.amount = 160
+	c.lifetime = 4.0
+	c.direction = (dir + Vector3.UP * 2.2).normalized()
+	c.spread = 22.0
+	c.initial_velocity_min = 10.0
+	c.initial_velocity_max = 15.0
+	c.gravity = Vector3(0, -2.2, 0)
+	c.damping_min = 1.5
+	c.damping_max = 2.5
+	c.angular_velocity_min = -360.0
+	c.angular_velocity_max = 360.0
+	c.color_ramp = _ramp([Color("ff3b3b"), Color("ffd23b"), Color("3bd1ff"), Color("b05bff"), Color("4dff7a")])
+	c.color_initial_ramp = c.color_ramp
+	c.color_ramp = null
+	c.position = p
+	c.emitting = false
+	root.add_child(c)
+	# Stoßweise: alle paar Sekunden eine Salve
+	var t := Timer.new()
+	t.wait_time = 3.0 + fmod(p.x * 0.37, 2.0)
+	t.autostart = true
+	root.add_child(t)
+	t.timeout.connect(func():
+		c.emitting = true
+		var off := root.get_tree().create_timer(0.6)
+		off.timeout.connect(func():
+			if is_instance_valid(c):
+				c.emitting = false))
+
+
+static func _flag(root: Node3D, p: Vector3, col: Color, k: int) -> void:
+	var pole := MeshInstance3D.new()
+	var cy := CylinderMesh.new()
+	cy.top_radius = 0.05
+	cy.bottom_radius = 0.07
+	cy.height = 6.0
+	var pm := StandardMaterial3D.new()
+	pm.albedo_color = Color("c9ccd1")
+	pm.metallic = 0.8
+	pm.roughness = 0.3
+	cy.material = pm
+	pole.mesh = cy
+	pole.position = p + Vector3(0, 3.0, 0)
+	root.add_child(pole)
+	var fl := MeshInstance3D.new()
+	var pl := PlaneMesh.new()
+	pl.size = Vector2(1.6, 1.0)
+	pl.subdivide_width = 8
+	pl.orientation = PlaneMesh.FACE_Z
+	pl.center_offset = Vector3(0.8, 0, 0)
+	var sm := ShaderMaterial.new()
+	sm.shader = _flag_shader()
+	sm.set_shader_parameter("col", col)
+	sm.set_shader_parameter("phase", float(k) * 0.9)
+	pl.material = sm
+	fl.mesh = pl
+	fl.position = p + Vector3(0, 5.4, 0)
+	fl.rotation.y = float(k) * 0.4
+	root.add_child(fl)
+
+
+static var _flag_sh: Shader
+static func _flag_shader() -> Shader:
+	if _flag_sh == null:
+		_flag_sh = Shader.new()
+		_flag_sh.code = """shader_type spatial;
+render_mode cull_disabled;
+uniform vec4 col : source_color = vec4(1.0);
+uniform float phase = 0.0;
+void vertex() {
+	float a = clamp(VERTEX.x / 1.6, 0.0, 1.0);
+	VERTEX.z += sin(TIME * 5.0 + VERTEX.x * 3.0 + phase) * 0.18 * a;
+	VERTEX.y += sin(TIME * 3.3 + VERTEX.x * 2.0 + phase) * 0.05 * a;
+}
+void fragment() {
+	float stripe = step(0.5, fract(UV.y * 1.5));
+	ALBEDO = mix(col.rgb, col.rgb * 0.75, stripe * 0.4);
+	ROUGHNESS = 0.8;
+}"""
+	return _flag_sh
+
+
 ## Zieleinfahrt des Spielers (race.gd ruft das auf jeder Strecke): ca. 7 s Feuerwerk über der Ziellinie,
 ## Raketen steigen links und rechts auf und platzen in Farben. Räumt sich danach selbst weg.
 static func finish_fireworks(race: Node3D, k) -> void:

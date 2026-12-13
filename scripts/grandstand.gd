@@ -114,6 +114,8 @@ static func build(parent: Node, xf: Transform3D, length: float, rows: int, rng: 
 			l.spot_range = 30.0
 			l.spot_angle = 55.0
 			root.add_child(l)
+	# Tribüne ist fest (race.add_solid)
+	Solids.box(parent, AABB(Vector3(-hl, 0.0, 0.0), Vector3(length, top + 1.0, depth)), xf)
 	return root
 
 

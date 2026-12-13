@@ -45,7 +45,81 @@ func _run() -> void:
 		race.add_child(mi)
 	_flush_multi()
 	_jumps()
+	_step_solids()
 	_debug_hide()
+
+
+## Höhere Fahrbahn neben einer tieferen (Abzweig am Hang, Felssims, Bergpfad): die Böschung dazwischen
+## ist fest. Ein Quader entlang der Kante der höheren Bahn, wirksam nur unterhalb ihrer Oberfläche,
+## also nur für Karts auf der tieferen Bahn. Unter Brücken/Decks (Gelände tief) bleibt alles frei.
+func _step_solids() -> void:
+	if S == null:
+		return
+	var n_add := 0
+	for pth: Track in T.paths():
+		var i := 0
+		while i < pth.N:
+			var i0 := i
+			i += 2
+			if pth.GAP[i0] or pth.TUNNEL[i0] or pth.in_warp(i0):
+				continue
+			if pth.main != null and (pth.SS[i0] < 6.0 or pth.L - pth.SS[i0] < 6.0):
+				continue   # Ein-/Ausfahrt des Abzweigs frei lassen
+			var fwd := Vector2(cos(pth.TA[i0]), sin(pth.TA[i0]))
+			var i1 := mini(i0 + 2, pth.N - 1)
+			var seg := maxf(pth.P[i0].distance_to(pth.P[i1]), 1.0)
+			for side: float in [-1.0, 1.0]:
+				var e: Vector2 = pth.P[i0] + pth.normal_at(i0) * side * (pth.hw + 0.8)
+				var lower := _lower_road_at(pth, e, pth.H[i0])
+				if lower > 9000.0:
+					continue
+				# Brücke/Deck: die tiefere Bahn läuft unter der Mitte der höheren durch -> frei lassen
+				if _lower_road_at(pth, pth.P[i0], pth.H[i0], true) < 9000.0:
+					continue
+				# Deck auf Stützen/Containern (Gelände weit unter der Fahrbahn): darunter ist Platz
+				if pth.H[i0] - S.height(pth.P[i0].x, pth.P[i0].y) > 3.5 and pth.H[i0] - lower > 3.5:
+					continue
+				var top := pth.H[i0] - 0.35
+				if top < lower + 0.3:
+					continue
+				var c := e + fwd * seg * 0.5
+				Solids.add(race, c, fwd, seg * 0.5 + 0.3, 0.45, lower - 1.5, top)
+				n_add += 1
+				if OS.get_environment("DBG") == "2":
+					print("  Böschung ", "abzweig" if pth.main != null else "main", " s=", int(pth.SS[i0]), " H=", snappedf(pth.H[i0], 0.1), " unten=", snappedf(lower, 0.1))
+	if OS.get_environment("DBG") != "":
+		print("Edges: Böschungen fest ", n_add)
+
+
+## Höhe einer anderen, mindestens 0,6 m tieferen Fahrbahn, auf deren befahrbarer Fläche p liegt (sonst 9999)
+func _lower_road_at(pth: Track, p: Vector2, h: float, core: bool = false) -> float:
+	var c := Vector2i(floori(p.x / HCELL), floori(p.y / HCELL))
+	var best := 99999.0
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			for e: Array in _hash.get(c + Vector2i(dx, dz), []):
+				var o: Track = e[0]
+				var j: int = e[1]
+				if o == pth:
+					continue
+				var oh: float = o.H[j]
+				if o.TUNNEL[j]:
+					continue   # Containertunnel unter dem Deck: hat eigene Wände
+				if h - oh < 0.6 or h - oh > 12.0:
+					continue
+				var rel: Vector2 = p - o.P[j]
+				var along := absf(rel.dot(Vector2(cos(o.TA[j]), sin(o.TA[j]))))
+				if along > 1.6:
+					continue
+				var lat := rel.dot(o.normal_at(j))
+				var ow: float = o.WR[j] if lat > 0.0 else o.WL[j]
+				if ow <= 0.0:
+					ow = o.hw + 2.0
+				if core:
+					ow = o.hw * 0.5
+				if absf(lat) < ow:
+					best = minf(best, oh)
+	return best
 
 
 ## Sprungschanzen: Track.JUMP[i] = Zusatzhöhe (vom Strecken-Thread). Seitenwände aus Beton,
@@ -160,7 +234,7 @@ func _surfaces() -> void:
 ## Untergrund-Art je Vertex fest kodieren (UV2.x = Art), damit der Shader nicht raten muss
 const KIND_OF := {
 	"pflaster": 0, "erde": 1, "holz": 1, "kies": 2, "sand": 3, "gras": 4, "beton": 5, "schnee": 6, "asphalt": 5, "treibsand": 8,
-	"bande": 2, "zaun": 4, "fels": 7, "gebaeude": 0, "container": 5, "leitplanke": 5, "mauer": 0,
+	"bande": 2, "zaun": 4, "fels": 7, "gebaeude": 0, "container": 5, "kai": 5, "leitplanke": 5, "mauer": 0,
 	"hecke": 4, "feld": 4, "strand": 3, "offen": 2, "wasser": 2, "boxenmauer": 5,
 }
 
@@ -325,7 +399,9 @@ func _near_branch_end(pth: Track, i: int, side: float) -> bool:
 		if b.is_pit or b.N < 2:
 			continue
 		var nr: Array = b.nearest(wp)
-		if nr[1] > b.hw + 2.0:
+		var bj: int = nr[0]
+		# ganze Mündung abdecken (bis zu den Abzweig-Wänden), sonst bleibt eine Lücke in der Hecke
+		if nr[1] > maxf(maxf(b.WL[bj], b.WR[bj]), b.hw + 2.0) + 1.5:
 			continue
 		var sb: float = b.SS[nr[0]]
 		if sb < 55.0 or b.L - sb < 55.0:
@@ -509,7 +585,7 @@ func _fence(pth: Track, side: float, run: Array, beach: bool) -> void:
 				var mid := (a + b) * 0.5
 				var dir := (b - a)
 				var len := dir.length()
-				var basis := Basis.looking_at(dir.normalized(), Vector3.UP).scaled(Vector3(1, 1, len))
+				var basis := Basis.looking_at(dir.normalized(), Vector3.UP) * Basis.from_scale(Vector3(1, 1, len))
 				rails.append(Transform3D(basis, mid))
 		prev_top = top
 

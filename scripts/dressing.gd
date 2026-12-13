@@ -33,8 +33,10 @@ func _run() -> void:
 	rng.seed = T.title.hash() + 99
 	_garage_reserve()
 	_grandstands()
+	_tag = "edges"
 	for pth in T.paths():
 		_edges(pth)
+	_tag = "other"
 	if bname in ["altstadt", "stadt_nacht", "hauptstadt", "hafen", "kueste"] or bname == "alpin":
 		_back_rows()
 	if bname in ["autobahn"]:
@@ -53,28 +55,109 @@ func _run() -> void:
 		_palms()
 	_branches()
 	if bname in ["stadt_nacht", "hauptstadt", "altstadt"]:
+		_tag = "curve"
 		_curve_screens()
+	_flush_fill()
 	WarpFx.build(race, T, night)
+	if bname == "hauptstadt":
+		WarpFx.finale(race, T, night)
 	_flush()
 	Edges.build(race, T, S)
 	Grass.build(race, T, S, placed)
+	if OS.get_environment("SOLCHK") != "":
+		_solid_check()
 
 
+## Test: liegt ein fester Körper auf einer Fahrspur (in Fahrhöhe)?
+func _solid_check() -> void:
+	var sol = race.get("solids")
+	if sol == null:
+		return
+	print("SOLCHK ", sol.size(), " Körper")
+	for pth: Track in T.paths():
+		for i in range(0, pth.N, 2):
+			for lat: float in [-pth.hw + 1.0, 0.0, pth.hw - 1.0]:
+				var q: Vector2 = pth.P[i] + pth.normal_at(i) * lat
+				var y: float = pth.H[i]
+				for sd: Dictionary in sol:
+					var d: Vector2 = q - sd["c"]
+					if absf(d.dot(sd["f"])) < sd["hl"] and absf(d.dot(sd["n"])) < sd["hw"] and y <= sd["y1"] and y + 1.4 >= sd["y0"]:
+						print("SOLCHK hit path=", "main" if pth.main == null else ("pit" if pth.is_pit else "branch"), " s=", int(pth.SS[i]), " lat=", lat, " H=", snappedf(y, 0.1), " solid c=", sd["c"], " hl=", snappedf(sd["hl"], 0.1), " hw=", snappedf(sd["hw"], 0.1), " y=", snappedf(sd["y0"], 0.1), "..", snappedf(sd["y1"], 0.1))
+
+
+
+var _tag := ""
+var _tags := {}
 func _add_batch(kit: String, name: String, xf: Transform3D) -> void:
+	var hd := OS.get_environment("HDBG")
+	if hd != "" and kit in ["city", "euro", "towers"]:
+		var q := hd.split(",")
+		if Vector2(xf.origin.x, xf.origin.z).distance_to(Vector2(q[0].to_float(), q[1].to_float())) < 40.0:
+			print("HOUSE ", _tag, " ", kit, " ", name, " at ", xf.origin, " size ", Props.size(kit, name), " scale ", xf.basis.get_scale())
 	var key := kit + "|" + name
+	if OS.get_environment("CHK") != "":
+		_tags[str(xf.origin)] = _tag + "/" + str(xf.basis.get_scale())
 	if not batches.has(key):
 		batches[key] = []
 	batches[key].append(xf)
 
 
 func _flush() -> void:
+	if OS.get_environment("CHK") != "":
+		for key: String in batches:
+			var parts := key.split("|")
+			if not parts[0] in ["city", "euro", "towers", "port"]:
+				continue
+			var ab: AABB = Props.mesh(parts[0], parts[1]).get_aabb()
+			for xf: Transform3D in batches[key]:
+				var worst := 1e9
+				var wq := Vector2.ZERO
+				for a in 7:
+					for b in 7:
+						var lp := Vector3(ab.position.x + ab.size.x * a / 6.0, 0, ab.position.z + ab.size.z * b / 6.0)
+						var wp := xf * lp
+						var rc := road_clear(Vector2(wp.x, wp.z))
+						if rc < worst:
+							worst = rc
+							wq = Vector2(wp.x, wp.z)
+				if worst < -0.5:
+					print("CHK ", _tags.get(str(xf.origin), "?"), " ", parts[1], " at ", xf.origin, " clear=", worst, " worst point ", wq)
 	for key: String in batches:
 		var parts := key.split("|")
 		var m := Props.mesh(parts[0], parts[1])
+		if m != null:
+			_register_solids(parts[0], parts[1], m.get_aabb(), batches[key])
 		var mmi := Props.multi(race, m, batches[key], true, "dressing")
 		if mmi != null and night and parts[0] in ["city", "euro", "towers"]:
 			mmi.material_override = null
 			_night_windows(m)
+
+
+## Alles, was neben der Strecke steht, ist fest (race.add_solid): man fährt nicht mehr durch Häuser und Container
+const NO_SOLID := ["Quay_Wall", "Crane_STS", "Guardrail", "Street_Light", "Edge_Marker"]
+var _nosolid := {}
+func _register_solids(kit: String, name: String, ab: AABB, xfs: Array) -> void:
+	for skip: String in NO_SOLID:
+		if name.contains(skip):
+			return
+	for xf: Transform3D in xfs:
+		var o := xf.origin
+		if _nosolid.has(o):
+			continue
+		# nur was ein Kart erreichen kann: in der Nähe irgendeiner Fahrbahn
+		var r := maxf(ab.size.x, ab.size.z) * maxf(xf.basis.get_scale().x, xf.basis.get_scale().z) * 0.6
+		if road_clear(Vector2(o.x, o.z)) > r + 14.0:
+			continue
+		if kit == "pine" or name.begins_with("PalmTree"):
+			Solids.post(race, o, 0.35, 6.0)
+		elif name.contains("Light_Mast"):
+			Solids.post(race, o, 0.5, 20.0)
+		elif name.contains("Gantry"):
+			# Schilderbrücke: nur die beiden Stützen, die Fahrbahn darunter bleibt frei
+			for ex: float in [ab.position.x + 0.5, ab.end.x - 0.5]:
+				Solids.post(race, xf * Vector3(ex, 0.0, ab.get_center().z), 0.55, 7.0)
+		else:
+			Solids.box(race, ab, xf)
 
 
 ## Nachts leuchten die Fassaden schwach (Fenster), damit die Stadt nicht schwarz ist
@@ -104,7 +187,8 @@ func _hide(group: String) -> void:
 
 
 func _xf(p: Vector2, y: float, yaw: float, s: Vector3 = Vector3.ONE) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, yaw).scaled(s), Vector3(p.x, y, p.y))
+	# Skalierung im eigenen Teil-System (Basis.scaled würde in Weltachsen skalieren: schief verzerrte Häuser)
+	return Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(s), Vector3(p.x, y, p.y))
 
 
 func _yaw(pth: Track, i: int) -> float:
@@ -226,12 +310,89 @@ func _edges(pth: Track) -> void:
 				next_s = s + _house(pth, i, side, w)
 			elif bt == "container" and have_port and s >= next_s:
 				next_s = s + _containers(pth, i, side, w)
+			elif bt == "kai" and have_port and s >= next_s and not pth.is_pit:
+				next_s = s + _kai_stack(pth, i, side)
 			elif bt == "bande" and s >= next_tire and Props.mesh("race", "TireRack") != null and absf(wrapf(pth.TA[j] - pth.TA[i], -PI, PI)) > 0.02 and not pth.is_pit:
 				# Reifenstapel außen in Kurven
 				var c2 := base + n * 2.6
 				if _free(c2, 2.0, Track.HW + 2.0):
 					_add_batch("race", "TireRack", _xf(c2, pth.H[i], _yaw(pth, i)))
 				next_tire = s + 18.0
+
+
+## Hafengelände "kai": neben der Strecke befahrbar (race.gd setzt nach kurzer Zeit zurück),
+## locker verteilte Containerstapel mit Lücken dazwischen; die Stapel sind fest (Solids in _flush)
+const KAI_NAMES := ["CT_Container_40ft_High_Cube_Blue", "CT_Container_40ft_High_Cube_Orange", "CT_Container_40ft_Standard_Green", "CT_Container_40ft_Reefer_High_Cube"]
+func _kai_stack(pth: Track, i: int, side: float) -> float:
+	if pth.TUNNEL[i] or pth.GAP[i] or pth.in_warp(i) or pth.H[i] > 1.5:
+		return 6.0
+	var n := pth.normal_at(i) * side
+	var f := Vector2(cos(pth.TA[i]), sin(pth.TA[i]))
+	var lat := pth.hw + 4.0 + rng.randf_range(0.0, 5.0)
+	var c := pth.P[i] + f * 6.2 + n * (lat + 1.3)
+	var yaw := _yaw(pth, i) + rng.randf_range(-0.05, 0.05)
+	var cols := 1 + rng.randi() % 2
+	# ganze Grundfläche frei von allen Fahrbahnen (Abzweige, Boxengasse) und anderen Bauten?
+	if not _fp_ok(c + n * (cols - 1) * 1.25, f, n, 12.6, cols * 2.5 + 0.4) or not _free(c, 4.0, pth.hw + 3.0):
+		return 6.0
+	for col in cols:
+		var cc := c + n * (col * 2.5)
+		var y := S.height(cc.x, cc.y) - 0.05 if S != null else pth.H[i]
+		var lv := 1 + rng.randi() % 3
+		for l in lv:
+			var nm: String = KAI_NAMES[rng.randi() % KAI_NAMES.size()]
+			_add_batch("port", nm, _xf(cc, y, yaw + rng.randf_range(-0.015, 0.015)))
+			y += maxf(Props.size("port", nm).y, 2.5)
+	placed.append([c, 7.0])
+	# Lücke bis zum nächsten Stapel: 6 bis 16 m
+	return 12.5 + rng.randf_range(6.0, 16.0)
+
+
+## Kein Haus passt in die Bauflucht: hohe verputzte Mauer (Hofmauer/Brandwand), damit die Stadt
+## geschlossen bleibt und man nicht in offenes Gelände oder Gruben sieht. Fest wie die Häuser.
+var _fill_xf: Array = []
+func _fill_wall(pth: Track, i: int, n: Vector2, f: Vector2, w: float) -> void:
+	if pth.TUNNEL[i] or pth.GAP[i] or pth.in_warp(i) or pth.is_pit:
+		return
+	var c := pth.P[i] + n * (w + 0.85) + f * 2.1
+	if not _fp_ok(c, f, n, 4.3, 0.6) or _on_other_road(pth, c, pth.H[i]):
+		return
+	var gy: float = pth.H[i]
+	if S != null:
+		gy = minf(gy, S.height(c.x, c.y))
+	var hgt: float = pth.H[i] - gy + 6.0
+	var yaw := atan2(-f.y, f.x)
+	_fill_xf.append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(4.4, hgt, 0.6)), Vector3(c.x, gy - 0.3 + hgt * 0.5, c.y)))
+
+
+func _flush_fill() -> void:
+	if _fill_xf.is_empty():
+		return
+	var bm := BoxMesh.new()
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("b9aea0") if bname != "stadt_nacht" else Color("7d7870")
+	if ResourceLoader.exists("res://assets/textures/concrete.jpg"):
+		m.albedo_texture = load("res://assets/textures/concrete.jpg")
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(0.25, 0.25, 0.25)
+	m.roughness = 0.9
+	bm.material = m
+	Props.multi(race, bm, _fill_xf, true, "dressing")
+	for xf: Transform3D in _fill_xf:
+		Solids.box(race, bm.get_aabb(), xf, false, null, 0.0)
+	# Mauerkrone (Abdeckung), damit die Mauer nicht wie ein Klotz wirkt
+	var cap := BoxMesh.new()
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color("8d8a85")
+	cm.roughness = 0.7
+	cap.material = cm
+	var caps: Array = []
+	for xf: Transform3D in _fill_xf:
+		var hy: float = xf.basis.get_scale().y
+		caps.append(Transform3D(xf.basis.orthonormalized() * Basis.from_scale(Vector3(4.45, 0.18, 0.8)), xf.origin + Vector3(0, hy * 0.5 + 0.05, 0)))
+	Props.multi(race, cap, caps, true, "dressing")
+	if OS.get_environment("DBG") != "":
+		print("Füllmauern ", _fill_xf.size())
 
 
 ## Ein Haus an die Bauflucht setzen, gibt die belegte Länge zurück
@@ -280,11 +441,19 @@ func _house(pth: Track, i: int, side: float, w: float) -> float:
 				fits = true
 				break
 	if not fits:
+		_fill_wall(pth, i, n, f, w)
 		return 4.0
 	placed.append([c, r])
 	var yaw := _yaw(pth, i) + rot + (PI if side < 0.0 else 0.0)
 	var scl := (Vector3(sa, 1.0, sd) if rot == 0.0 else Vector3(sd, 1.0, sa)) * float(pick[2])
-	_add_batch(pick[0], pick[1], _xf(c, pth.H[i] - 0.3, yaw, scl))
+	# Fußhöhe: Straße, aber nie über dem Gelände (Haus neben einer Brücke/Rampe würde sonst schweben)
+	var gy: float = pth.H[i]
+	if S != null:
+		for a: float in [-0.5, 0.0, 0.5]:
+			for b: float in [-0.5, 0.5]:
+				var q: Vector2 = c + f * (a * along) + n * (b * depth)
+				gy = minf(gy, S.height(q.x, q.y))
+	_add_batch(pick[0], pick[1], _xf(c, gy - 0.3, yaw, scl))
 	return along + rng.randf_range(0.4, 2.5)
 
 
@@ -482,6 +651,7 @@ func _containers(pth: Track, i: int, side: float, w: float) -> float:
 
 # ---------- Häuser in zweiter und dritter Reihe (Stadtbild) ----------
 func _back_rows() -> void:
+	_tag = "back"
 	if S == null:
 		return
 	var city: bool = bname in ["altstadt", "stadt_nacht", "hauptstadt"]
@@ -533,7 +703,8 @@ func _street_lights() -> void:
 	lamp_mat.emission_enabled = true
 	lamp_mat.emission = Color("ffd9a0")
 	lamp_mat.emission_energy_multiplier = 6.0 if night else 0.6
-	var heads: Array = []
+	var head_mesh := BoxMesh.new()
+	head_mesh.size = Vector3(0.7, 0.12, 0.35)
 	for pth: Track in [T]:
 		var s := 6.0
 		var k := 0
@@ -558,27 +729,30 @@ func _street_lights() -> void:
 			var yaw := atan2(-to_road.y, to_road.x)
 			if bname == "autobahn":
 				c = pth.P[i] + n * (w + 0.6)
-			_add_batch("road", nm, _xf(c, pth.H[i], yaw))
-			var head := c + to_road * (2.1 if nm.ends_with("Single_Arm") else 0.0)
-			heads.append(Vector3(head.x, pth.H[i] + 8.2, head.y))
+			# eigene Knoten statt MultiMesh: Laternen kippen um, wenn man sie umfährt (Knock)
+			var kn := Knock.new()
+			kn.transform = _xf(c, pth.H[i], yaw)
+			kn.add_to_group("dressing")
+			var lm := MeshInstance3D.new()
+			lm.mesh = Props.mesh("road", nm)
+			kn.add_child(lm)
+			var arm := 2.1 if nm.ends_with("Single_Arm") else 0.0
+			var hd := MeshInstance3D.new()
+			hd.mesh = head_mesh
+			hd.material_override = lamp_mat
+			hd.position = Vector3(arm, 8.2, 0.0)
+			kn.add_child(hd)
 			if night and lights < MAX_LIGHTS and k % 2 == 0:
 				var l := OmniLight3D.new()
 				l.light_color = Color("ffd39a")
 				l.light_energy = 2.6
 				l.omni_range = 26.0
 				l.omni_attenuation = 1.2
-				l.position = Vector3(head.x, pth.H[i] + 7.5, head.y)
-				race.add_child(l)
+				l.position = Vector3(arm, 7.5, 0.0)
+				kn.add_child(l)
 				lights += 1
-	# leuchtende Lampenköpfe
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.7, 0.12, 0.35)
-	var xfs: Array = []
-	for h: Vector3 in heads:
-		xfs.append(Transform3D(Basis(), h))
-	var mmi := Props.multi(race, bm, xfs, false, "dressing")
-	if mmi != null:
-		mmi.material_override = lamp_mat
+			race.add_child(kn)
+			Solids.post(race, Vector3(c.x, pth.H[i], c.y), 0.3, 6.0, true, kn)
 
 
 # ---------- Autobahn: Schilderbrücken und Leitpfosten ----------
@@ -615,7 +789,14 @@ func _gantries() -> void:
 				var c2 := T.P[i2] + T.normal_at(i2) * side * (w + 1.0)
 				if Scenery.pit_zone(T, i2, side) or _on_other_road(T, c2, T.H[i2]):
 					continue
-				_add_batch("road", "RK_Edge_Marker_Post", _xf(c2, T.H[i2], _yaw(T, i2)))
+				var kp := Knock.new()
+				kp.transform = _xf(c2, T.H[i2], _yaw(T, i2))
+				kp.add_to_group("dressing")
+				var pm := MeshInstance3D.new()
+				pm.mesh = Props.mesh("road", "RK_Edge_Marker_Post")
+				kp.add_child(pm)
+				race.add_child(kp)
+				Solids.post(race, Vector3(c2.x, T.H[i2], c2.y), 0.15, 1.2, true, kp)
 
 
 # ---------- Hafen: Kräne, Kaimauer, Poller, Lichtmasten ----------
@@ -698,6 +879,7 @@ func _chalets() -> void:
 		mi.add_to_group("buildings_extra")
 		race.add_child(mi)
 		placed.append([c, r])
+		Solids.box(race, mi.mesh.get_aabb(), mi.transform)
 		got += 1
 
 
@@ -766,10 +948,59 @@ func _palms() -> void:
 # ---------- Abkürzungen: Scheune über Holzabschnitten, Sichtschutz an der Einfahrt ----------
 func _branches() -> void:
 	_garage_main()
+	if bname in ["stadt_nacht", "hauptstadt", "altstadt"]:
+		for b: Track in T.branches:
+			if not b.is_pit:
+				_aprons(b)
 	for b: Track in T.branches:
 		_barn_over(b)
 		_hide_entry(b)
 		_garage(b)
+
+
+## Gehweg-Streifen zwischen Fahrbahnkante und Wand der Abzweige in der Stadt: sonst sieht man
+## dort Gras oder Gruben (Hinterhof). Leicht unter der Fahrbahn, an Mündungen ausgespart.
+func _aprons(b: Track) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	for side: float in [-1.0, 1.0]:
+		for i in range(0, b.N - 1):
+			var j := i + 1
+			if b.GAP[i] or b.GAP[j] or b.in_warp(i):
+				continue
+			var wi: float = b.WL[i] if side < 0.0 else b.WR[i]
+			var wj: float = b.WL[j] if side < 0.0 else b.WR[j]
+			if wi <= b.hw + 0.3 or wj <= b.hw + 0.3:
+				continue
+			var ni := b.normal_at(i) * side
+			var nj := b.normal_at(j) * side
+			var oi: Vector2 = b.P[i] + ni * (wi + 0.4)
+			var oj: Vector2 = b.P[j] + nj * (wj + 0.4)
+			if _on_other_road(b, oi, b.H[i]) or _on_other_road(b, oj, b.H[j]):
+				continue
+			var a0 := Vector3(b.P[i].x + ni.x * (b.hw - 0.1), b.H[i] - 0.025, b.P[i].y + ni.y * (b.hw - 0.1))
+			var a1 := Vector3(b.P[j].x + nj.x * (b.hw - 0.1), b.H[j] - 0.025, b.P[j].y + nj.y * (b.hw - 0.1))
+			var c0 := Vector3(oi.x, b.H[i] - 0.025, oi.y)
+			var c1 := Vector3(oj.x, b.H[j] - 0.025, oj.y)
+			for v: Vector3 in [a0, a1, c1, a0, c1, c0]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(v.x, v.z) * 0.35)
+				st.add_vertex(v)
+			any = true
+	if not any:
+		return
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("a8a39b") if bname != "stadt_nacht" else Color("6f6c68")
+	if ResourceLoader.exists("res://assets/textures/concrete.jpg"):
+		m.albedo_texture = load("res://assets/textures/concrete.jpg")
+	m.roughness = 0.85
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.add_to_group("dressing")
+	race.add_child(mi)
 
 
 ## Tribünen mit Zuschauern an Start/Ziel und Box: gegenüber der Boxengasse und hinter ihr
@@ -785,6 +1016,30 @@ func _grandstands() -> void:
 				break
 	if made == 0:
 		_try_stand(fposmod(s0 + 140.0, T.L), -T.pit_side, 30.0, 6)
+	if bname == "hauptstadt":
+		_finale_stands()
+
+
+## Finale (Hauptstadt): Tribünen an Start/Ziel und rund um die Strecke, so viel Platz ist
+func _finale_stands() -> void:
+	var made := 0
+	# Start-Ziel-Bereich dicht: alle 40 m beidseitig vor und hinter der Linie
+	for ds: float in [-160.0, -120.0, -80.0, -40.0, 40.0, 80.0, 120.0]:
+		for side: float in [-1.0, 1.0]:
+			if _try_stand(fposmod(ds, T.L), side, 34.0, 9):
+				made += 1
+	# danach auf der ganzen Runde verteilt
+	var s := 200.0
+	while s < T.L - 200.0 and made < 22:
+		var i := T.idx_at(s)
+		if not (T.TUNNEL[i] or T.GAP[i] or T.in_warp(i) or T.BRIDGE[i]):
+			for side: float in [-1.0, 1.0]:
+				if _try_stand(s, side, 30.0, 7):
+					made += 1
+					break
+		s += 140.0
+	if OS.get_environment("DBG") != "":
+		print("Finale: Zusatztribünen ", made)
 
 
 func _try_stand(s: float, side: float, length: float, rows: int) -> bool:
@@ -799,7 +1054,7 @@ func _try_stand(s: float, side: float, length: float, rows: int) -> bool:
 		for a: float in [-0.5, -0.25, 0.0, 0.25, 0.5]:
 			for dd: float in [0.0, depth * 0.5, depth]:
 				var q: Vector2 = T.P[i] + f * (a * length) + n * (off + dd)
-				if road_dist(q) < 3.0 or not _free(q, 0.5, 0.0):
+				if road_dist(q) < 3.0 or road_clear(q) < 1.0 or not _free(q, 0.5, 0.0):
 					ok = false
 					break
 			if not ok:
@@ -985,6 +1240,8 @@ func _garage(b: Track) -> void:
 	bx.size = Vector3.ONE
 	bx.material = cm
 	Props.multi(race, bx, col_xf, true, "dressing")
+	for cx: Transform3D in col_xf:
+		Solids.box(race, bx.get_aabb(), cx, false, null, 0.0, 0.0)
 	# Licht im Erdgeschoss (Leuchtstreifen unter der Decke)
 	var lamp := StandardMaterial3D.new()
 	lamp.albedo_color = Color("eef4ff")
@@ -996,7 +1253,7 @@ func _garage(b: Track) -> void:
 		var i: int = ids[n]
 		for lv in GAR_LEVELS:
 			var p := _bp(b, i, Vector2(0.0, (lv + 1) * GAR_FLOOR - 0.42))
-			lamp_xf.append(Transform3D(Basis(Vector3.UP, -b.TA[i] + PI / 2.0).scaled(Vector3(2.4, 0.08, 0.25)), p))
+			lamp_xf.append(Transform3D(Basis(Vector3.UP, -b.TA[i] + PI / 2.0) * Basis.from_scale(Vector3(2.4, 0.08, 0.25)), p))
 	var lb := BoxMesh.new()
 	lb.size = Vector3.ONE
 	lb.material = lamp
@@ -1175,6 +1432,8 @@ func _garage_main() -> void:
 	cm.roughness = 0.9
 	bx.material = cm
 	Props.multi(race, bx, col_xf, true, "dressing")
+	for cx: Transform3D in col_xf:
+		Solids.box(race, bx.get_aabb(), cx, false, null, 0.0, 0.0)
 	var lamp := StandardMaterial3D.new()
 	lamp.albedo_color = Color("eef4ff")
 	lamp.emission_enabled = true
@@ -1299,6 +1558,7 @@ func _hide_entry(b: Track) -> void:
 					mi.transform = _xf(c + T.normal_at(i) * side * 2.0, y, yaw)
 					mi.add_to_group("dressing")
 					race.add_child(mi)
+					Solids.box(race, mi.mesh.get_aabb(), mi.transform)
 					placed.append([c, 5.0])
 				else:
 					_entry_trees(c, y)
@@ -1432,6 +1692,8 @@ func _container_deck() -> void:
 					var en: String = names[rng.randi() % names.size()]
 					_add_batch("port", en, _xf(c, H - 0.06, yaw + rng.randf_range(-0.02, 0.02)))
 				slot += 1
+				if _blocks_below(pth, c, Vector2(nrm.y, -nrm.x), H):
+					continue
 				var y := S.height(c.x, c.y) - 0.1
 				var guard := 0
 				while y < H - 1.0 and guard < 4:
@@ -1439,9 +1701,34 @@ func _container_deck() -> void:
 					var hgt := maxf(Props.size("port", nm).y, 2.5)
 					# oberste Lage bündig unter der Fahrbahn
 					var yy := minf(y, H - 0.06 - hgt)
-					_add_batch("port", nm, _xf(c, yy, yaw + rng.randf_range(-0.01, 0.01)))
+					var dxf := _xf(c, yy, yaw + rng.randf_range(-0.01, 0.01))
+					_add_batch("port", nm, dxf)
+					_nosolid[dxf.origin] = true   # trägt die Fahrbahn: kein fester Körper (Wände des Decks halten)
 					y = yy + hgt
 					guard += 1
+
+
+## Ragt ein 40-Fuß-Container (Mitte c, Längsachse f) in eine tiefere Fahrbahn (Containertunnel)?
+func _blocks_below(pth: Track, c: Vector2, f: Vector2, H: float) -> bool:
+	var n := Vector2(-f.y, f.x)
+	for o: Track in T.paths():
+		if o == pth:
+			continue
+		var nr: Array = o.nearest(c)
+		var j0: int = nr[0]
+		if o.P[j0].distance_to(c) > 40.0:
+			continue
+		for a in 7:
+			for b in 3:
+				var q := c + f * (6.4 * (a / 3.0 - 1.0)) + n * (1.4 * (b - 1))
+				var r: Array = o.nearest(q, j0)
+				var j: int = r[0]
+				if o.H[j] > H - 2.5:
+					continue
+				var keep := maxf(maxf(o.WL[j], o.WR[j]), o.hw) + 0.6
+				if q.distance_to(o.P[j]) < keep:
+					return true
+	return false
 
 
 ## Liegt c auf (oder direkt neben) einer anderen Fahrbahn in gleicher Höhe (Abzweig, Boxengasse)?

@@ -694,6 +694,19 @@ func _terrain_mat() -> ShaderMaterial:
 	return sm
 
 
+## Niedrigste andere Fahrbahn über c (mit ihrer Breite plus Rand), sonst sehr hoch
+func _road_above(pth: Track, c: Vector2, h: float) -> float:
+	var best := 1e9
+	for o: Track in T.paths():
+		if o == pth:
+			continue
+		var nr: Array = o.nearest(c)
+		var j: int = nr[0]
+		if o.H[j] > h + 2.0 and float(nr[1]) < maxf(maxf(o.WL[j], o.WR[j]), o.hw) + 4.0:
+			best = minf(best, o.H[j])
+	return best
+
+
 # ---------- Tunnel ----------
 ## Hafen-Tunnel: Gasse aus Containerstapeln (2 hoch) und Containerdach, wo keine andere Fahrbahn darüber liegt
 func _container_tunnel(pth: Track, ids: Array) -> void:
@@ -725,8 +738,12 @@ func _container_tunnel(pth: Track, ids: Array) -> void:
 				wall = w
 			var c := pth.P[i] + nrm * side * (maxf(w, wall + 0.15) + 1.25 + sag)
 			var y: float = pth.H[i]
+			var ceil_y := _road_above(pth, c, pth.H[i])
 			for lv in 2:
 				var nm: String = names[rng.randi() % names.size()]
+				# nicht durch eine darüberliegende Fahrbahn (Deck) stoßen
+				if y + maxf(Props.size("port", nm).y, 2.6) > ceil_y - 0.1:
+					break
 				if not batches.has(nm):
 					batches[nm] = []
 				batches[nm].append(Transform3D(Basis(Vector3.UP, yaw), Vector3(c.x, y, c.y)))
@@ -746,6 +763,8 @@ func _container_tunnel(pth: Track, ids: Array) -> void:
 			var mm := Props.multi(parent, mesh, batches[nm], true, "dressing", 400.0)
 			if mm:
 				mm.add_to_group("tunnel")
+			for cxf: Transform3D in batches[nm]:
+				Solids.box(parent, mesh.get_aabb(), cxf)
 
 
 ## Liegt über diesem Punkt eine andere Fahrbahn (Brücke/Deck)? Dann kein Dach.
@@ -1244,10 +1263,14 @@ func _rocks_and_trees() -> void:
 		elif rocks > 0.0 and ((sl > 0.25 and r < 0.68 * rocks) or (d < 45.0 and r < 0.8 * rocks * 0.5)) and ni_ok(wx, wz):
 			var s := rng.randf_range(0.9, 3.0) * (2.0 if d > 60.0 else 1.0)
 			var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3))).scaled(Vector3.ONE * s), Vector3(wx, h - 0.45 * s, wz))
-			if rock_scene and d < 120.0 and rng.randf() < 0.12:
+			var big := rock_scene != null and d < 120.0 and rng.randf() < 0.12
+			if big:
 				big_rocks.append(xf)
 			else:
 				rock_xf[n % 4].append(xf)
+			# Felsen in Reichweite der Fahrbahn sind fest
+			if d < 60.0:
+				Solids.post(parent, Vector3(wx, h, wz), s * (1.4 if big else 0.85), s * 1.2)
 	for vi in 4:
 		if rock_xf[vi].is_empty():
 			continue
@@ -1292,6 +1315,8 @@ func _trees(items: Array, rng: RandomNumberGenerator) -> void:
 	for it: Array in items:
 		var pos: Vector3 = it[0]
 		var b := Basis(Vector3.UP, it[1])
+		if it[3] < 50.0:
+			Solids.post(parent, pos, 0.4, 6.0)
 		if kinds.is_empty() or it[3] > near_r:
 			var s: float = it[2] * 1.2
 			far_xf.append(Transform3D(b.scaled(Vector3(s, s * rng.randf_range(0.9, 1.25), s)), pos))

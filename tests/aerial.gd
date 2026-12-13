@@ -7,12 +7,14 @@ func _ready() -> void:
 	var at := -1.0
 	var back := 30.0
 	var up := 9.0
+	var xz := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--aerial="): out = a.substr(9)
 		if a.begins_with("--view="): view = int(a.substr(7))
 		if a.begins_with("--at="): at = float(a.substr(5))
 		if a.begins_with("--back="): back = float(a.substr(7))
 		if a.begins_with("--up="): up = float(a.substr(5))
+		if a.begins_with("--xz="): xz = a.substr(5)
 	race = load("res://scenes/race.tscn").instantiate()
 	add_child(race)
 	await get_tree().create_timer(1.5).timeout
@@ -32,6 +34,15 @@ func _ready() -> void:
 		var pb := T.P[ib]
 		cam.position = Vector3(pb.x, T.H[ib] + up, pb.y)
 		cam.look_at(Vector3(p0.x, T.H[i0], p0.y))
+	if xz != "":
+		# --xz=x,z,höhe: schräg von Süden auf einen Weltpunkt
+		view = -1
+		var q := xz.split(",")
+		var tx := q[0].to_float()
+		var tz := q[1].to_float()
+		var hh := q[2].to_float() if q.size() > 2 else 60.0
+		cam.position = Vector3(tx, hh, tz + hh * 0.6)
+		cam.look_at(Vector3(tx, 0, tz))
 	match view:
 		-1:
 			pass
