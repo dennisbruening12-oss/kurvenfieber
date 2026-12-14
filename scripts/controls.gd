@@ -159,3 +159,38 @@ static func label(b: Dictionary) -> String:
 					return "Rechter Stick " + ("↓" if v > 0 else "↑")
 			return "Achse %d" % a
 	return "–"
+
+
+## Splitscreen: Stärke einer Aktion (0..1) nur für ein Gerät ("kbm" = Tastatur, "pad:N" = Controller N)
+static func strength(action: String, dev: String) -> float:
+	var binds: Dictionary = Game.binds
+	var dz := 0.15
+	for a in ACTIONS:
+		if a[0] == action:
+			dz = a[2]
+	var best := 0.0
+	if dev == "kbm":
+		for b in binds.get("key", {}).get(action, []):
+			if b is Dictionary and b.get("t", "") == "key" and Input.is_physical_key_pressed(int(b["c"])):
+				best = 1.0
+		return best
+	var pad := dev.substr(4).to_int() if dev.begins_with("pad:") else 0
+	for b in binds.get("pad", {}).get(action, []):
+		if not (b is Dictionary) or b.is_empty():
+			continue
+		if b["t"] == "btn" and Input.is_joy_button_pressed(pad, int(b["c"])):
+			best = 1.0
+		elif b["t"] == "axis":
+			var v := Input.get_joy_axis(pad, int(b["c"])) * float(b["v"])
+			if v > dz:
+				best = maxf(best, clampf((v - dz) / (1.0 - dz), 0.0, 1.0))
+	return best
+
+
+static func pressed(action: String, dev: String) -> bool:
+	return strength(action, dev) > 0.5
+
+
+## Controller-Nummer eines Geräts (-1 = Tastatur)
+static func pad_of(dev: String) -> int:
+	return dev.substr(4).to_int() if dev.begins_with("pad:") else -1

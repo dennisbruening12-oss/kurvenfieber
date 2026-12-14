@@ -195,7 +195,7 @@ func _fill_players() -> void:
 		var p: Dictionary = Game.players[i]
 		players_box.add_child(PlayerSelect.chip(i, p))
 	if Game.players.size() > 1:
-		note.text = "Geteilter Bildschirm im Rennen folgt im nächsten Schritt. Bis dahin fährt Spieler 1, die anderen sind schon gespeichert."
+		note.text = "Geteilter Bildschirm: jeder fährt mit seinem eigenen Controller. Credits und Belohnungen bekommt Spieler 1."
 	elif mode == "story":
 		note.text = "Story: 1 Spieler"
 	else:

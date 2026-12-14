@@ -98,7 +98,7 @@ const VEH_PRICES := [0, 8000, 15000, 15000, 15000, 12000, 25000]   # Shop: "für
 const SKIN_PRICES := [300, 750, 1500, 3000]
 const BOX_BUNDLE := [3, 1100]   # 3 Loot-Boxen zum Paketpreis
 ## Lokaler Mehrspieler (Spielerauswahl im Menü): [{dev: "pad:0"|"kbm", name, vehicle, color}]
-## Splitscreen im Rennen folgt; bis dahin fährt Spieler 1.
+## Im Rennen: Splitscreen (race.gd _setup_split), Gäste fahren die Autos von Spieler 1.
 var players: Array = []
 ## Skins pro Fahrzeug: "Fahrzeugindex" -> {lack, reifen, spur}; equipped = Satz des aktiven Fahrzeugs
 var equipped_by: Dictionary = {}
@@ -279,6 +279,11 @@ func _ready() -> void:
 			shot_path = a.split("=")[1]
 		elif a.begins_with("--bots="):
 			bots = a.split("=")[1].to_int()
+		elif a.begins_with("--players="):
+			# nur Tests: Splitscreen mit n Spielern (Tastatur + Controller 0..2)
+			players.clear()
+			for j in clampi(a.split("=")[1].to_int(), 1, 4):
+				players.append({"dev": ["kbm", "pad:0", "pad:1", "pad:2"][j], "name": "P%d" % (j + 1), "vehicle": [0, 2, 4, 6][j], "color": j})
 		elif a.begins_with("--laps="):
 			laps = a.split("=")[1].to_int()
 		elif a.begins_with("--track="):
