@@ -584,8 +584,8 @@ func show_results() -> void:
 		res_title.text = "Online · %s · %s" % [race.T.title, head]
 		cup_title.text = ""
 		_clear(cup_grid)
-		res_mode = "lobby"
-		res_first.text = "Zurück zur Lobby"
+		res_mode = "ceremony" if ord.size() > 1 else "lobby"
+		res_first.text = "Zur Siegerehrung" if ord.size() > 1 else "Zurück zur Lobby"
 		res_menu.text = "Online-Spiel verlassen"
 	if Game.last_credits > 0:
 		res_title.text += "  ·  +%d Credits" % Game.last_credits
@@ -762,7 +762,10 @@ func _res_primary() -> void:
 			for k in race.rank_order():
 				ord.append(k.i)
 			_run_ceremony(ord, race.T.title, func() -> void:
-				if Game.is_story():
+				if race.online:
+					res_mode = "lobby"
+					res_first.text = "Zurück zur Lobby"
+				elif Game.is_story():
 					res_mode = "story"
 					res_first.text = "Weiter zur Story"
 				else:

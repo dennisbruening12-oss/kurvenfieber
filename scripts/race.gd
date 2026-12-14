@@ -3749,8 +3749,8 @@ func client_phase(ph: String) -> void:
 
 
 func client_state(st: String) -> void:
-	if st == "done" and not awarded:
-		return   # Endstand kommt als zuverlässiges Ereignis
+	if (st == "done" and not awarded) or st == "ceremony" or state == "ceremony":
+		return   # Endstand kommt als zuverlässiges Ereignis, Siegerehrung zeigt jeder selbst
 	state = st
 
 
@@ -3909,7 +3909,7 @@ func _setup_split() -> void:
 func _split_layout() -> void:
 	if views.is_empty():
 		return
-	var full := state in ["loading", "preview"]
+	var full := state in ["loading", "preview", "ceremony"]
 	var sz := get_viewport().get_visible_rect().size
 	var rects: Array[Rect2] = []
 	if views.size() == 2:
@@ -3935,7 +3935,7 @@ var _split_full := true
 func _split_tick() -> void:
 	if views.is_empty():
 		return
-	var full := state in ["loading", "preview"]
+	var full := state in ["loading", "preview", "ceremony"]
 	if full != _split_full:
 		_split_layout()
 	for v in views:
