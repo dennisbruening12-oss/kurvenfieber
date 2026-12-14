@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://wetn31w2fmux"
-path="res://.godot/imported/crate_scifi_Crate_SciFi_Metallic-Crate_SciFi_Roughness.webp-feeba85f2faaf52013ca892a89e60398.ctex"
+path.s3tc="res://.godot/imported/crate_scifi_Crate_SciFi_Metallic-Crate_SciFi_Roughness.webp-feeba85f2faaf52013ca892a89e60398.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b2680a6fc5b026002a68963eadae3cdb"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/menu/loot/crate_scifi_Crate_SciFi_Metallic-Crate_SciFi_Roughness.webp"
-dest_files=["res://.godot/imported/crate_scifi_Crate_SciFi_Metallic-Crate_SciFi_Roughness.webp-feeba85f2faaf52013ca892a89e60398.ctex"]
+dest_files=["res://.godot/imported/crate_scifi_Crate_SciFi_Metallic-Crate_SciFi_Roughness.webp-feeba85f2faaf52013ca892a89e60398.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
