@@ -113,6 +113,9 @@ func _icon(k: String, c: Vector2, s: float) -> void:
 			_text("C", c + Vector2(0, -s * 0.03), s * 0.4, Color("8a5a00"))
 		"person":
 			_person(c, s, col)
+		"players":
+			_person(c + Vector2(s * 0.2, s * 0.02), s * 0.85, Color(col, col.a * 0.6))
+			_person(c - Vector2(s * 0.16, 0), s, col)
 		"lock":
 			draw_arc(c + Vector2(0, -s * 0.08), s * 0.2, PI, TAU, 20, col, w, true)
 			draw_line(c + Vector2(-s * 0.2, -s * 0.08), c + Vector2(-s * 0.2, s * 0.02), col, w)

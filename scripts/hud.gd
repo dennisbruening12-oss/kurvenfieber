@@ -35,7 +35,12 @@ var gift_list: VBoxContainer
 var gift_ok: Button
 var cup_title: Label
 var cup_grid: GridContainer
-var res_mode := "again"   # again, next, final, newcup
+var res_mode := "again"
+var res_menu: Button
+var quali_p: Control
+var quali_sub: Label
+var quali_grid: GridContainer
+var quali_info: Label   # again, next, final, newcup
 
 const DARK := Color(0.04, 0.08, 0.055, 0.78)
 
@@ -344,9 +349,22 @@ func _ready() -> void:
 	pause_p = _overlay(root)
 	var pv := _menu_box(pause_p, "Pause")
 	pause_first = _btn(pv, "Weiter", resume)
-	_btn(pv, "Neu starten", restart)
+	var rs := _btn(pv, "Neu starten", restart)
+	rs.visible = not race.online
 	_btn(pv, "Vollbild an/aus", Game.toggle_fullscreen)
-	_btn(pv, "Zum Hauptmenü", to_menu)
+	_btn(pv, "Online-Spiel verlassen" if race.online else "Zum Hauptmenü", leave_online if race.online else to_menu)
+
+	# Qualifying-Ergebnis
+	quali_p = _overlay(root)
+	var qv := _menu_box(quali_p, "Qualifying")
+	quali_sub = Game.label("", 28, Color.WHITE, 0)
+	qv.add_child(quali_sub)
+	quali_grid = GridContainer.new()
+	quali_grid.columns = 3
+	quali_grid.add_theme_constant_override("h_separation", 40)
+	qv.add_child(quali_grid)
+	quali_info = Game.label("", 26, Game.YEL, 0)
+	qv.add_child(quali_info)
 
 	# Ergebnis
 	res_p = _overlay(root)
@@ -363,7 +381,7 @@ func _ready() -> void:
 	cup_grid.add_theme_constant_override("h_separation", 36)
 	rv.add_child(cup_grid)
 	res_first = _btn(rv, "Nochmal", _res_primary)
-	_btn(rv, "Zum Hauptmenü", to_menu)
+	res_menu = _btn(rv, "Zum Hauptmenü", leave_online if race.online else to_menu)
 
 
 func _panel(parent: Control) -> PanelContainer:
@@ -420,12 +438,16 @@ func _btn(parent: Control, txt: String, cb: Callable) -> Button:
 func _unhandled_input(e: InputEvent) -> void:
 	if race != null and race.note_box != null:
 		return
+	if quali_p.visible and not race.online and (e.is_action_pressed("ui_accept") or e.is_action_pressed("item")):
+		race.quali_wait = 0.0   # offline: Quali-Ergebnis wegdrücken
+		get_viewport().set_input_as_handled()
+		return
 	if e.is_action_pressed("pause"):
 		if pause_p.visible:
 			resume()
 		elif race.state == "count" or race.state == "race":
 			pause_p.visible = true
-			get_tree().paused = true
+			get_tree().paused = not race.online   # online läuft das Rennen weiter
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			pause_first.grab_focus()
 		get_viewport().set_input_as_handled()
@@ -448,6 +470,45 @@ func restart() -> void:
 func to_menu() -> void:
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+
+## Online: Sitzung verlassen und ins Menü
+func leave_online() -> void:
+	Net.leave()
+	Game.session = {}
+	Game.menu_return = "online"
+	to_menu()
+
+
+## Online: zurück in die Lobby (Verbindung bleibt)
+func to_lobby() -> void:
+	Game.session = {}
+	Game.menu_return = "netlobby"
+	Net.update_me({"ready": false})
+	to_menu()
+
+
+func show_quali() -> void:
+	_clear(quali_grid)
+	for h in ["Startplatz", "Fahrer", "Rundenzeit"]:
+		quali_grid.add_child(Game.label(h, 24, Color("9fc2a8"), 0))
+	for i in race.quali_res.size():
+		var e: Array = race.quali_res[i]
+		var k = race.karts[int(e[0])]
+		var col := Game.YEL if k == race.me else Color.WHITE
+		quali_grid.add_child(Game.label(str(i + 1), 28, col, 0))
+		quali_grid.add_child(Game.label(k.nick, 28, col, 0))
+		quali_grid.add_child(Game.label(race.fmt(float(e[1])) if float(e[1]) < 900.0 else "keine Zeit", 28, col, 0))
+	var mine := 0
+	for i in race.quali_res.size():
+		if int(race.quali_res[i][0]) == race.me.i:
+			mine = i + 1
+	quali_sub.text = "%s · Du startest von Platz %d" % [race.T.title, mine]
+	quali_p.visible = true
+
+
+func hide_quali() -> void:
+	quali_p.visible = false
 
 
 func show_results() -> void:
@@ -505,6 +566,13 @@ func show_results() -> void:
 		else:
 			res_mode = "again"
 			res_first.text = "Nochmal"
+	if race.online:
+		res_title.text = "Online · %s · %s" % [race.T.title, head]
+		cup_title.text = ""
+		_clear(cup_grid)
+		res_mode = "lobby"
+		res_first.text = "Zurück zur Lobby"
+		res_menu.text = "Online-Spiel verlassen"
 	if Game.last_credits > 0:
 		res_title.text += "  ·  +%d Credits" % Game.last_credits
 	res_p.visible = true
@@ -730,6 +798,8 @@ func _res_primary() -> void:
 			restart()
 		"menu":
 			to_menu()
+		"lobby":
+			to_lobby()
 		"story":
 			get_tree().paused = false
 			Game.story_phase = "out"
@@ -762,11 +832,13 @@ func _process(_d: float) -> void:
 	var me = race.me
 	var laps: int = race.laps
 	lap_l.text = "Runde %d/%d" % [clampi(me.lap, 1, laps), laps]
-	pos_l.visible = race.karts.size() > 1
+	if race.phase == "quali":
+		lap_l.text = "Qualifying"
+	pos_l.visible = race.karts.size() > 1 and race.phase != "quali"
 	pos_l.text = "Platz %d von %d" % [race.rank_order().find(me) + 1, race.karts.size()]
 	time_l.text = "Zeit  " + race.fmt(race.t)
 	best_l.text = "Beste  " + race.fmt(me.best)
-	stop_l.visible = laps >= 2
+	stop_l.visible = laps >= 2 and race.phase != "quali"
 	stop_l.text = "Pflichtstopp: erledigt" if me.stops > 0 else "Pflichtstopp: offen"
 	stop_l.add_theme_color_override("font_color", Game.GRN if me.stops > 0 else Color("ffb3a6"))
 	_item_display(me)
@@ -782,6 +854,16 @@ func _process(_d: float) -> void:
 	wrong_l.visible = me.wrong_t > 1.2 and race.state == "race" and blink
 	if race.state == "count":
 		msg_l.text = (("Rennen %d/%d · " % [Game.cup_idx + 1, Game.cup_tracks().size()]) if Game.is_cup() else "") + race.T.title + " · %d Runden" % laps
+		if race.phase == "quali":
+			msg_l.text = race.T.title + " · Qualifying: eine Runde, keine Gadgets"
+	if race.state == "wait":
+		msg_l.text = "Warte auf die anderen Spieler …"
+	if quali_p.visible:
+		quali_info.text = ("Rennen startet in %d s" % ceili(maxf(0.0, race.quali_wait))) + ("" if race.online else "  ·  %s = sofort los" % Game.bind_name("item"))
+	if race.online and me.done and race.state == "race" and race.phase == "race" and race.end_t >= 0.0:
+		msg_l.text = "Im Ziel! Warte auf die anderen: noch %d s" % ceili(maxf(0.0, race.ONLINE_END_WAIT - race.end_t))
+	elif race.phase == "quali" and me.done and race.state == "race":
+		msg_l.text = "Quali-Zeit %s · warte auf die anderen" % race.fmt(me.qtime)
 	if me.slip_t > 0.05 and msg_l.text == "":
 		msg_l.text = "Windschatten " + "▮".repeat(int(me.slip_t / race.SLIP_TIME * 5.0) + 1)
 	if me.strand > 0.0:

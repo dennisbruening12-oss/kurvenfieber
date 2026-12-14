@@ -56,23 +56,26 @@ func build() -> void:
 		h.add_child(MenuUI.lbl(r[1], 19, MenuUI.ORANGE_HI, "b"))
 		cv.add_child(h)
 	# Drei Karten
-	var row := MenuUI.hbox(28)
+	var row := MenuUI.hbox(26)
 	row.position = Vector2(92, 326)
 	add_child(row)
 	var defs := [
+		["MIT FREUNDEN", "Private Lobby · jeder an seinem PC", "tracks/2", MenuUI.GREEN, "friends"],
 		["CASUAL", "Einzelrennen · Gesamtrennen · Chaos · Cup", "tracks/4", MenuUI.BLUE, "casual"],
 		["RANKED", "1 gegen 1 · Standard · nur allein", "tracks/7", MenuUI.ORANGE, "ranked"],
 		["RENNTURNIERE", "Alle 2 Stunden · 10 Fahrer · K.-o.", "tracks/9", MenuUI.GOLD, "tour"],
 	]
 	for d in defs:
-		var t := MenuTile.make(Vector2(560, 530), d[0], d[1], d[3])
+		var t := MenuTile.make(Vector2(416, 530), d[0], d[1], d[3])
 		t.set_image(MenuUI.load_tex("res://assets/ui/%s.jpg" % d[2]))
 		t.img.modulate = Color(0.72, 0.74, 0.8)
-		t.title_l.add_theme_font_size_override("font_size", 54)
-		var icon: String = {"casual": "globe", "ranked": "ranked", "tour": "trophy"}[d[4]]
+		t.title_l.add_theme_font_size_override("font_size", 44)
+		var icon: String = {"friends": "players", "casual": "globe", "ranked": "ranked", "tour": "trophy"}[d[4]]
 		t.set_glyph(icon, Color(1, 1, 1, 0.92), 0.26)
 		if d[4] == "ranked":
 			t.add_badge("SOLO", MenuUI.ORANGE)
+		if d[4] == "friends":
+			t.add_badge("SPIELBAR", MenuUI.GREEN)
 		if d[4] == "tour":
 			t.add_badge(Game.RANKS[Game.tour_tier].to_upper() + "-TURNIER", Color(Game.RANK_COLS[Game.tour_tier]))
 			tour_badge = MenuUI.lbl("", 22, MenuUI.TEXT, "b")
@@ -85,6 +88,8 @@ func build() -> void:
 			MenuUI.sfx(t, "ok")
 			if key == "tour":
 				m.open("tournament")
+			elif key == "friends":
+				m.open("netlobby")
 			else:
 				m.open("online_modes", key))
 		track_focus(t)
@@ -97,7 +102,7 @@ func build() -> void:
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dot.add_theme_stylebox_override("panel", MenuUI.box(MenuUI.ORANGE_HI, 6, 0, Color.TRANSPARENT, 0))
 	st.add_child(dot)
-	st.add_child(MenuUI.lbl("Vorschau: Die Online-Server kommen später. Suche und Startraum laufen hier mit Bots als Probe.", 19, MenuUI.MUTED, "s"))
+	st.add_child(MenuUI.lbl("Mit Freunden: echtes Online-Spiel per Direktverbindung. Casual, Ranked und Turniere sind noch Vorschau (Server kommen mit Steam).", 19, MenuUI.MUTED, "s"))
 	add_child(st)
 
 

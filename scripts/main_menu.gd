@@ -15,6 +15,7 @@ const PAGES := {
 	"online_modes": "res://scripts/menu/page_online_modes.gd",
 	"tournament": "res://scripts/menu/page_tournament.gd",
 	"lobby": "res://scripts/menu/page_lobby.gd",
+	"netlobby": "res://scripts/menu/page_netlobby.gd",
 	"garage": "res://scripts/menu/page_garage.gd",
 	"tune": "res://scripts/menu/page_tune.gd",
 	"skins": "res://scripts/menu/page_skins.gd",
@@ -77,6 +78,14 @@ func _ready() -> void:
 		open("main", null, false)
 		open("local")
 		open("story")
+		_skip_title()
+	elif Game.menu_return == "netlobby" or Game.menu_return == "online":   # zurück aus einem Online-Rennen
+		var to := Game.menu_return
+		Game.menu_return = ""
+		open("main", null, false)
+		open("online")
+		if to == "netlobby" and Net.active:
+			open("netlobby")
 		_skip_title()
 	elif not Game.intro_shown and test == "":
 		_show_title_screen()
@@ -607,6 +616,11 @@ func _test_shot(spec: String) -> void:
 			if id == "tournament":
 				open("online")
 			open(id, a)
+		"netlobby":
+			open("online")
+			if a == "host":
+				Net.host()
+			open("netlobby")
 		"online_modes":
 			open("online")
 			open("online_modes", a if a != null else "casual")
