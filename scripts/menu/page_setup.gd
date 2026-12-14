@@ -122,6 +122,8 @@ func _build_rows() -> void:
 		rows.append(MenuRow.option("Renndauer", ["Kurz", "Normal", "Lang"], func() -> int: return Game.laps_adj + 1, func(i: int) -> void:
 			Game.laps_adj = i - 1
 			_refresh_card(), w))
+	if mode == "single" or mode == "cup":
+		rows.append(MenuRow.option("Qualifying", ["Aus", "An"], func() -> int: return 1 if Game.quali else 0, func(i: int) -> void: Game.quali = i == 1, w))
 	if mode != "time":
 		rows.append(MenuRow.option("Gegner-Stärke", ["Einfach", "Normal", "Schwer", "Hardcore"], func() -> int: return Game.difficulty, func(i: int) -> void: Game.difficulty = i, w))
 	if mode != "story":
@@ -193,7 +195,7 @@ func _fill_players() -> void:
 		var p: Dictionary = Game.players[i]
 		players_box.add_child(PlayerSelect.chip(i, p))
 	if Game.players.size() > 1:
-		note.text = "Geteilter Bildschirm im Rennen folgt im nächsten Schritt. Bis dahin fährt Spieler 1, die anderen sind schon gespeichert."
+		note.text = "Geteilter Bildschirm: jeder fährt mit seinem eigenen Controller. Credits und Belohnungen bekommt Spieler 1."
 	elif mode == "story":
 		note.text = "Story: 1 Spieler"
 	else:

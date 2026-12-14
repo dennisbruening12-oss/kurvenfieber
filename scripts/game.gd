@@ -98,12 +98,23 @@ const VEH_PRICES := [0, 8000, 15000, 15000, 15000, 12000, 25000]   # Shop: "für
 const SKIN_PRICES := [300, 750, 1500, 3000]
 const BOX_BUNDLE := [3, 1100]   # 3 Loot-Boxen zum Paketpreis
 ## Lokaler Mehrspieler (Spielerauswahl im Menü): [{dev: "pad:0"|"kbm", name, vehicle, color}]
-## Splitscreen im Rennen folgt; bis dahin fährt Spieler 1.
+## Im Rennen: Splitscreen (race.gd _setup_split), Gäste fahren die Autos von Spieler 1.
 var players: Array = []
 ## Skins pro Fahrzeug: "Fahrzeugindex" -> {lack, reifen, spur}; equipped = Satz des aktiven Fahrzeugs
 var equipped_by: Dictionary = {}
 ## Belohnungen aus dem letzten Rennen/Cup für das Geschenk-Fenster: [{kind, id, text}]
 var rewards: Array = []
+## Qualifying vor Einzelrennen und Cup-Rennen (allein, 1 Runde, ohne Gadgets; Zeit = Startplatz)
+var quali := true
+## Online: zuletzt eingegebene Host-Adresse
+var last_ip := ""
+## Online-Rennen: vom Host verteilte Sitzung (leer = Offline-Rennen)
+## {track, laps, weather, diff, seed, quali, roster: [{name, veh, col, skin, upg, peer, bot}], grid: [Kart-Index …]}
+var session: Dictionary = {}
+
+
+func is_online() -> bool:
+	return not session.is_empty()
 
 
 func owns_vehicle(i: int) -> bool:
@@ -268,6 +279,11 @@ func _ready() -> void:
 			shot_path = a.split("=")[1]
 		elif a.begins_with("--bots="):
 			bots = a.split("=")[1].to_int()
+		elif a.begins_with("--players="):
+			# nur Tests: Splitscreen mit n Spielern (Tastatur + Controller 0..2)
+			players.clear()
+			for j in clampi(a.split("=")[1].to_int(), 1, 4):
+				players.append({"dev": ["kbm", "pad:0", "pad:1", "pad:2"][j], "name": "P%d" % (j + 1), "vehicle": [0, 2, 4, 6][j], "color": j})
 		elif a.begins_with("--laps="):
 			laps = a.split("=")[1].to_int()
 		elif a.begins_with("--track="):
@@ -703,6 +719,8 @@ func save_settings() -> void:
 	c.set_value("profile", "boxes", loot_boxes)
 	c.set_value("profile", "titles", titles_unlocked)
 	c.set_value("online", "tour_tier", tour_tier)
+	c.set_value("online", "last_ip", last_ip)
+	c.set_value("race", "quali", quali)
 	c.save(SAVE_PATH)
 
 
@@ -757,6 +775,8 @@ func load_settings() -> void:
 		loot_boxes = int(c.get_value("profile", "boxes", loot_boxes))
 		titles_unlocked = c.get_value("profile", "titles", titles_unlocked)
 		tour_tier = clampi(int(c.get_value("online", "tour_tier", 0)), 0, RANKS.size() - 1)
+		last_ip = str(c.get_value("online", "last_ip", ""))
+		quali = bool(c.get_value("race", "quali", true))
 		for id in inventory.duplicate():
 			if Skins.get_skin(id).is_empty():
 				inventory.erase(id)

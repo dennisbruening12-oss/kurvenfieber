@@ -76,6 +76,21 @@ Menü einzeln testen (ohne Rennen): Projekt in Godot öffnen und `scenes/main_me
 - **Gadgets** aus den Überraschungsboxen: Funkenrakete (leicht zielsuchend, stößt weg), Ölfleck, Haftmine, Schockwelle (stößt alle in der Nähe weg, auch von der Brücke), Turbo, Dreifach-Turbo, Schild. Wer hinten liegt, bekommt eher Angriff und Turbo.
 - **KI-Gegner** fahren Ideallinie mit Abweichung, nutzen Gadgets, fahren selbst an die Box.
 
+## 0.8: Online mit Freunden + Qualifying
+
+- **Online mit Freunden** (Hauptmenü → Online → Mit Freunden): jeder an seinem PC, Direktverbindung
+  (am einfachsten über Radmin VPN). Anleitung für Spieler: [ONLINE_ANLEITUNG.md](ONLINE_ANLEITUNG.md).
+  Der Gastgeber rechnet das Rennen, die anderen schicken Eingaben und bekommen 30 Zustände pro Sekunde.
+  Code: `scripts/net.gd` (Autoload `Net`, Lobby/RPCs, später durch Steam ersetzbar), `scripts/race_net.gd`
+  (Snapshots, Interpolation), `scripts/menu/page_netlobby.gd` (Lobby).
+- **Qualifying** (Einzelrennen/Cup, Einstellung „Qualifying“; online in der Lobby): allein, 1 Runde,
+  keine Gadgets, kein Sprit; Bots fahren unsichtbar mit. Rundenzeit = Startplatz.
+- Tests:
+  - `godot --headless --path . res://scenes/race.tscn -- --autopilot --autotest=330 --bots=3 --quali` (mit LAPLOG=1)
+  - Zwei Instanzen: `NETLOG=1 NETQUIT=1 godot --headless --path . res://tests/net_test.tscn -- --nethost --autopilot`
+    und `NETLOG=1 NETQUIT=1 godot --headless --path . res://tests/net_test.tscn -- --netjoin=127.0.0.1 --autopilot`
+    (NETFAKEINPUT=1 beim Client prüft echte Eingaben, NETLAPS/NETQUALI steuern Runden/Quali).
+
 ## Grafik und Sound (Test-Assets)
 
 - Neues Licht mit Spiegelungen, Kontaktschatten, Leuchten und Dunst. Himmel und Sonne passen sich jeder Strecke an.

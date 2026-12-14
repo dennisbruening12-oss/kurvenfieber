@@ -164,6 +164,10 @@ class Kart:
 	var in_warp := false
 	var wcam := Transform3D()   # Kamera-Lage im Sonderabschnitt (der Fahrbahn entlang dahinter)
 	var prev_use := false
+	var human := false    # Mensch (lokal oder online), nicht Bot
+	var peer := 0         # Online: Netzwerk-ID des Spielers (0 = Bot oder offline)
+	var dev := ""         # Splitscreen: Eingabegerät ("kbm", "pad:N"; leer = alle)
+	var qtime := -1.0     # Qualifying: Rundenzeit (-1 = keine)
 	var node: Node3D
 	var shield_n: Node3D
 	var flame_n: Node3D
@@ -174,6 +178,7 @@ class Kart:
 
 
 class Shot:
+	var nid := 0
 	var kind := "rakete"
 	var tgt: Kart          # Jagdrakete: Ziel (Führender)
 	var s := 0.0           # Jagdrakete: Position auf der Strecke
@@ -187,6 +192,7 @@ class Shot:
 
 
 class Oil:
+	var nid := 0
 	var kind := "oel"
 	var a := 0.0
 	var pos := Vector2.ZERO
@@ -255,6 +261,29 @@ var sperr_lap := 0          # Runde, in der Sperren auf Abzweigen (Poller) stehe
 var sperr_nodes: Array[Node3D] = []
 var sperr_said := -1
 const FLOOD_TIME := 6.0
+## Qualifying und Online (13.12.)
+var phase := "race"        # "quali" (allein, 1 Runde, ohne Gadgets) oder "race"
+var race_laps := 0         # Rundenzahl des eigentlichen Rennens (während der Quali steht laps auf 1)
+var race_fr := 0.0
+var grid: Array = []       # Startaufstellung: Kart-Indizes, Pole zuerst (leer = Reihenfolge der Fahrerliste)
+var roster: Array = []     # Fahrer: {name, veh, col, skin, upg, peer, bot, auto}
+var my_i := 0              # Index des eigenen Karts
+var quali_wait := 0.0      # Pause zwischen Quali-Ergebnis und Rennstart
+var quali_res: Array = []  # [[Kart-Index, Zeit], …] sortiert
+var online := false
+## Splitscreen: je lokalem Spieler {k, cam, yaw, pos, look, dev, box (SubViewportContainer), vp, hud}; leer = 1 Spieler
+var views: Array = []
+var split_layer: CanvasLayer
+var net_host := false
+var net_client := false
+var rnet: RaceNet
+var all_paths: Array[Track] = []
+var next_nid := 1
+var fx_out: Array = []     # Host: Effekte für den nächsten Snapshot
+var wait_t := 0.0          # Online: Warten auf das Laden der anderen
+var end_t := -1.0          # Online: Zeit seit dem ersten Zieleinlauf (Rest-Countdown)
+const ONLINE_END_WAIT := 45.0
+const QUALI_WAIT := 10.0
 
 
 ## Fehler-Markierung (08.12., für Dennis' Tests): F8 oder Touchpad-Klick merkt sich die Stelle.
@@ -357,12 +386,12 @@ func _warp_node(k: Kart) -> void:
 	var yaw := ad(k.ra, atan2(f.y, f.x))
 	k.wxf = xf
 	k.in_warp = true
-	if k == me and str(w["kind"]) == "tube":
+	if k.human and str(w["kind"]) == "tube":
 		# Röhre: Achse gerade, Kamera einfach hinter dem Auto in dessen Drehlage
 		# (hinten wäre die Stufen-Drehung der Röhre schon eine Vierteldrehung anders)
 		var cb := xf.basis * Basis(Vector3.UP, -yaw * 0.6)
 		k.wcam = Transform3D(cb, xf.origin - cb.x * CAM_BACK + cb.y * CAM_UP)
-	elif k == me:
+	elif k.human:
 		var uc := rel.dot(f) - CAM_BACK
 		var xc := Track.warp_xf(w, maxf(0.0, uc), rel.dot(w["n"]) * 0.6, 0.0, k.wroll)
 		xc.origin += xc.basis.x * minf(0.0, uc) + xc.basis.y * CAM_UP
@@ -473,26 +502,65 @@ func _close_note(code: String, txt: String) -> void:
 
 
 func _ready() -> void:
-	if Game.is_cup() and Game.cup_points.size() != Game.race_bots() + 1:
-		Game.start_cup()
-	track_id = Game.current_track()
+	online = Game.is_online() and Net.active
+	if not online:
+		Game.session = {}
+		if Game.mode == "online":
+			Game.mode = "single"
 	Game.last_credits = 0
-	T = Track.new(track_id)
-	laps = Game.laps_for(track_id)
-	weather = Game.weather_for(track_id)
-	grip_w = 0.86 if weather == "regen" else 1.0
 	autopilot = Game.autopilot
+	if online:
+		var ss: Dictionary = Game.session
+		net_host = Net.hosting
+		net_client = not Net.hosting
+		track_id = int(ss["track"])
+		T = Track.new(track_id)
+		laps = int(ss["laps"])
+		weather = str(ss["weather"])
+		rng.seed = int(ss["seed"])
+		Game.difficulty = clampi(int(ss.get("diff", 1)), 0, 3)
+		roster = ss["roster"]
+		grid = ss.get("grid", [])
+		for i in roster.size():
+			if int(roster[i].get("peer", 0)) == Net.my_id:
+				my_i = i
+	else:
+		roster = _local_roster()
+		if Game.is_cup() and Game.cup_points.size() != roster.size():
+			Game.start_cup()
+			Game.cup_points.resize(roster.size())
+			Game.cup_points.fill(0)
+		track_id = Game.current_track()
+		T = Track.new(track_id)
+		laps = Game.laps_for(track_id)
+		weather = Game.weather_for(track_id)
+	all_paths = T.paths()
+	grip_w = 0.86 if weather == "regen" else 1.0
 	box_s = T.pit.main_s(T.pit_box_s) if T.pit != null else 0.0
+	race_laps = laps
+	if _quali_wanted():
+		phase = "quali"
+		laps = 1
 	build_world()
-	for i in Game.race_bots() + 1:
+	for i in roster.size():
 		karts.append(make_kart(i))
-	me = karts[0]
+	me = karts[my_i]
 	# Tank reicht für ca. 42 % des Rennens; bei wenigen Runden (lange Strecken) etwas mehr,
 	# damit ein Stopp zur Halbzeit reicht statt in jeder Runde
-	laps_per_tank = maxf(1.2, laps * 0.42 if laps >= 7 else laps * 0.5 + 0.5)
+	laps_per_tank = maxf(1.2, race_laps * 0.42 if race_laps >= 7 else race_laps * 0.5 + 0.5)
 	fr = 100.0 / (laps_per_tank * T.L / (MAXSP * 0.82))
 	if "--fueltest" in OS.get_cmdline_user_args():
 		fr *= 2.2  # nur Test: Tank leert sich schnell, prüft Liegenbleiben + Respawn
+	race_fr = fr
+	if phase == "quali":
+		fr = 0.0   # Qualifying: kein Spritverbrauch
+	if online:
+		rnet = RaceNet.new()
+		add_child(rnet)
+		rnet.setup(self, net_host)
+		Net.peer_left.connect(_on_peer_left)
+		Net.disconnected.connect(_on_net_lost)
+		Net.race_event.connect(_on_race_event)
 	cam = Camera3D.new()
 	cam.far = 800.0
 	cam.fov = 70.0
@@ -505,6 +573,8 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.race = self
 	add_child(hud)
+	if not online:
+		_setup_split()
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	if Game.autotest > 0.0:
 		_autotest.call_deferred()
@@ -525,13 +595,21 @@ func _ready() -> void:
 		else:
 			# erst laden (verdeckter Kameraflug wärmt Shader/Modelle vor), dann Vorschauflug
 			state = "loading"
+			if online and OS.get_environment("NETFASTLOAD") != "":
+				state = "wait"   # nur Tests: ohne Ladeflug
+				Net.report_loaded()
+				return
 			var sub := ""
 			if Game.is_story():
 				sub = Story.title(Game.story_ch)
 			elif Game.is_cup():
 				sub = "%s · Rennen %d von %d" % [Game.CUP_NAMES[Game.cup_sel] if Game.cup_sel < Game.CUP_NAMES.size() else "Cup", Game.cup_idx + 1, Game.cup_tracks().size()]
 			else:
-				sub = "%d Runden" % laps
+				sub = "%d Runden" % race_laps
+			if online:
+				sub = "Online · %d Fahrer · %d Runden" % [karts.size(), race_laps]
+			if phase == "quali":
+				sub = "Qualifying · " + sub
 			loader = Loading.make(self, T.title, sub, str(T.layout.get("id", "")))
 
 
@@ -586,6 +664,8 @@ func _warp() -> void:
 
 
 func _shot_cond() -> bool:
+	if Game.shot_when == "qdone":
+		return state == "qdone"
 	if Game.shot_when == "fly":
 		return me.fly > 0.45
 	if Game.shot_when == "jump":
@@ -631,12 +711,24 @@ func _autotest() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if state == "count" or state == "race":
+	if net_client:
+		if not state in ["loading", "preview"]:
+			rnet.client_tick(delta)
+			if state == "race" or state == "count":
+				_client_env(delta)
+			if rnet.host_silent() and me.msg_t <= 0.0:
+				_on_net_lost("Keine Verbindung zum Host")
+		return
+	if state in ["count", "race", "wait", "qdone"]:
 		for k in karts:
 			k.ppos = k.pos
 			k.pa = k.a
 			k.phy = k.hy
 		step(delta)
+	if net_host and not state in ["loading", "preview"]:
+		rnet.host_tick(delta)
+		if not _late.is_empty():
+			_late_check()
 
 
 # =====================================================================
@@ -647,8 +739,16 @@ func step(dt: float) -> void:
 		for k in karts:
 			if k.nick == OS.get_environment("DBGK") or (OS.get_environment("DBGK") == "*" and k.path.kind == "abkuerzung" and absf(k.sp) < 3.0):
 				print("K t=%.0f path=%s bs=%.1f s=%.0f sp=%.1f hy=%.1f lat=%.1f off=%s hop=%s ghost=%.1f out=%.1f" % [t, k.path.kind, k.bs, k.s, k.sp, k.hy, k.lat, k.off, k.hop, k.ghost, k.out_t])
+	if state == "wait":
+		_wait_step(dt)
+		return
+	if state == "qdone":
+		_quali_wait_step(dt)
+		return
 	if state == "count":
-		_start_boost_watch(me)
+		for k in karts:
+			if not k.ai:
+				_start_boost_watch(k, float(_human_in(k)["th"]) > 0.5)
 		count -= dt
 		if count <= 0.0:
 			state = "race"
@@ -666,15 +766,15 @@ func step(dt: float) -> void:
 			if k.ai or k.done:
 				inp = ai_in(k, dt)
 			else:
-				inp = player_in()
+				inp = _human_in(k)
 			if k == me and OS.get_environment("REVTEST") != "":
 				# Test: 3 s Gas, dann Bremse halten (Rückwärtsgang prüfen)
 				inp = {"st": 0.0, "th": 1.0 if t < 3.0 else 0.0, "br": 0.0 if t < 3.0 else 1.0, "use": false, "dr": false}
 				if fmod(t, 0.5) < dt:
 					print("REV t=%.1f sp=%.2f rev=%.2f off=%s" % [t, k.sp, k.rev_hold, k.off])
 		k.aim_back = inp.get("back", false)
-		if k == me and not k.ai and not k.done:
-			_box_return(k, dt)
+		if not k.ai and not k.done:
+			_box_return(k, dt, bool(inp.get("box", false)))
 			if inp["use"] and not k.prev_use:
 				use_item(k)
 			k.prev_use = inp["use"]
@@ -689,7 +789,8 @@ func step(dt: float) -> void:
 		else:
 			k.stuck_t = 0.0
 		physics(k, inp, dt)
-	collide()
+	if phase != "quali":
+		collide()
 	_rubber_band()
 	if obst != null and state == "race":
 		obst.step(t, dt)
@@ -697,6 +798,8 @@ func step(dt: float) -> void:
 		traffic.step(dt)
 	if go:
 		_flood_upd(dt)
+	if phase == "quali" and go:
+		_quali_check()
 	for k in karts:
 		track_upd(k, dt)
 		_warp_phys(k, dt)
@@ -718,7 +821,7 @@ func step(dt: float) -> void:
 					k.boost = maxf(k.boost, 1.0)
 					k.pad_cd = 0.6
 					say(k, "Boost-Panel!", 0.8)
-		if k.item == "" and not k.done and k.strand <= 0.0 and not air(k) and not Game.is_time_trial():
+		if k.item == "" and not k.done and k.strand <= 0.0 and not air(k) and items_on():
 			for b in boxes:
 				if b.cd <= 0.0 and k.pos.distance_to(b.pos) < 2.4 and absf(k.hy - b.y - 0.5) < 2.6:
 					b.cd = 3.0
@@ -769,7 +872,9 @@ func step(dt: float) -> void:
 		if oils[idx].t <= 0.0:
 			oils[idx].node.queue_free()
 			oils.remove_at(idx)
-	if res_t > 0.0:
+	if online:
+		_online_end_step(dt)
+	elif res_t > 0.0:
 		res_t -= dt
 		if res_t <= 0.0:
 			state = "done"
@@ -802,6 +907,34 @@ func step(dt: float) -> void:
 			hud.show_results()
 
 
+## Eingabe eines menschlichen Fahrers: lokal vom Controller, online vom Mitspieler
+func _human_in(k: Kart) -> Dictionary:
+	if views.size() > 1 and k.dev != "":
+		return dev_in(k.dev)
+	if k == me:
+		return player_in()
+	if online and k.peer != 0:
+		return RaceNet.remote_in(k.peer)
+	return {"st": 0.0, "th": 0.0, "br": 0.0, "use": false, "dr": false, "back": false, "box": false}
+
+
+## Gadgets an? (nicht im Zeitrennen und nicht in der Quali)
+func items_on() -> bool:
+	return not Game.is_time_trial() and phase != "quali"
+
+
+## Eingabe eines einzelnen Geräts (Splitscreen)
+func dev_in(dev: String) -> Dictionary:
+	var st := Controls.strength("steer_right", dev) - Controls.strength("steer_left", dev)
+	st = signf(st) * pow(absf(st), 1.4)
+	var back := Controls.pressed("look_back", dev)
+	var pad := Controls.pad_of(dev)
+	if pad >= 0 and Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y) > 0.55:
+		back = true
+	return {"st": st, "th": Controls.strength("gas", dev), "br": Controls.strength("brake", dev), "use": Controls.pressed("item", dev),
+		"dr": Controls.pressed("drift", dev), "back": back, "box": Controls.pressed("box_return", dev)}
+
+
 func player_in() -> Dictionary:
 	var st := Input.get_axis("steer_left", "steer_right")
 	st = signf(st) * pow(absf(st), 1.4)
@@ -810,16 +943,17 @@ func player_in() -> Dictionary:
 	for dev in Input.get_connected_joypads():
 		if Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y) > 0.55:
 			back = true
-	return {"st": st, "th": Input.get_action_strength("gas"), "br": Input.get_action_strength("brake"), "use": Input.is_action_pressed("item"), "dr": Input.is_action_pressed("drift"), "back": back}
+	var box := InputMap.has_action("box_return") and Input.is_action_pressed("box_return")
+	return {"st": st, "th": Input.get_action_strength("gas"), "br": Input.get_action_strength("brake"), "use": Input.is_action_pressed("item"), "dr": Input.is_action_pressed("drift"), "back": back, "box": box}
 
 
 const BOX_HOLD := 1.2   # so lange halten für "Zur Box zurück"
 
 ## Zur Box zurück: Taste lang halten = wie leerer Tank (5 s Strafe, Neustart in der Box, Runde wiederholen).
 ## Hinweis, sobald der Sprit nicht mehr bis zur Box reicht.
-func _box_return(k: Kart, dt: float) -> void:
+func _box_return(k: Kart, dt: float, pressed: bool) -> void:
 	k.box_short = false
-	if state != "race" or k.strand > 0.0 or k.path.is_pit or T.pit == null:
+	if state != "race" or phase == "quali" or k.strand > 0.0 or k.path.is_pit or T.pit == null:
 		k.box_hold = 0.0
 		return
 	var per_lap := k.fuel_lap if k.fuel_lap > 0.0 else 100.0 / laps_per_tank
@@ -831,7 +965,7 @@ func _box_return(k: Kart, dt: float) -> void:
 		k.box_short_t = 8.0
 	k.box_short_t = maxf(0.0, k.box_short_t - dt)
 	k.box_short = short and k.box_short_t > 0.0
-	if InputMap.has_action("box_return") and Input.is_action_pressed("box_return"):
+	if pressed:
 		k.box_hold += dt
 		if k.box_hold >= BOX_HOLD:
 			k.box_hold = 0.0
@@ -845,16 +979,15 @@ func _box_return(k: Kart, dt: float) -> void:
 
 
 ## Startboost: bei "2" kurz Gas tippen und loslassen, ab "1" Gas halten bis "0".
-func _start_boost_watch(k: Kart) -> void:
+func _start_boost_watch(k: Kart, gas: bool) -> void:
 	if k.ai:
 		return
-	var gas := Input.get_action_strength("gas") > 0.5
-	var phase := ceili(count)
-	if phase >= 3:
+	var cphase := ceili(count)
+	if cphase >= 3:
 		k.sb_press = false
 		k.sb_tap = false
 		k.sb_hold = false
-	elif phase == 2:
+	elif cphase == 2:
 		if gas:
 			k.sb_press = true
 		elif k.sb_press:
@@ -869,7 +1002,7 @@ func _start_boost_watch(k: Kart) -> void:
 
 ## Windschatten: 1 s dicht hinter einem Gegner = Mini-Boost
 func _slipstream(k: Kart, dt: float) -> void:
-	if state != "race" or k.done or k.sp < 15.0 or air(k):
+	if state != "race" or k.done or k.sp < 15.0 or air(k) or phase == "quali":
 		k.slip_t = 0.0
 		return
 	var inside := false
@@ -1506,19 +1639,15 @@ func _solids_hit(k: Kart) -> void:
 		var nn: Vector2 = f * signf(ax) if px < py else n * signf(ay)
 		var vn := k.vel.dot(nn)
 		if sd["brk"]:
+			if phase == "quali" and not k.human:
+				continue   # unsichtbare Quali-Bots werfen nichts um
 			sd["gone"] = true
 			k.sp *= 0.8
 			k.vel *= 0.8
-			var nd: Node3D = sd["node"]
-			if nd != null and is_instance_valid(nd):
-				var dir3 := Vector3(k.vel.x, 0, k.vel.y).normalized()
-				if nd.has_method("knock"):
-					nd.call("knock", dir3)
-				else:
-					var ax3 := Vector3.UP.cross(dir3).normalized()
-					if ax3.length() > 0.1:
-						var tw := create_tween()
-						tw.tween_property(nd, "basis", Basis(ax3, PI * 0.47) * nd.basis, 0.6).set_ease(Tween.EASE_IN)
+			var dir3 := Vector3(k.vel.x, 0, k.vel.y).normalized()
+			knock_solid(idx, dir3)
+			if net_host:
+				fx_out.append([3, idx, dir3.x, dir3.z])
 			if k == me:
 				Game.rumble(0.2, 0.4, 0.15)
 			continue
@@ -1735,6 +1864,9 @@ func lap_done(k: Kart) -> void:
 	if k.fuel_line > 0.0 and k.fuel_line > k.fuel + 3.0:
 		k.fuel_lap = maxf(k.fuel_lap, k.fuel_line - k.fuel)
 	k.fuel_line = k.fuel
+	if phase == "quali":
+		_quali_lap(k)
+		return
 	if k.lap >= 2 and not k.skip_time:
 		k.last = t - k.lap_start
 		if k.best < 0.0 or k.last < k.best:
@@ -1750,13 +1882,19 @@ func lap_done(k: Kart) -> void:
 		k.penalty = MISSED_STOP_PENALTY if k.stops == 0 and laps >= 2 else 0.0
 		k.ftime = t + k.penalty
 		k.item = ""
-		if k == me:
-			res_t = 2.5
+		if k.human and not online:
+			var all_in := true
+			for q in karts:
+				if q.human and not q.done:
+					all_in = false
+			if all_in:
+				res_t = 2.5
+		if k.human and (k == me or not online):
 			# 10.12. (Dennis): Feuerwerk bei der Zieleinfahrt auf jeder Strecke (Effekt baut der Grafik-Thread)
 			var fx: Script = load("res://scripts/warpfx.gd")
 			if fx != null and fx.has_script_method("finish_fireworks"):
 				fx.call("finish_fireworks", self, k)
-			if Game.is_time_trial():
+			if Game.is_time_trial() and k == me:
 				var prev: float = Game.best_times.get(track_id, -1.0)
 				record = prev < 0.0 or k.ftime < prev
 				if record:
@@ -1858,7 +1996,14 @@ func collide() -> void:
 
 
 # ---------- Gadgets ----------
+var final_order: Array = []   # Online: Endstand vom Host (Kart-Indizes)
+
 func rank_order() -> Array[Kart]:
+	if not final_order.is_empty() and final_order.size() == karts.size():
+		var fo: Array[Kart] = []
+		for i in final_order:
+			fo.append(karts[int(i)])
+		return fo
 	var arr: Array[Kart] = karts.duplicate()
 	arr.sort_custom(func(a: Kart, b: Kart) -> bool:
 		if a.done and b.done:
@@ -1898,6 +2043,8 @@ func use_item(k: Kart) -> void:
 	match k.item:
 		"rakete":
 			var sh := Shot.new()
+			sh.nid = next_nid
+			next_nid += 1
 			if k.aim_back:
 				sh.pos = k.pos - dir * 2.6
 				sh.vel = -dir * 67.5 + k.vel * 0.3
@@ -1915,15 +2062,12 @@ func use_item(k: Kart) -> void:
 			o.kind = k.item
 			o.pos = k.pos - dir * 2.8
 			o.y = k.path.height_at(o.pos, k.ti)
-			if o.kind == "oel":
-				o.node = mesh_inst(_cyl(1.8, 1.8, 0.03), mat(Color("0d0d12"), 0.1, 0.4), Vector3(o.pos.x, o.y + 0.06, o.pos.y))
-			else:
+			o.nid = next_nid
+			next_nid += 1
+			if o.kind == "mine":
 				o.arm = 0.6
 				o.t = 30.0
-				o.node = Node3D.new()
-				o.node.position = Vector3(o.pos.x, o.y + 0.25, o.pos.y)
-				o.node.add_child(mesh_inst(_sphere(0.45), mat(Color("2a2a30"), 0.4, 0.6)))
-				o.node.add_child(mesh_inst(_sphere(0.15), mat(Color("ff3a2f"), 0.4, 0.0, 4.0), Vector3(0, 0.42, 0)))
+			o.node = oil_node(o.kind, o.pos, o.y, o.a)
 			add_child(o.node)
 			oils.append(o)
 		"turbo", "turbo3":
@@ -1969,6 +2113,8 @@ func use_item(k: Kart) -> void:
 				say(k, "Du führst schon, die Jagdrakete wartet", 1.2)
 				return
 			var js := Shot.new()
+			js.nid = next_nid
+			next_nid += 1
 			js.kind = "jagd"
 			js.tgt = lead
 			js.o = k
@@ -1994,25 +2140,9 @@ func use_item(k: Kart) -> void:
 			o2.y = k.path.height_at(o2.pos, k.ti)
 			o2.arm = 0.3
 			o2.t = 25.0 if k.item == "nagelband" else 7.0
-			o2.node = Node3D.new()
-			o2.node.position = Vector3(o2.pos.x, o2.y, o2.pos.y)
-			o2.node.rotation.y = -k.a
-			var scp := "res://assets/props/%s.tscn" % k.item
-			if ResourceLoader.exists(scp):
-				o2.node.add_child((load(scp) as PackedScene).instantiate())
-			elif k.item == "nagelband":
-				var sm := mat(Color("b9bcc6"), 0.35, 0.8)
-				o2.node.add_child(mesh_inst(_box(0.5, 0.06, 7.0), mat(Color("2a2a30"), 0.6), Vector3(0, 0.03, 0)))
-				for q in 9:
-					var sp := mesh_inst(_cyl(0.0, 0.12, 0.3), sm, Vector3(0, 0.2, -3.2 + q * 0.8))
-					o2.node.add_child(sp)
-			else:
-				var fm := mat(Color(0.86, 0.88, 0.92, 0.55), 1.0)
-				fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				for q in 7:
-					var r := 2.4 + rng.randf() * 1.6
-					o2.node.add_child(mesh_inst(_sphere(r), fm, Vector3(rng.randf_range(-2.5, 2.5), r * 0.6, rng.randf_range(-5.0, 5.0))))
+			o2.nid = next_nid
+			next_nid += 1
+			o2.node = oil_node(o2.kind, o2.pos, o2.y, o2.a)
 			add_child(o2.node)
 			oils.append(o2)
 		"schild":
@@ -2451,8 +2581,15 @@ func _process(delta: float) -> void:
 					sperr_said = me.lap
 					say(me, "%s in dieser Runde gesperrt!" % str(br.layout.get("name", "Abzweig")), 2.5)
 	var tt := Time.get_ticks_msec() / 1000.0
+	_split_tick()
+	if online and OS.get_environment("NETLOG") != "":
+		_net_log()
+	if online and OS.get_environment("NETSHOT") != "":
+		_net_shot()
+	if net_client and not state in ["loading", "preview"]:
+		rnet.client_apply(delta)
 	# Zwischen zwei Simulationsschritten interpolieren, damit die Bewegung bei jeder Bildrate flüssig ist
-	var interp := state == "count" or state == "race"
+	var interp := (state == "count" or state == "race") and not net_client
 	var fr_i := Engine.get_physics_interpolation_fraction() if interp else 1.0
 	for k in karts:
 		if interp and k.ppos.distance_squared_to(k.pos) < 64.0:
@@ -2493,9 +2630,9 @@ func _process(delta: float) -> void:
 		k.flame_n.visible = k.boost > 0.0
 		k.flame_n.scale = Vector3.ONE * (0.8 + randf() * 0.5)
 		k.smoke_n.emitting = (k.dmg > 45.0 or k.strand > 0.0) and not k.wet
-		k.node.visible = k.ghost <= 0.0 or fmod(tt * 8.0, 1.0) < 0.6
+		k.node.visible = (k.ghost <= 0.0 or fmod(tt * 8.0, 1.0) < 0.6) and (phase != "quali" or k == me or (k.human and views.size() > 1))
 	for b in boxes:
-		b.node.visible = b.cd <= 0.0 and not Game.is_time_trial()
+		b.node.visible = b.cd <= 0.0 and items_on()
 		if not b.own_spin:
 			b.node.rotation = Vector3(0.4, tt * 1.5, 0.3)
 			b.node.position.y = b.y + 1.0 + sin(tt * 2.0 + b.pos.x) * 0.15
@@ -2514,60 +2651,89 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 		if loader.tick(delta):
 			loader.finish()
-			state = "preview"
+			if online:
+				# online kein Vorschauflug: warten, bis alle geladen haben (der Host startet dann)
+				state = "wait"
+				Net.report_loaded()
+			else:
+				state = "preview"
 		return
 	if state == "preview":
 		_preview_cam(delta)
 		return
 	if state == "ceremony":
 		return
-	# Verfolgerkamera
-	if me.spin <= 0.0 and me.strand <= 0.0 and me.fall <= 0.0:
-		cam_yaw = lerp_angle(cam_yaw, me.ra if me.sp >= -1.0 else me.ra, 1.0 - exp(-5.0 * delta))
+	# Verfolgerkamera (Splitscreen: eine je Fenster)
+	if views.size() > 1:
+		for v in views:
+			_chase_cam(v, delta)
+		return
+	var v1 := {"k": me, "cam": cam, "yaw": cam_yaw, "pos": cam_pos, "look": cam_look, "dev": ""}
+	_chase_cam(v1, delta)
+	cam_yaw = v1["yaw"]
+	cam_pos = v1["pos"]
+	cam_look = v1["look"]
+
+
+## Verfolgerkamera eines Fahrers. v: {k, cam, yaw, pos, look, dev} (dev leer = alle Geräte)
+func _chase_cam(v: Dictionary, delta: float) -> void:
+	var kk: Kart = v["k"]
+	var c: Camera3D = v["cam"]
+	var yaw: float = v["yaw"]
+	var cpos: Vector3 = v["pos"]
+	var look: float = v["look"]
+	var dev: String = v["dev"]
+	if kk.spin <= 0.0 and kk.strand <= 0.0 and kk.fall <= 0.0:
+		yaw = lerp_angle(yaw, kk.ra, 1.0 - exp(-5.0 * delta))
 	# Umschauen mit dem rechten Stick (ganz zur Seite = nach hinten), federt beim Loslassen zurück
-	var rx := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
-	var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
+	var pad := 0 if dev == "" else (-1 if dev == "-" else Controls.pad_of(dev))
+	var rx := Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X) if pad >= 0 else 0.0
+	var ry := Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y) if pad >= 0 else 0.0
 	var look_t := 0.0
 	if Vector2(rx, ry).length() > 0.25:
 		look_t = clampf(rx, -1.0, 1.0) * PI * 0.97 if absf(rx) > 0.2 else 0.0
 		if ry > 0.6 and absf(rx) < 0.5:
 			look_t = PI   # Stick nach unten: direkt nach hinten
-	if Input.is_action_pressed("look_back"):
+	if dev != "-" and (Input.is_action_pressed("look_back") if dev == "" else Controls.pressed("look_back", dev)):
 		look_t = PI
-	cam_look = lerp_angle(cam_look, look_t, 1.0 - exp(-(12.0 if look_t != 0.0 else 9.0) * delta))
-	if me.in_warp:
+	look = lerp_angle(look, look_t, 1.0 - exp(-(12.0 if look_t != 0.0 else 9.0) * delta))
+	v["look"] = look
+	if kk.in_warp:
 		# Looping / Röhre: Kamera dreht sich mit der Fahrbahn
-		var wb := me.wxf.basis
-		var wkp := me.wxf.origin
+		var wb := kk.wxf.basis
+		var wkp := kk.wxf.origin
 		# Kamera folgt der Fahrbahn (nicht der Tangente: die liegt im Looping außerhalb der Schleife)
-		var wtarget := me.wcam.origin
-		cam_pos = cam_pos.lerp(wtarget, 1.0 - exp(-40.0 * delta))
-		var wdir := (wkp + wb.x * 3.0 + wb.y * 1.0 - cam_pos).normalized()
-		var wup := (wb.y + me.wcam.basis.y).normalized()
+		var wtarget := kk.wcam.origin
+		cpos = cpos.lerp(wtarget, 1.0 - exp(-40.0 * delta))
+		var wdir := (wkp + wb.x * 3.0 + wb.y * 1.0 - cpos).normalized()
+		var wup := (wb.y + kk.wcam.basis.y).normalized()
 		if absf(wdir.dot(wup)) > 0.98:
 			wdir = wb.x
-		cam.global_transform = Transform3D(Basis.looking_at(wdir, wup), cam_pos)
-		cam_yaw = me.ra
+		c.global_transform = Transform3D(Basis.looking_at(wdir, wup), cpos)
+		v["yaw"] = kk.ra
+		v["pos"] = cpos
 		return
-	var fwd := Vector3(cos(cam_yaw + cam_look), 0, sin(cam_yaw + cam_look))
-	var kp := Vector3(me.rpos.x, me.y if me.fall <= 0.0 else maxf(me.y, me.path.H[me.ti] + 2.0), me.rpos.y)
+	var fwd := Vector3(cos(yaw + look), 0, sin(yaw + look))
+	var kp := Vector3(kk.rpos.x, kk.y if kk.fall <= 0.0 else maxf(kk.y, kk.path.H[kk.ti] + 2.0), kk.rpos.y)
 	var target := kp - fwd * CAM_BACK + Vector3.UP * CAM_UP
-	if me.fall > 0.0:
-		target = cam_pos
-	cam_pos = cam_pos.lerp(target, 1.0 - exp(-(10.0 if absf(cam_look) > 0.05 else 8.0) * delta))
-	if absf(cam_look) > 0.3:
-		cam_pos = target   # beim Umschauen ohne Nachziehen
+	if kk.fall > 0.0:
+		target = cpos
+	cpos = cpos.lerp(target, 1.0 - exp(-(10.0 if absf(look) > 0.05 else 8.0) * delta))
+	if absf(look) > 0.3:
+		cpos = target   # beim Umschauen ohne Nachziehen
 	# nie unter die Fahrbahn (Kuppen, Senken, steile Rampen): Mindesthöhe über der Straße an der Kamera
-	if me.fall <= 0.0 and me.fly < 0.0:
-		var c2 := Vector2(cam_pos.x, cam_pos.z)
-		var cn: Array = me.path.nearest(c2, me.ti)
-		if float(cn[1]) < me.path.hw + 3.0:
-			var gh: float = me.path.height_at(c2, cn[0]) + me.path.jump_h(me.path.SS[cn[0]], 0.0)
-			cam_pos.y = maxf(cam_pos.y, gh + 1.3)
-	cam.global_position = cam_pos
-	cam.look_at(kp + fwd * 3.0 + Vector3.UP * 1.0)
-	var want_fov := 68.0 + absf(me.sp) / MAXSP * 10.0 + (8.0 if me.boost > 0.0 else 0.0)
-	cam.fov = lerpf(cam.fov, want_fov, 1.0 - exp(-4.0 * delta))
+	if kk.fall <= 0.0 and kk.fly < 0.0:
+		var c2 := Vector2(cpos.x, cpos.z)
+		var cn: Array = kk.path.nearest(c2, kk.ti)
+		if float(cn[1]) < kk.path.hw + 3.0:
+			var gh: float = kk.path.height_at(c2, cn[0]) + kk.path.jump_h(kk.path.SS[cn[0]], 0.0)
+			cpos.y = maxf(cpos.y, gh + 1.3)
+	c.global_position = cpos
+	c.look_at(kp + fwd * 3.0 + Vector3.UP * 1.0)
+	var want_fov := 68.0 + absf(kk.sp) / MAXSP * 10.0 + (8.0 if kk.boost > 0.0 else 0.0)
+	c.fov = lerpf(c.fov, want_fov, 1.0 - exp(-4.0 * delta))
+	v["yaw"] = yaw
+	v["pos"] = cpos
 
 
 ## Siegerehrung starten: order = Kart-Indizes, Platz 1 zuerst
@@ -2660,50 +2826,119 @@ func grid_lat(i: int) -> float:
 	return -3.3 if i % 2 == 0 else 3.3
 
 
-func make_kart(i: int) -> Kart:
-	var k := Kart.new()
-	k.i = i
-	k.ai = i > 0 or autopilot
-	k.nick = Story.bot_name(Game.story_ch, i, NAMES[i]) if Game.is_story() else NAMES[i]
-	k.col = Game.paint if i == 0 else COLORS[i]
-	# Startaufstellung versetzt wie in der Formel 1
-	var s := grid_s(i)
+## Fahrerliste offline: Spieler 1 plus Bots (Splitscreen-Spieler folgen)
+func _local_roster() -> Array:
+	var out := [{"name": "Du", "veh": Game.vehicle, "col": Game.paint, "skin": Game.equipped.duplicate(),
+		"upg": Game.veh_upgrades(Game.vehicle), "peer": 0, "bot": false, "auto": autopilot, "dev": ""}]
+	# Splitscreen (13.12., Dennis): bis zu 4 Spieler an einem PC, Gäste fahren die Autos von Spieler 1
+	var pl: Array = Game.players if Game.mode in ["single", "cup", "time"] else []
+	if pl.size() > 1:
+		out[0]["dev"] = str(pl[0].get("dev", ""))
+		out[0]["name"] = "P1"
+		var nm0 := str(pl[0].get("name", ""))
+		if nm0 != "":
+			out[0]["name"] = nm0
+		for j in range(1, mini(pl.size(), 4)):
+			var p: Dictionary = pl[j]
+			var veh := int(p.get("vehicle", Game.vehicle))
+			out.append({"name": str(p.get("name", "P%d" % (j + 1))), "veh": veh, "col": COLORS[j], "skin": Game.skins_for(veh).duplicate(),
+				"upg": Game.veh_upgrades(veh), "peer": 0, "bot": false, "auto": autopilot, "dev": str(p.get("dev", "pad:%d" % j)), "guest": true})
+	var nb := Game.race_bots()
+	if pl.size() > 1 and Game.mode != "time":
+		nb = mini(nb, 8 - out.size())
+	for i in nb:
+		out.append({"bot": true})
+	return out
+
+
+## Qualifying vor dem Rennen? (Einzelrennen und Cup mit Gegnern; online laut Lobby; Tests nur mit --quali)
+func _quali_wanted() -> bool:
+	if "--quali" in OS.get_cmdline_user_args():
+		return true
+	if Game.autotest > 0.0 or Game.shot > 0.0 or "--ceremony" in OS.get_cmdline_user_args() or "--gifts" in OS.get_cmdline_user_args():
+		return false
+	if online:
+		return bool(Game.session.get("quali", false)) and grid.is_empty()
+	return Game.quali and (Game.mode == "single" or Game.mode == "cup") and Game.race_bots() > 0
+
+
+## Startplatz eines Karts (Quali: alle auf der Pole, sie sehen sich nicht)
+func grid_slot(i: int) -> int:
+	if phase == "quali":
+		return 0
+	var g := grid.find(i)
+	return g if g >= 0 else i
+
+
+## Startaufstellung versetzt wie in der Formel 1
+func _place_on_grid(k: Kart, slot: int) -> void:
+	var s := grid_s(slot)
 	var j := T.idx_at(s)
-	var a := T.TA[j]
 	k.path = T
-	k.pos = T.point_at(s) + T.normal_at(j) * grid_lat(i)
+	k.pos = T.point_at(s) + T.normal_at(j) * grid_lat(slot)
 	k.py = k.pos.y
-	k.a = a
+	k.a = T.TA[j]
 	k.s = s
 	k.bs = s
 	k.ti = j
-	k.lane = rng.randf_range(-2.6, 2.6)
-	k.skill = rng.randf_range(0.95 + 0.01 * Game.difficulty, 1.0) * Game.bot_skill()
-	k.veh = Game.vehicle if i == 0 else rng.randi_range(0, Vehicles.LIST.size() - 1)
-	if Game.is_story():
-		k.skill *= Story.bot_mult(Game.story_ch, i)   # Rivale des Kapitels etwas schneller
-		if Story.bot_vehicle(Game.story_ch, i) >= 0:
-			k.veh = Story.bot_vehicle(Game.story_ch, i)
-	k.vs = Vehicles.stats(k.veh, Game.veh_upgrades(k.veh) if i == 0 else Game.bot_upgrades())
-	if i > 0:
-		# Starke Bots: Tempo über 1.0 wird zu echter Motorleistung (sonst begrenzt top)
-		var bonus := maxf(0.0, k.skill - 1.0)
-		k.vs["top"] = k.vs["top"] * (1.0 + 0.55 * bonus)
-		k.vs["acc"] = k.vs["acc"] * (1.0 + 0.9 * bonus)
-		k.vs["handling"] = k.vs["handling"] * (1.0 + 0.5 * bonus)
 	k.ppos = k.pos
 	k.pa = k.a
 	k.rpos = k.pos
 	k.ra = k.a
 	_ground(k)
-	if i == 0 and OS.get_environment("PLAYERSKILL") != "":
+	k.phy = k.hy
+
+
+func make_kart(i: int) -> Kart:
+	var k := Kart.new()
+	var r: Dictionary = roster[i]
+	k.i = i
+	k.human = not bool(r.get("bot", false))
+	k.peer = int(r.get("peer", 0))
+	k.ai = not k.human or bool(r.get("auto", false))
+	k.dev = str(r.get("dev", ""))
+	if k.human and (online or r.get("guest", false) or (i == 0 and k.dev != "")):
+		k.nick = str(r.get("name", "Spieler"))
+	else:
+		k.nick = Story.bot_name(Game.story_ch, i, NAMES[i]) if Game.is_story() else NAMES[i]
+	k.col = r.get("col", COLORS[i % COLORS.size()]) if k.human else COLORS[i % COLORS.size()]
+	_place_on_grid(k, grid_slot(i))
+	k.lane = rng.randf_range(-2.6, 2.6)
+	k.skill = rng.randf_range(0.95 + 0.01 * Game.difficulty, 1.0) * Game.bot_skill()
+	var rv := rng.randi_range(0, Vehicles.LIST.size() - 1)
+	k.veh = int(r.get("veh", rv))
+	if Game.is_story() and not k.human:
+		k.skill *= Story.bot_mult(Game.story_ch, i)   # Rivale des Kapitels etwas schneller
+		if Story.bot_vehicle(Game.story_ch, i) >= 0:
+			k.veh = Story.bot_vehicle(Game.story_ch, i)
+	k.vs = Vehicles.stats(k.veh, r.get("upg", {}) if k.human else Game.bot_upgrades())
+	if not k.human:
+		# Starke Bots: Tempo über 1.0 wird zu echter Motorleistung (sonst begrenzt top)
+		var bonus := maxf(0.0, k.skill - 1.0)
+		k.vs["top"] = k.vs["top"] * (1.0 + 0.55 * bonus)
+		k.vs["acc"] = k.vs["acc"] * (1.0 + 0.9 * bonus)
+		k.vs["handling"] = k.vs["handling"] * (1.0 + 0.5 * bonus)
+	if i == my_i and OS.get_environment("PLAYERSKILL") != "":
 		k.skill = 1.08   # nur Tests: starker Spieler
 		var pm := OS.get_environment("PLAYERSKILL").to_float()
 		k.vs["top"] = k.vs["top"] * pm
 		k.vs["acc"] = k.vs["acc"] * pm
 		k.vs["handling"] = k.vs["handling"] * pm
-	_make_kart_node(k, "" if i == 0 else k.nick)
+	_make_kart_node(k, "" if i == my_i or (k.human and k.dev != "") else k.nick)
 	return k
+
+
+## Kart für den Rennstart nach der Quali zurücksetzen (alle Werte frisch, Knoten bleiben)
+const KEEP_FIELDS := ["i", "ai", "nick", "col", "veh", "vs", "skill", "lane", "human", "peer", "qtime",
+	"node", "shield_n", "flame_n", "smoke_n", "spark_n", "spark_mat", "body_n"]
+
+func _reset_kart(k: Kart, slot: int) -> void:
+	var f := Kart.new()
+	for p in f.get_property_list():
+		if p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE and not p["name"] in KEEP_FIELDS:
+			k.set(p["name"], f.get(p["name"]))
+	_place_on_grid(k, slot)
+	k.node.visible = true
 
 
 func _make_kart_node(k: Kart, tag: String) -> void:
@@ -2712,7 +2947,8 @@ func _make_kart_node(k: Kart, tag: String) -> void:
 	root.add_child(body)
 	var paint := mat(k.col, 0.3, 0.35)
 	var dark := mat(Color("1a1d22"), 0.6)
-	var has_car := Visuals.make_car(body, k.col, Vehicles.LIST[k.veh]["model"], Game.equipped if k.i == 0 else {})
+	var skin: Dictionary = roster[k.i].get("skin", {}) if k.human else {}
+	var has_car := Visuals.make_car(body, k.col, Vehicles.LIST[k.veh]["model"], skin)
 	if not has_car:
 		body.add_child(mesh_inst(_box(2.5, 0.42, 1.3), paint, Vector3(0, 0.5, 0)))
 		body.add_child(mesh_inst(_box(0.9, 0.3, 1.0), paint, Vector3(1.45, 0.42, 0)))
@@ -2735,7 +2971,7 @@ func _make_kart_node(k: Kart, tag: String) -> void:
 	flame.rotation.z = PI / 2.0
 	flame.visible = false
 	root.add_child(flame)
-	Visuals.style_flame(flame, str(Game.equipped.get("spur", "spur_standard")) if k.i == 0 else "spur_standard")
+	Visuals.style_flame(flame, str(skin.get("spur", "spur_standard")))
 	var smoke := CPUParticles3D.new()
 	smoke.position = Vector3(-1.0, 0.9, 0)
 	smoke.emitting = false
@@ -2800,7 +3036,28 @@ func make_shot_node() -> Node3D:
 	return n
 
 
+## Laterne o. ä. umwerfen (Bild)
+func knock_solid(idx: int, dir3: Vector3) -> void:
+	var sd: Dictionary = solids[idx]
+	sd["gone"] = true
+	var nd: Node3D = sd["node"]
+	if nd != null and is_instance_valid(nd):
+		if nd.has_method("knock"):
+			nd.call("knock", dir3)
+		else:
+			var ax3 := Vector3.UP.cross(dir3).normalized()
+			if ax3.length() > 0.1:
+				var tw := create_tween()
+				tw.tween_property(nd, "basis", Basis(ax3, PI * 0.47) * nd.basis, 0.6).set_ease(Tween.EASE_IN)
+
+
 func burst(p: Vector2, h: float, c: Color, n: int) -> void:
+	if net_host:
+		fx_out.append([0, p.x, p.y, h, c.to_rgba32(), n])
+	_burst_local(p, h, c, n)
+
+
+func _burst_local(p: Vector2, h: float, c: Color, n: int) -> void:
 	var ps := CPUParticles3D.new()
 	ps.position = Vector3(p.x, h, p.y)
 	ps.one_shot = true
@@ -3252,3 +3509,472 @@ func build_world() -> void:
 				b.node.add_child(q)
 			add_child(b.node)
 			boxes.append(b)
+
+
+## Knoten für Öl, Mine, Nagelband und Nebel (Host beim Ablegen, Client aus dem Snapshot)
+func oil_node(kind: String, pos: Vector2, y: float, a: float) -> Node3D:
+	if kind == "oel":
+		return mesh_inst(_cyl(1.8, 1.8, 0.03), mat(Color("0d0d12"), 0.1, 0.4), Vector3(pos.x, y + 0.06, pos.y))
+	var n := Node3D.new()
+	if kind == "mine":
+		n.position = Vector3(pos.x, y + 0.25, pos.y)
+		n.add_child(mesh_inst(_sphere(0.45), mat(Color("2a2a30"), 0.4, 0.6)))
+		n.add_child(mesh_inst(_sphere(0.15), mat(Color("ff3a2f"), 0.4, 0.0, 4.0), Vector3(0, 0.42, 0)))
+		return n
+	n.position = Vector3(pos.x, y, pos.y)
+	n.rotation.y = -a
+	var scp := "res://assets/props/%s.tscn" % kind
+	if ResourceLoader.exists(scp):
+		n.add_child((load(scp) as PackedScene).instantiate())
+	elif kind == "nagelband":
+		var sm := mat(Color("b9bcc6"), 0.35, 0.8)
+		n.add_child(mesh_inst(_box(0.5, 0.06, 7.0), mat(Color("2a2a30"), 0.6), Vector3(0, 0.03, 0)))
+		for q in 9:
+			n.add_child(mesh_inst(_cyl(0.0, 0.12, 0.3), sm, Vector3(0, 0.2, -3.2 + q * 0.8)))
+	else:
+		var fm := mat(Color(0.86, 0.88, 0.92, 0.55), 1.0)
+		fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var lr := RandomNumberGenerator.new()   # nur Optik: eigener Zufall, stört die Simulation nicht
+		lr.seed = int(absf(pos.x * 31.0 + pos.y * 17.0))
+		for q in 7:
+			var r := 2.4 + lr.randf() * 1.6
+			n.add_child(mesh_inst(_sphere(r), fm, Vector3(lr.randf_range(-2.5, 2.5), r * 0.6, lr.randf_range(-5.0, 5.0))))
+	return n
+
+
+# =====================================================================
+#  Qualifying (13.12., Dennis): allein auf der Strecke, eine Runde, keine Gadgets.
+#  Die Rundenzeit bestimmt den Startplatz. Bots fahren unsichtbar mit (echte Zeiten).
+# =====================================================================
+func _quali_lap(k: Kart) -> void:
+	k.skip_time = false
+	if k.lap == 1:
+		k.lap_start = t
+		say(k, "Qualifying: eine schnelle Runde!", 2.0)
+	elif k.lap >= 2 and not k.done:
+		k.qtime = t - k.lap_start
+		k.done = true
+		k.ftime = k.qtime
+		k.item = ""
+		say(k, "Quali-Zeit: " + fmt(k.qtime), 3.0)
+		if OS.get_environment("LAPLOG") != "":
+			print("QUALI %s %.2f" % [k.nick, k.qtime])
+
+
+func _quali_check() -> void:
+	var all_h := true
+	var any_h := false
+	for k in karts:
+		if k.human:
+			if k.done:
+				any_h = true
+			else:
+				all_h = false
+	if any_h and not all_h:
+		end_t = maxf(end_t, 0.0) + 1.0 / 120.0
+	if not all_h and end_t < 90.0 and t < 600.0:
+		return
+	# Zeiten: fertige Runde, sonst hochgerechnet (Bots), sonst ans Ende
+	quali_res.clear()
+	for k in karts:
+		var qt := k.qtime
+		if qt < 0.0:
+			var f := k.s / T.L if k.lap >= 1 else 0.0
+			qt = (t - k.lap_start) / f if f > 0.15 and not k.human else 999.0 + k.i
+			k.qtime = qt
+		quali_res.append([k.i, qt])
+	quali_res.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1] if a[1] != b[1] else a[0] < b[0])
+	grid.clear()
+	for e in quali_res:
+		grid.append(e[0])
+	state = "qdone"
+	quali_wait = QUALI_WAIT
+	end_t = -1.0
+	if net_host:
+		Net.send_event({"ev": "quali", "res": quali_res})
+	hud.show_quali()
+
+
+func _quali_wait_step(dt: float) -> void:
+	if net_client:
+		return
+	quali_wait -= dt
+	if quali_wait <= 0.0:
+		_start_race_phase()
+
+
+## Nach der Quali: alle Karts auf ihre Startplätze, dann Countdown
+func _start_race_phase() -> void:
+	phase = "race"
+	laps = race_laps
+	fr = race_fr
+	for k in karts:
+		_reset_kart(k, grid_slot(k.i))
+	for sh in shots:
+		sh.node.queue_free()
+	shots.clear()
+	for o in oils:
+		o.node.queue_free()
+	oils.clear()
+	for b in boxes:
+		b.cd = 0.0
+	t = 0.0
+	fin = 0
+	res_t = 0.0
+	end_t = -1.0
+	count = 3.0
+	state = "count"
+	cam_yaw = me.a
+	cam_pos = Vector3(me.pos.x, me.hy, me.pos.y) - Vector3(cos(me.a), 0, sin(me.a)) * CAM_BACK + Vector3.UP * CAM_UP
+	for v in views:
+		var vk: Kart = v["k"]
+		v["yaw"] = vk.a
+		v["pos"] = Vector3(vk.pos.x, vk.hy, vk.pos.y) - Vector3(cos(vk.a), 0, sin(vk.a)) * CAM_BACK + Vector3.UP * CAM_UP
+	hud.hide_quali()
+
+
+# =====================================================================
+#  Online
+# =====================================================================
+## Host: warten, bis alle Mitspieler die Strecke geladen haben (höchstens 30 s)
+func _wait_step(dt: float) -> void:
+	if net_client:
+		return
+	wait_t += dt
+	if Net.all_loaded() or wait_t > 90.0:
+		state = "count"
+		# wer noch lädt: Auto fährt per KI, bis das Spiel bei ihm bereit ist
+		for k in karts:
+			if k.human and k.peer != 0 and k != me and not Net.loaded.has(k.peer):
+				k.ai = true
+				_late.append(k)
+
+
+var _late: Array[Kart] = []
+
+## Host: Nachzügler übernehmen ihr Auto, sobald sie fertig geladen haben
+func _late_check() -> void:
+	for k in _late.duplicate():
+		if Net.loaded.has(k.peer):
+			k.ai = bool(roster[k.i].get("auto", false))
+			_late.erase(k)
+
+
+## Host: Rennende online. Fertig, wenn alle Menschen im Ziel sind oder 45 s nach dem ersten.
+func _online_end_step(dt: float) -> void:
+	if net_client or state != "race" or phase != "race":
+		return
+	var all_h := true
+	var any_h := false
+	for k in karts:
+		if k.human:
+			if k.done:
+				any_h = true
+			else:
+				all_h = false
+	if any_h:
+		end_t = maxf(end_t, 0.0) + dt
+	if all_h or end_t >= ONLINE_END_WAIT:
+		var order := []
+		for k in rank_order():
+			order.append(k.i)
+		Net.send_event({"ev": "results", "order": order})
+
+
+func _on_race_event(ev: Dictionary) -> void:
+	match str(ev.get("ev", "")):
+		"quali":
+			if net_client:
+				quali_res = ev["res"]
+				grid.clear()
+				for e in quali_res:
+					grid.append(e[0])
+				hud.show_quali()
+		"results":
+			_online_finish(ev["order"])
+
+
+## Endstand online (Host und Clients): Belohnung nur für das eigene Auto
+func _online_finish(order: Array) -> void:
+	if awarded:
+		return
+	awarded = true
+	final_order = order
+	state = "done"
+	Game.rewards.clear()
+	var myp: int = order.find(me.i) + 1
+	Game.last_credits = Game.race_reward(myp, order.size())
+	Game.credits += Game.last_credits
+	Game.add_reward("credits", str(Game.last_credits), "+%d Credits" % Game.last_credits)
+	if myp <= 3 and order.size() > 1:
+		Game.loot_boxes += 1
+		Game.add_reward("box", "", "Loot-Box für Platz %d" % myp)
+	Game.save_settings()
+	hud.show_results()
+
+
+func _on_peer_left(id: int) -> void:
+	for k in karts:
+		if k.peer == id:
+			k.ai = true   # Spieler weg: Bot fährt weiter
+			say(me, "%s hat das Spiel verlassen" % k.nick, 2.5)
+
+
+var _lost := false
+
+func _on_net_lost(reason: String) -> void:
+	if not is_inside_tree() or _lost:
+		return
+	_lost = true
+	print("NET getrennt: ", reason)
+	me.msg = reason + " · zurück zum Menü"
+	me.msg_t = 5.0
+	await get_tree().create_timer(3.0).timeout
+	Game.session = {}
+	Game.menu_return = "online"
+	hud.to_menu()
+
+
+## Client: Phase/Status kommen vom Host
+func client_phase(ph: String) -> void:
+	phase = ph
+	if ph == "race":
+		laps = race_laps
+		for k in karts:
+			k.node.visible = true
+			k.done = false
+		cam_yaw = me.a
+		hud.hide_quali()
+
+
+func client_state(st: String) -> void:
+	if (st == "done" and not awarded) or st == "ceremony" or state == "ceremony":
+		return   # Endstand kommt als zuverlässiges Ereignis, Siegerehrung zeigt jeder selbst
+	state = st
+
+
+## Client: eigenes Auto ist im Ziel
+func client_finished() -> void:
+	if phase != "race":
+		return
+	var fx: Script = load("res://scripts/warpfx.gd")
+	if fx != null and fx.has_script_method("finish_fireworks"):
+		fx.call("finish_fireworks", self, me)
+
+
+## Client: Effekt aus dem Snapshot abspielen
+func play_fx(fx: Array) -> void:
+	match int(fx[0]):
+		0:
+			_burst_local(Vector2(fx[1], fx[2]), float(fx[3]), Color.hex(int(fx[4])), int(fx[5]))
+		3:
+			if int(fx[1]) < solids.size():
+				knock_solid(int(fx[1]), Vector3(fx[2], 0, fx[3]))
+
+
+## Client: Umgebung ohne Karts weiterrechnen (Hindernisse, Verkehr, Flut)
+func _client_env(dt: float) -> void:
+	var saved := karts
+	karts = []
+	if obst != null:
+		obst.step(t, dt)
+	if traffic != null:
+		traffic.step(dt)
+	karts = saved
+	if state == "race":
+		_flood_upd(dt)
+
+
+## Nur Tests (NETLOG=1): Zustand alle 2 s ausgeben, NETQUIT=1 beendet nach dem Ergebnis
+var _nl_t := 0.0
+var _nl_done := false
+func _net_log() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if _nl_done or (now - _nl_t < 2.0 and state != "done"):
+		return
+	_nl_t = now
+	var others := ""
+	for k in karts:
+		if k != me and k.human:
+			others += " | %s lap=%d s=%.0f sp=%.1f" % [k.nick, k.lap, k.s, k.sp]
+	print("NET %s state=%s phase=%s t=%.1f me=%s lap=%d s=%.0f sp=%.1f dmg=%.0f item=%s shots=%d oils=%d%s" % ["HOST" if net_host else "CLIENT", state, phase, t, me.nick, me.lap, me.s, me.sp, me.dmg, me.item, shots.size(), oils.size(), others])
+	if state == "done":
+		var ord := []
+		for k in rank_order():
+			ord.append(k.nick)
+		print("NET ERGEBNIS ", ord, " credits=", Game.last_credits)
+		_nl_done = true
+		if OS.get_environment("NETQUIT") != "":
+			get_tree().create_timer(1.0).timeout.connect(get_tree().quit)
+
+
+## Nur Tests (NETSHOT=<Sekunde im Rennen>|quali|wait|done): Foto nach Game.shot_path
+var _ns_i := 0
+var _ns_t := 0.0
+func _net_shot() -> void:
+	var list := OS.get_environment("NETSHOT").split(",")
+	if _ns_i >= list.size():
+		return
+	var want := list[_ns_i]
+	var ok := false
+	match want:
+		"quali":
+			ok = hud.quali_p.visible
+		"wait", "done":
+			ok = state == want
+		"qrace":
+			ok = phase == "quali" and state == "race" and t > 8.0
+		_:
+			ok = phase == "race" and state == "race" and t >= want.to_float()
+	if not ok:
+		_ns_t = 0.0
+		return
+	_ns_t += get_process_delta_time()
+	if _ns_t < 1.0:
+		return
+	var path := Game.shot_path.replace(".png", "_%d_%s.png" % [_ns_i, want])
+	_ns_i += 1
+	_ns_t = 0.0
+	get_viewport().get_texture().get_image().save_png(path)
+	print("NET Foto ", path)
+
+
+
+# =====================================================================
+#  Splitscreen (13.12., Dennis): 1 Spieler Vollbild, 2 übereinander, 3-4 in vier Fenstern.
+#  Jedes Fenster ist ein SubViewport mit derselben 3D-Welt, eigener Kamera und eigener Anzeige.
+#  Bei 3 Spielern zeigt das vierte Fenster eine Fernsehkamera auf den Führenden.
+# =====================================================================
+const KART_LAYER0 := 10   # Render-Ebene 10+i = Kart i (Quali: jeder sieht nur sich)
+
+func _setup_split() -> void:
+	var locals: Array[Kart] = []
+	for k in karts:
+		if k.human and k.dev != "":
+			locals.append(k)
+	if locals.size() < 2:
+		return
+	split_layer = CanvasLayer.new()
+	split_layer.layer = -1
+	add_child(split_layer)
+	var world := get_viewport().find_world_3d()
+	var n := locals.size()
+	var slots := n if n != 3 else 4
+	for j in slots:
+		var box := SubViewportContainer.new()
+		box.stretch = true
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		split_layer.add_child(box)
+		var vp := SubViewport.new()
+		vp.world_3d = world
+		vp.size_2d_override_stretch = true
+		vp.audio_listener_enable_3d = j == 0
+		box.add_child(vp)
+		var c: Camera3D
+		if j == 0:
+			c = cam
+			c.reparent(vp)
+		else:
+			c = Camera3D.new()
+			c.far = cam.far
+			c.fov = cam.fov
+			vp.add_child(c)
+		c.current = true
+		var kk: Kart = locals[j] if j < n else locals[0]
+		var v := {"k": kk, "cam": c, "yaw": kk.a, "pos": Vector3(kk.pos.x, kk.hy, kk.pos.y) - Vector3(cos(kk.a), 0, sin(kk.a)) * CAM_BACK + Vector3.UP * CAM_UP,
+			"look": 0.0, "dev": kk.dev if j < n else "-", "box": box, "vp": vp, "hud": null, "tv": j >= n}
+		if j < n:
+			var h := Hud.new()
+			h.race = self
+			h.kart = kk
+			h.view_only = true
+			vp.add_child(h)
+			v["hud"] = h
+		else:
+			var tl := CanvasLayer.new()
+			vp.add_child(tl)
+			var lb := Game.label("TV", 44, Game.YEL, 10)
+			lb.position = Vector2(48, 36)
+			tl.add_child(lb)
+			v["tv_l"] = lb
+		views.append(v)
+	get_viewport().disable_3d = true
+	_kart_layers()
+	_split_layout()
+	get_viewport().size_changed.connect(_split_layout)
+
+
+## Fenster anordnen: während Laden/Vorschau nur Spieler 1 als Vollbild
+func _split_layout() -> void:
+	if views.is_empty():
+		return
+	var full := state in ["loading", "preview", "ceremony"]
+	var sz := get_viewport().get_visible_rect().size
+	var rects: Array[Rect2] = []
+	if views.size() == 2:
+		rects = [Rect2(0, 0, sz.x, sz.y / 2.0), Rect2(0, sz.y / 2.0, sz.x, sz.y / 2.0)]
+	else:
+		var w := sz.x / 2.0
+		var h := sz.y / 2.0
+		rects = [Rect2(0, 0, w, h), Rect2(w, 0, w, h), Rect2(0, h, w, h), Rect2(w, h, w, h)]
+	for j in views.size():
+		var box: SubViewportContainer = views[j]["box"]
+		var vp: SubViewport = views[j]["vp"]
+		var r: Rect2 = Rect2(Vector2.ZERO, sz) if full else rects[j].grow(-2.0)
+		box.visible = j == 0 or not full
+		box.position = r.position
+		box.size = r.size
+		# Anzeige in halber Größe (Fenster ist halb so hoch wie der Bildschirm)
+		vp.size_2d_override = Vector2i(r.size * (1.0 if full else 2.0))
+	_split_full = full
+
+
+var _split_full := true
+
+func _split_tick() -> void:
+	if views.is_empty():
+		return
+	var full := state in ["loading", "preview", "ceremony"]
+	if full != _split_full:
+		_split_layout()
+	for v in views:
+		if v["tv"]:
+			# Fernsehkamera: Führender (in der Quali der schnellste Mensch)
+			var lead: Kart = null
+			for k in rank_order():
+				if phase != "quali" or (k.human and k.dev != ""):
+					lead = k
+					break
+			v["k"] = lead if lead != null else me
+			(v["tv_l"] as Label).text = ("TV · %s" % lead.nick) if lead != null else "TV"
+	# Quali: jeder sieht nur sich (Render-Ebenen je Kart)
+	for v in views:
+		var c: Camera3D = v["cam"]
+		var mask := 0xFFFFF & ~(1 << (2 + (v["k"] as Kart).i))
+		if phase == "quali":
+			for k in karts:
+				if k != v["k"] and not (v["tv"] and k.human):
+					mask &= ~(1 << (KART_LAYER0 + k.i))
+					mask &= ~(1 << (2 + k.i))
+		c.cull_mask = mask
+
+
+## Alle sichtbaren Teile eines Karts auf seine eigene Render-Ebene legen (Splitscreen-Quali)
+func _kart_layers() -> void:
+	for k in karts:
+		for n in k.node.find_children("*", "VisualInstance3D", true, false):
+			(n as VisualInstance3D).layers = 1 << (KART_LAYER0 + k.i)
+		if k.human and k.dev != "":
+			# Namensschild für die Mitspieler (Ebene 2+i: im eigenen Fenster ausgeblendet)
+			var l := Label3D.new()
+			l.text = k.nick
+			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			l.font_size = 44
+			l.pixel_size = 0.0007
+			l.fixed_size = true
+			l.outline_size = 10
+			l.position = Vector3(0, 2.2, 0)
+			l.modulate = k.col.lightened(0.3)
+			l.layers = 1 << (2 + k.i)
+			k.node.add_child(l)

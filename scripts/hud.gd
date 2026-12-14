@@ -3,6 +3,10 @@ extends CanvasLayer
 ## Anzeige im Rennen: Runde, Platz, Zeit, Sprit, Schaden, Gadget, Minikarte, Pause, Ergebnis.
 
 var race  # race.gd
+## Splitscreen: diese Anzeige gehört zu einem Fahrer (null = race.me) und hat keine Menüs (view_only)
+var kart = null
+var view_only := false
+var items: Control   # Rennanzeigen (ohne Pause/Ergebnis), im Splitscreen auf der Hauptanzeige aus
 var lap_l: Label
 var pos_l: Label
 var time_l: Label
@@ -35,13 +39,19 @@ var gift_list: VBoxContainer
 var gift_ok: Button
 var cup_title: Label
 var cup_grid: GridContainer
-var res_mode := "again"   # again, next, final, newcup
+var res_mode := "again"
+var res_menu: Button
+var quali_p: Control
+var quali_sub: Label
+var quali_grid: GridContainer
+var quali_info: Label   # again, next, final, newcup
 
 const DARK := Color(0.04, 0.08, 0.055, 0.78)
 
 
 class MiniMap extends Control:
 	var race
+	var who = null
 	func _draw() -> void:
 		if race == null:
 			return
@@ -93,11 +103,12 @@ class MiniMap extends Control:
 			draw_polyline(pp, Game.YEL, 3.0, true)
 		var n0: Vector2 = tr.normal_at(0) * 9.0 * sc
 		draw_line(tr.P[0] * sc + off - n0, tr.P[0] * sc + off + n0, Color.WHITE, 3.0)
+		var me_k = who if who != null else race.me
 		for k in race.karts:
-			if k != race.me:
+			if k != me_k and race.phase != "quali":
 				draw_circle(k.pos * sc + off, 6.0, k.col)
-		draw_circle(race.me.pos * sc + off, 9.0, Color.WHITE)
-		draw_circle(race.me.pos * sc + off, 6.5, race.me.col)
+		draw_circle(me_k.pos * sc + off, 9.0, Color.WHITE)
+		draw_circle(me_k.pos * sc + off, 6.5, me_k.col)
 		# Jagdraketen: blinkendes Dreieck in Flugrichtung
 		var blink := fmod(race.t, 0.3) < 0.18
 		for sh in race.shots:
@@ -242,9 +253,13 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = Game.make_theme()
 	add_child(root)
+	items = Control.new()
+	items.set_anchors_preset(Control.PRESET_FULL_RECT)
+	items.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(items)
 
 	# oben links: Runde, Platz, Zeit
-	var tl := _panel(root)
+	var tl := _panel(items)
 	var v := VBoxContainer.new()
 	tl.add_child(v)
 	lap_l = Game.label("", 46, Game.YEL)
@@ -257,7 +272,7 @@ func _ready() -> void:
 	tl.position = Vector2(28, 28)
 
 	# oben rechts: Gadget
-	item_p = _panel(root)
+	item_p = _panel(items)
 	item_p.custom_minimum_size = Vector2(280, 150)
 	var iv := VBoxContainer.new()
 	iv.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -276,7 +291,7 @@ func _ready() -> void:
 	item_p.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 28)
 
 	# unten links: Sprit und Schaden, Tempo
-	var bl := _panel(root)
+	var bl := _panel(items)
 	var g := GridContainer.new()
 	g.columns = 3
 	g.add_theme_constant_override("h_separation", 14)
@@ -293,7 +308,7 @@ func _ready() -> void:
 	g.add_child(dmg_v)
 	bl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 28)
 
-	var sp := _panel(root)
+	var sp := _panel(items)
 	speed_l = Game.label("0", 64)
 	speed_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var sv := VBoxContainer.new()
@@ -307,9 +322,10 @@ func _ready() -> void:
 	sp.position.x = 600
 
 	# unten rechts: Minikarte
-	var mp := _panel(root)
+	var mp := _panel(items)
 	mini = MiniMap.new()
 	mini.race = race
+	mini.who = kart
 	mini.custom_minimum_size = Vector2(300, 190)
 	mp.add_child(mini)
 	mp.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 28)
@@ -319,7 +335,7 @@ func _ready() -> void:
 	msg_l.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	msg_l.offset_top = 210
 	msg_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(msg_l)
+	items.add_child(msg_l)
 	# 09.12. (Dennis): Warnung beim Falschfahren
 	wrong_l = Game.label("FALSCHE RICHTUNG!", 72, Color(1.0, 0.25, 0.2), 14)
 	wrong_l.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -327,26 +343,42 @@ func _ready() -> void:
 	wrong_l.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	wrong_l.offset_top = -140
 	wrong_l.visible = false
-	root.add_child(wrong_l)
+	items.add_child(wrong_l)
 	count_l = Game.label("", 220, Game.YEL, 18)
 	count_l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	count_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	count_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	root.add_child(count_l)
+	items.add_child(count_l)
 	hint_p = PanelContainer.new()
 	hint_p.add_theme_stylebox_override("panel", Game.sb(Game.YEL, 12, 0, Color.TRANSPARENT, 12.0))
 	hint_l = Game.label("", 30, Color("13241a"), 0)
 	hint_p.add_child(hint_l)
-	root.add_child(hint_p)
+	items.add_child(hint_p)
 	hint_p.visible = false
 
+	if view_only:
+		set_process_unhandled_input(false)
+		return
 	# Pause
 	pause_p = _overlay(root)
 	var pv := _menu_box(pause_p, "Pause")
 	pause_first = _btn(pv, "Weiter", resume)
-	_btn(pv, "Neu starten", restart)
+	var rs := _btn(pv, "Neu starten", restart)
+	rs.visible = not race.online
 	_btn(pv, "Vollbild an/aus", Game.toggle_fullscreen)
-	_btn(pv, "Zum Hauptmenü", to_menu)
+	_btn(pv, "Online-Spiel verlassen" if race.online else "Zum Hauptmenü", leave_online if race.online else to_menu)
+
+	# Qualifying-Ergebnis
+	quali_p = _overlay(root)
+	var qv := _menu_box(quali_p, "Qualifying")
+	quali_sub = Game.label("", 28, Color.WHITE, 0)
+	qv.add_child(quali_sub)
+	quali_grid = GridContainer.new()
+	quali_grid.columns = 3
+	quali_grid.add_theme_constant_override("h_separation", 40)
+	qv.add_child(quali_grid)
+	quali_info = Game.label("", 26, Game.YEL, 0)
+	qv.add_child(quali_info)
 
 	# Ergebnis
 	res_p = _overlay(root)
@@ -363,7 +395,7 @@ func _ready() -> void:
 	cup_grid.add_theme_constant_override("h_separation", 36)
 	rv.add_child(cup_grid)
 	res_first = _btn(rv, "Nochmal", _res_primary)
-	_btn(rv, "Zum Hauptmenü", to_menu)
+	res_menu = _btn(rv, "Zum Hauptmenü", leave_online if race.online else to_menu)
 
 
 func _panel(parent: Control) -> PanelContainer:
@@ -420,12 +452,16 @@ func _btn(parent: Control, txt: String, cb: Callable) -> Button:
 func _unhandled_input(e: InputEvent) -> void:
 	if race != null and race.note_box != null:
 		return
+	if quali_p.visible and not race.online and (e.is_action_pressed("ui_accept") or e.is_action_pressed("item")):
+		race.quali_wait = 0.0   # offline: Quali-Ergebnis wegdrücken
+		get_viewport().set_input_as_handled()
+		return
 	if e.is_action_pressed("pause"):
 		if pause_p.visible:
 			resume()
 		elif race.state == "count" or race.state == "race":
 			pause_p.visible = true
-			get_tree().paused = true
+			get_tree().paused = not race.online   # online läuft das Rennen weiter
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			pause_first.grab_focus()
 		get_viewport().set_input_as_handled()
@@ -450,6 +486,45 @@ func to_menu() -> void:
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 
+## Online: Sitzung verlassen und ins Menü
+func leave_online() -> void:
+	Net.leave()
+	Game.session = {}
+	Game.menu_return = "online"
+	to_menu()
+
+
+## Online: zurück in die Lobby (Verbindung bleibt)
+func to_lobby() -> void:
+	Game.session = {}
+	Game.menu_return = "netlobby"
+	Net.update_me({"ready": false})
+	to_menu()
+
+
+func show_quali() -> void:
+	_clear(quali_grid)
+	for h in ["Startplatz", "Fahrer", "Rundenzeit"]:
+		quali_grid.add_child(Game.label(h, 24, Color("9fc2a8"), 0))
+	for i in race.quali_res.size():
+		var e: Array = race.quali_res[i]
+		var k = race.karts[int(e[0])]
+		var col := Game.YEL if k == race.me else (Color("7fd8ff") if k.human and k.dev != "" else Color.WHITE)
+		quali_grid.add_child(Game.label(str(i + 1), 28, col, 0))
+		quali_grid.add_child(Game.label(k.nick, 28, col, 0))
+		quali_grid.add_child(Game.label(race.fmt(float(e[1])) if float(e[1]) < 900.0 else "keine Zeit", 28, col, 0))
+	var mine := 0
+	for i in race.quali_res.size():
+		if int(race.quali_res[i][0]) == race.me.i:
+			mine = i + 1
+	quali_sub.text = "%s · Du startest von Platz %d" % [race.T.title, mine]
+	quali_p.visible = true
+
+
+func hide_quali() -> void:
+	quali_p.visible = false
+
+
 func show_results() -> void:
 	var me = race.me
 	var ord: Array = race.rank_order()
@@ -463,7 +538,7 @@ func show_results() -> void:
 		res_grid.add_child(Game.label(h, 24, Color("9fc2a8"), 0))
 	for i in ord.size():
 		var k = ord[i]
-		var col := Game.YEL if k == me else Color.WHITE
+		var col := Game.YEL if k == me else (Color("7fd8ff") if k.human and k.dev != "" else Color.WHITE)
 		res_grid.add_child(Game.label(str(i + 1), 28, col, 0))
 		res_grid.add_child(Game.label(k.nick, 28, col, 0))
 		var tm: String = race.fmt(k.ftime) + (" (+15 s)" if k.penalty > 0.0 else "") if k.done else "Runde %d" % clampi(k.lap, 1, race.laps)
@@ -505,6 +580,13 @@ func show_results() -> void:
 		else:
 			res_mode = "again"
 			res_first.text = "Nochmal"
+	if race.online:
+		res_title.text = "Online · %s · %s" % [race.T.title, head]
+		cup_title.text = ""
+		_clear(cup_grid)
+		res_mode = "ceremony" if ord.size() > 1 else "lobby"
+		res_first.text = "Zur Siegerehrung" if ord.size() > 1 else "Zurück zur Lobby"
+		res_menu.text = "Online-Spiel verlassen"
 	if Game.last_credits > 0:
 		res_title.text += "  ·  +%d Credits" % Game.last_credits
 	res_p.visible = true
@@ -652,7 +734,7 @@ func _fill_standings(big: bool) -> void:
 		var col := Game.YEL if ki == 0 else Color.WHITE
 		var sz := 34 if big and p == 0 else (28 if big else 24)
 		cup_grid.add_child(Game.label(str(p + 1), sz, col, 0))
-		cup_grid.add_child(Game.label(race.NAMES[ki], sz, col, 0))
+		cup_grid.add_child(Game.label(race.karts[ki].nick if ki < race.karts.size() else race.NAMES[ki % 8], sz, col, 0))
 		cup_grid.add_child(Game.label(str(Game.cup_points[ki]), sz, col, 0))
 
 
@@ -680,7 +762,10 @@ func _res_primary() -> void:
 			for k in race.rank_order():
 				ord.append(k.i)
 			_run_ceremony(ord, race.T.title, func() -> void:
-				if Game.is_story():
+				if race.online:
+					res_mode = "lobby"
+					res_first.text = "Zurück zur Lobby"
+				elif Game.is_story():
 					res_mode = "story"
 					res_first.text = "Weiter zur Story"
 				else:
@@ -701,7 +786,7 @@ func _res_primary() -> void:
 			Game.rewards.clear()
 			var unlocked := Game.finish_cup(place)
 			var cname: String = Game.cups()[Game.cup_sel]["name"]
-			res_title.text = ("Du gewinnst den %s!" % cname) if winner == 0 else "%s: Sieg für %s" % [cname, race.NAMES[winner]]
+			res_title.text = ("Du gewinnst den %s!" % cname) if winner == 0 else "%s: Sieg für %s" % [cname, race.karts[winner].nick if winner < race.karts.size() else "?"]
 			cup_title.text = "Endstand nach %d Rennen" % Game.cup_tracks().size()
 			if Game.is_story():
 				var story_t: String = Game.STORY_OUT[Game.cup_sel] if place <= 3 else Game.STORY_FAIL
@@ -730,6 +815,8 @@ func _res_primary() -> void:
 			restart()
 		"menu":
 			to_menu()
+		"lobby":
+			to_lobby()
 		"story":
 			get_tree().paused = false
 			Game.story_phase = "out"
@@ -740,6 +827,9 @@ func _res_primary() -> void:
 
 func _process(_d: float) -> void:
 	if race == null or race.me == null:
+		return
+	if view_only:
+		_update_items(kart)
 		return
 	if water_o == null:
 		water_o = ColorRect.new()
@@ -759,14 +849,31 @@ func _process(_d: float) -> void:
 		prev_o.queue_free()
 		prev_o = null
 		hud_root.visible = true
-	var me = race.me
+	if race.views.size() > 1:
+		water_o.visible = false
+	_update_items(race.me)
+
+
+## Rennanzeigen für einen Fahrer (Hauptanzeige: race.me, Splitscreen: je Fenster)
+func _update_items(me) -> void:
+	if me == null:
+		return
+	if race.state == "preview" or race.state == "loading":
+		items.visible = false
+		return
+	items.visible = view_only or race.views.size() <= 1
 	var laps: int = race.laps
 	lap_l.text = "Runde %d/%d" % [clampi(me.lap, 1, laps), laps]
-	pos_l.visible = race.karts.size() > 1
+	if race.phase == "quali":
+		lap_l.text = "Qualifying"
+	pos_l.visible = race.karts.size() > 1 and race.phase != "quali"
 	pos_l.text = "Platz %d von %d" % [race.rank_order().find(me) + 1, race.karts.size()]
 	time_l.text = "Zeit  " + race.fmt(race.t)
 	best_l.text = "Beste  " + race.fmt(me.best)
-	stop_l.visible = laps >= 2
+	best_l.visible = race.phase != "quali"
+	if race.phase == "quali":
+		time_l.text = "Runde  " + race.fmt(me.qtime if me.done else (race.t - me.lap_start if me.lap >= 1 else 0.0))
+	stop_l.visible = laps >= 2 and race.phase != "quali"
 	stop_l.text = "Pflichtstopp: erledigt" if me.stops > 0 else "Pflichtstopp: offen"
 	stop_l.add_theme_color_override("font_color", Game.GRN if me.stops > 0 else Color("ffb3a6"))
 	_item_display(me)
@@ -782,6 +889,16 @@ func _process(_d: float) -> void:
 	wrong_l.visible = me.wrong_t > 1.2 and race.state == "race" and blink
 	if race.state == "count":
 		msg_l.text = (("Rennen %d/%d · " % [Game.cup_idx + 1, Game.cup_tracks().size()]) if Game.is_cup() else "") + race.T.title + " · %d Runden" % laps
+		if race.phase == "quali":
+			msg_l.text = race.T.title + " · Qualifying: eine Runde, keine Gadgets"
+	if race.state == "wait":
+		msg_l.text = "Warte auf die anderen Spieler …"
+	if quali_p != null and quali_p.visible:
+		quali_info.text = ("Rennen startet in %d s" % ceili(maxf(0.0, race.quali_wait))) + ("" if race.online else "  ·  %s = sofort los" % Game.bind_name("item"))
+	if race.online and me.done and race.state == "race" and race.phase == "race" and race.end_t >= 0.0:
+		msg_l.text = "Im Ziel! Warte auf die anderen: noch %d s" % ceili(maxf(0.0, race.ONLINE_END_WAIT - race.end_t))
+	elif race.phase == "quali" and me.done and race.state == "race":
+		msg_l.text = "Quali-Zeit %s · warte auf die anderen" % race.fmt(me.qtime)
 	if me.slip_t > 0.05 and msg_l.text == "":
 		msg_l.text = "Windschatten " + "▮".repeat(int(me.slip_t / race.SLIP_TIME * 5.0) + 1)
 	if me.strand > 0.0:
@@ -795,7 +912,9 @@ func _process(_d: float) -> void:
 	else:
 		count_l.text = ""
 	var hint := ""
-	if me.lap >= laps and not me.done:
+	if race.phase == "quali":
+		hint = ""
+	elif me.lap >= laps and not me.done:
 		hint = "Letzte Runde: Box geschlossen"
 	elif me.box_short:
 		hint = "Sprit reicht nicht bis zur Box: %s lang halten = zurück in die Box" % Game.bind_name("box_return")
