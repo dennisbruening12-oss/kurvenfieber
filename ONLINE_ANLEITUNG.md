@@ -3,6 +3,14 @@
 Jeder spielt an seinem eigenen PC. Einer ist **Gastgeber** (sein PC rechnet das Rennen),
 die anderen treten ihm bei. Bis zu 8 Fahrer; freie Plätze füllen Bots auf.
 
+## Am einfachsten: der Kurvenfieber-Server (ohne VPN)
+
+**Online → Mit Freunden → SERVER.** Der Server läuft rund um die Uhr, niemand muss Gastgeber sein.
+Wer zuerst in der Lobby ist, ist **Lobby-Leiter** (wählt Strecke und startet), die anderen drücken **BEREIT**.
+Alle brauchen denselben Spielstand wie der Server. Einrichtung des Servers: [server/ANLEITUNG_SERVER.md](server/ANLEITUNG_SERVER.md).
+
+Alles ab hier gilt für ein Spiel auf einem eigenen PC als Gastgeber (über Radmin VPN).
+
 ## 1. Einmalig: Radmin VPN einrichten (alle)
 
 Radmin VPN verbindet eure PCs wie in einem Heimnetz. So muss niemand etwas am Router einstellen.

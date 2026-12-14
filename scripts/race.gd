@@ -595,7 +595,7 @@ func _ready() -> void:
 		else:
 			# erst laden (verdeckter Kameraflug wärmt Shader/Modelle vor), dann Vorschauflug
 			state = "loading"
-			if online and OS.get_environment("NETFASTLOAD") != "":
+			if online and (OS.get_environment("NETFASTLOAD") != "" or Net.dedicated):
 				state = "wait"   # nur Tests: ohne Ladeflug
 				Net.report_loaded()
 				return
@@ -911,7 +911,7 @@ func step(dt: float) -> void:
 func _human_in(k: Kart) -> Dictionary:
 	if views.size() > 1 and k.dev != "":
 		return dev_in(k.dev)
-	if k == me:
+	if k == me and not Net.dedicated:
 		return player_in()
 	if online and k.peer != 0:
 		return RaceNet.remote_in(k.peer)
@@ -3646,7 +3646,7 @@ func _wait_step(dt: float) -> void:
 		state = "count"
 		# wer noch lädt: Auto fährt per KI, bis das Spiel bei ihm bereit ist
 		for k in karts:
-			if k.human and k.peer != 0 and k != me and not Net.loaded.has(k.peer):
+			if k.human and k.peer != 0 and (k != me or Net.dedicated) and not Net.loaded.has(k.peer):
 				k.ai = true
 				_late.append(k)
 
@@ -3702,6 +3702,9 @@ func _online_finish(order: Array) -> void:
 	awarded = true
 	final_order = order
 	state = "done"
+	if Net.dedicated:
+		Net.race_finished()   # Server: keine Belohnung, keine Siegerehrung, zurück in die Lobby
+		return
 	Game.rewards.clear()
 	var myp: int = order.find(me.i) + 1
 	Game.last_credits = Game.race_reward(myp, order.size())
@@ -3805,7 +3808,11 @@ func _net_log() -> void:
 			ord.append(k.nick)
 		print("NET ERGEBNIS ", ord, " credits=", Game.last_credits)
 		_nl_done = true
-		if OS.get_environment("NETQUIT") != "":
+		if net_client and int(Net.get_meta("nt_round", 1)) < int(OS.get_environment("NETAGAIN")):
+			# Test dedizierter Server: zurück in die Lobby und noch ein Rennen
+			Net.set_meta("nt_round", int(Net.get_meta("nt_round", 1)) + 1)
+			get_tree().create_timer(2.0).timeout.connect(func() -> void: get_tree().change_scene_to_file("res://tests/net_test.tscn"))
+		elif OS.get_environment("NETQUIT") != "":
 			get_tree().create_timer(1.0).timeout.connect(get_tree().quit)
 
 

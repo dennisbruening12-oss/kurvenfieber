@@ -2,6 +2,9 @@ extends Node
 ## Zwei-Instanzen-Test fürs Online-Spiel (headless):
 ##   Host:   godot --headless --path . res://tests/net_test.tscn -- --nethost [--autopilot] [--track=N]
 ##   Client: godot --headless --path . res://tests/net_test.tscn -- --netjoin=127.0.0.1 [--autopilot]
+## Dedizierter Server: godot --headless --path . res://scenes/server.tscn, dann Clients mit --netjoin;
+##   der Lobby-Leiter startet, sobald NETWANT (Standard 2) Spieler da und alle bereit sind.
+##   NETAGAIN=N: Clients kehren nach dem Ergebnis in die Lobby zurück und fahren N Rennen.
 ## Der Host startet, sobald ein Mitspieler bereit ist (2 Runden, Quali an, Bots auffüllen).
 ## Im Rennen schreibt NETLOG=1 regelmäßig den Zustand, NETQUIT=1 beendet nach dem Ergebnis.
 
@@ -17,6 +20,11 @@ func _ready() -> void:
 		elif a.begins_with("--netjoin="):
 			ip = a.split("=")[1]
 	Net.lobby_changed.connect(_on_lobby)
+	if Net.active and not host:
+		print("NETTEST zurück in der Lobby (Rennen %d)" % int(Net.get_meta("nt_round", 1)))
+		Net.update_me({"ready": true})
+		_watchdog()
+		return
 	if host:
 		if not Net.host():
 			print("NETTEST host fehlgeschlagen: ", Net.last_error)
@@ -32,6 +40,10 @@ func _ready() -> void:
 			get_tree().quit(1))
 		Net.join(ip)
 		print("NETTEST verbinde mit ", ip)
+	_watchdog()
+
+
+func _watchdog() -> void:
 	get_tree().create_timer(60.0).timeout.connect(func() -> void:
 		if not started:
 			print("NETTEST Zeitüberschreitung in der Lobby")
@@ -45,5 +57,13 @@ func _on_lobby() -> void:
 	if host and not started and Net.players.size() >= 2 and Net.all_ready():
 		started = true
 		Net.start(Net.make_session())
-	if not host and Net.players.size() >= 2:
+	if not host and Net.on_server():
+		var want := int(OS.get_environment("NETWANT")) if OS.get_environment("NETWANT") != "" else 2
+		if not started and Net.can_lead() and not Net.racing() and Net.players.size() >= want and Net.all_ready():
+			started = true
+			print("NETTEST ich bin Lobby-Leiter und starte")
+			Net.request_start()
+		elif Net.racing():
+			started = true
+	elif not host and Net.players.size() >= 2:
 		started = true

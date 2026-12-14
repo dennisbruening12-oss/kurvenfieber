@@ -1,0 +1,26 @@
+# systemd-Dienst für den dedizierten Kurvenfieber-Server
+# Installiert von server/install.sh nach /etc/systemd/system/kurvenfieber.service
+[Unit]
+Description=Kurvenfieber dedizierter Server (UDP 24680)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kurvenfieber
+Group=kurvenfieber
+WorkingDirectory=/opt/kurvenfieber/spiel
+ExecStart=/opt/kurvenfieber/godot --headless --path /opt/kurvenfieber/spiel res://scenes/server.tscn
+Restart=always
+RestartSec=5
+# Sparsam bleiben: auf dem Server läuft noch anderes
+MemoryMax=1500M
+CPUQuota=150%
+Nice=5
+# Absichern
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

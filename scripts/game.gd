@@ -108,6 +108,8 @@ var rewards: Array = []
 var quali := true
 ## Online: zuletzt eingegebene Host-Adresse
 var last_ip := ""
+## Online: Adresse des dedizierten Kurvenfieber-Servers (leer = Net.DEFAULT_SERVER)
+var server_addr := ""
 ## Online-Rennen: vom Host verteilte Sitzung (leer = Offline-Rennen)
 ## {track, laps, weather, diff, seed, quali, roster: [{name, veh, col, skin, upg, peer, bot}], grid: [Kart-Index …]}
 var session: Dictionary = {}
@@ -720,6 +722,7 @@ func save_settings() -> void:
 	c.set_value("profile", "titles", titles_unlocked)
 	c.set_value("online", "tour_tier", tour_tier)
 	c.set_value("online", "last_ip", last_ip)
+	c.set_value("online", "server_addr", server_addr)
 	c.set_value("race", "quali", quali)
 	c.save(SAVE_PATH)
 
@@ -776,6 +779,7 @@ func load_settings() -> void:
 		titles_unlocked = c.get_value("profile", "titles", titles_unlocked)
 		tour_tier = clampi(int(c.get_value("online", "tour_tier", 0)), 0, RANKS.size() - 1)
 		last_ip = str(c.get_value("online", "last_ip", ""))
+		server_addr = str(c.get_value("online", "server_addr", ""))
 		quali = bool(c.get_value("race", "quali", true))
 		for id in inventory.duplicate():
 			if Skins.get_skin(id).is_empty():

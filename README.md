@@ -80,6 +80,10 @@ Menü einzeln testen (ohne Rennen): Projekt in Godot öffnen und `scenes/main_me
 
 - **Online mit Freunden** (Hauptmenü → Online → Mit Freunden): jeder an seinem PC, Direktverbindung
   (am einfachsten über Radmin VPN). Anleitung für Spieler: [ONLINE_ANLEITUNG.md](ONLINE_ANLEITUNG.md).
+- **Dedizierter Server** (14.12.): `godot --headless --path . res://scenes/server.tscn` – Lobby ohne eigenen Spieler,
+  erster Spieler ist Lobby-Leiter, nach dem Rennen zurück in die Lobby, leere Lobby setzt zurück.
+  Im Menü: Eintrag SERVER (Adresse gespeichert, Dreieck ändert sie). Einrichtung auf Debian/Hetzner:
+  [server/ANLEITUNG_SERVER.md](server/ANLEITUNG_SERVER.md) (systemd-Dienst, install.sh, update.sh). Netzwerk-Version jetzt 2.
   Der Gastgeber rechnet das Rennen, die anderen schicken Eingaben und bekommen 30 Zustände pro Sekunde.
   Code: `scripts/net.gd` (Autoload `Net`, Lobby/RPCs, später durch Steam ersetzbar), `scripts/race_net.gd`
   (Snapshots, Interpolation), `scripts/menu/page_netlobby.gd` (Lobby).

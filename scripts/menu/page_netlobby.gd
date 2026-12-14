@@ -1,7 +1,8 @@
 extends MenuPage
 ## Private Lobby mit Freunden (Direktverbindung, jeder an seinem eigenen PC).
 ##   Ohne Verbindung: Spiel eröffnen (Host) oder einem Spiel beitreten (IP-Adresse eingeben).
-##   In der Lobby: Fahrerliste, Renneinstellungen (nur der Host ändert sie), Bereit/Start.
+##   Oder dem dedizierten Kurvenfieber-Server beitreten (Adresse gespeichert, Dreieck = ändern).
+##   In der Lobby: Fahrerliste, Renneinstellungen (nur der Host bzw. am Server der Lobby-Leiter), Bereit/Start.
 ## Netzwerk: scripts/net.gd (Autoload "Net"). Später kommt Steam dazu, die Seite bleibt gleich.
 
 const WEATHERS := [["Abwechselnd", "auto"], ["Tag", "tag"], ["Abend", "abend"], ["Nacht", "nacht"], ["Regen", "regen"]]
@@ -17,6 +18,9 @@ var card_img: TextureRect
 var card_t: Label
 var card_s: Label
 var connect_t := 0.0
+var connect_to := ""
+var built_lead := false   # Einstellungen wurden als Leiter aufgebaut (bei Wechsel neu bauen)
+var built_racing := false
 
 
 func build() -> void:
@@ -58,6 +62,8 @@ func back() -> bool:
 func prompts() -> Array:
 	if view == "lobby":
 		return [["ok", "Auswählen"], ["extra", "Fahrzeug"], ["back", "Verlassen"]]
+	if view == "start":
+		return [["ok", "Auswählen"], ["extra", "Server-Adresse ändern"], ["back", "Zurück"]]
 	return [["ok", "Auswählen"], ["back", "Zurück"]]
 
 
@@ -65,7 +71,22 @@ func on_input(e: InputEvent) -> bool:
 	if view == "lobby" and MenuPage.is_extra(e):
 		m.open("garage")
 		return true
+	if view == "start" and MenuPage.is_extra(e):
+		_ask_server()
+		return true
 	return false
+
+
+func _server_addr() -> String:
+	return Game.server_addr if Game.server_addr != "" else Net.DEFAULT_SERVER
+
+
+func _ask_server() -> void:
+	m.keyboard(_server_addr(), "ADRESSE DES SERVERS", func(t: String) -> void:
+		var ip := t.strip_edges().replace(",", ".").replace(" ", "")
+		Game.server_addr = "" if ip == Net.DEFAULT_SERVER else ip
+		Game.save_settings()
+		_show_start())
 
 
 func _clear() -> void:
@@ -83,20 +104,23 @@ func _show_start() -> void:
 	var col := MenuUI.vbox(14)
 	col.position = Vector2(92, 262)
 	box.add_child(col)
-	var host_b := MenuEntry.make(1, "SPIEL ERÖFFNEN", "Du bist Gastgeber", "", 820, 96)
+	var srv_b := MenuEntry.make(1, "SERVER", "Kurvenfieber-Server · rund um die Uhr · " + _server_addr(), "", 820, 96)
+	srv_b.pressed.connect(func() -> void: _do_join(_server_addr(), false))
+	col.add_child(srv_b)
+	var host_b := MenuEntry.make(2, "SPIEL ERÖFFNEN", "Du bist Gastgeber auf deinem PC", "", 820, 96)
 	host_b.pressed.connect(_do_host)
 	col.add_child(host_b)
-	var join_b := MenuEntry.make(2, "BEITRETEN", "Adresse eingeben", "", 820, 96)
+	var join_b := MenuEntry.make(3, "BEITRETEN", "Adresse eingeben", "", 820, 96)
 	join_b.pressed.connect(_ask_ip)
 	col.add_child(join_b)
-	if Game.last_ip != "":
-		var again := MenuEntry.make(3, "LETZTE ADRESSE", Game.last_ip, "", 820, 96)
+	if Game.last_ip != "" and Game.last_ip != _server_addr():
+		var again := MenuEntry.make(4, "LETZTE ADRESSE", Game.last_ip, "", 820, 96)
 		again.pressed.connect(func() -> void: _do_join(Game.last_ip))
 		col.add_child(again)
 	status_l = MenuUI.wrap(MenuUI.lbl("", 22, MenuUI.ORANGE_HI, "b"), 760)
 	col.add_child(MenuUI.spacer(10))
 	col.add_child(status_l)
-	last_focus = host_b
+	last_focus = srv_b
 	# Hilfe rechts
 	var card := MenuUI.panel(28, 18)
 	card.position = Vector2(960, 262)
@@ -106,6 +130,8 @@ func _show_start() -> void:
 	card.add_child(cv)
 	cv.add_child(MenuPage.section("So spielt ihr zusammen"))
 	for line in [
+		"Am einfachsten: SERVER. Kein VPN nötig, wer zuerst in der Lobby ist, wählt Strecke und startet.",
+		"Oder auf einem eigenen PC (Radmin VPN):",
 		"1.  Alle installieren Radmin VPN (kostenlos) und treten demselben Netzwerk bei.",
 		"2.  Einer eröffnet das Spiel. Seine Adresse steht unten (Radmin: beginnt mit 26.).",
 		"3.  Die anderen wählen BEITRETEN und geben diese Adresse ein.",
@@ -140,9 +166,11 @@ func _ask_ip() -> void:
 			_do_join(ip))
 
 
-func _do_join(ip: String) -> void:
-	Game.last_ip = ip
-	Game.save_settings()
+func _do_join(ip: String, remember: bool = true) -> void:
+	if remember:
+		Game.last_ip = ip
+		Game.save_settings()
+	connect_to = ip
 	if not Net.join(ip):
 		m.deny(Net.last_error)
 		return
@@ -167,12 +195,15 @@ func _process(dt: float) -> void:
 	if view == "connecting":
 		connect_t += dt
 		if status_l != null:
-			status_l.text = "Verbinde mit %s … %d s" % [Game.last_ip, int(connect_t)]
+			status_l.text = "Verbinde mit %s … %d s" % [connect_to, int(connect_t)]
 		if connect_t > 12.0:
 			Net.leave()
-			_on_failed("Keine Antwort vom Gastgeber. Adresse und VPN prüfen.")
-	elif view == "lobby" and go_btn != null and Net.hosting:
-		go_btn.sub = "Alle bereit: Rennen starten" if Net.all_ready() else "Warte, bis alle BEREIT sind"
+			_on_failed("Keine Antwort von %s. Adresse prüfen (eigener PC: VPN an?, Server: läuft er?)." % connect_to)
+	elif view == "lobby" and go_btn != null and Net.can_lead():
+		if Net.racing():
+			go_btn.sub = "Rennen läuft noch, gleich geht's los"
+		else:
+			go_btn.sub = "Alle bereit: Rennen starten" if Net.all_ready() else "Warte, bis alle BEREIT sind"
 		go_btn.queue_redraw()
 
 
@@ -185,6 +216,9 @@ func _on_lobby() -> void:
 	if view != "lobby":
 		_show_lobby()
 	else:
+		if built_lead != Net.can_lead() or built_racing != Net.racing():
+			_build_rows()   # Leiter gewechselt oder Rennen begonnen/beendet
+			_focus_later()
 		_fill_list()
 		_fill_card()
 
@@ -243,7 +277,9 @@ func _build_rows() -> void:
 	for c in rows_box.get_children():
 		c.queue_free()
 	var w := 880.0
-	var host := Net.hosting
+	var host := Net.can_lead()
+	built_lead = host
+	built_racing = Net.racing()
 	var tn := []
 	for i in Track.LAYOUTS.size():
 		tn.append(Track.LAYOUTS[i]["name"])
@@ -265,7 +301,7 @@ func _build_rows() -> void:
 		go_btn = MenuEntry.make(0, "RENNEN STARTEN", "", "", w, 84)
 		go_btn.pressed.connect(_start)
 	else:
-		go_btn = MenuEntry.make(0, "BEREIT", "Der Gastgeber startet das Rennen", "", w, 84)
+		go_btn = MenuEntry.make(0, "BEREIT", ("Der Lobby-Leiter" if Net.on_server() else "Der Gastgeber") + " startet das Rennen", "", w, 84)
 		go_btn.pressed.connect(_toggle_ready)
 	rows_box.add_child(go_btn)
 	last_focus = go_btn
@@ -303,10 +339,12 @@ func _fill_list() -> void:
 		var l := MenuUI.lbl("frei" + (" · Bot" if Net.settings.get("bots", true) else ""), 20, MenuUI.FAINT, "s")
 		e.add_child(l)
 		list_box.add_child(e)
-	if go_btn != null and not Net.hosting and Net.players.has(Net.my_id):
+	if go_btn != null and not Net.can_lead() and Net.players.has(Net.my_id):
 		var rd: bool = Net.players[Net.my_id].get("ready", false)
 		go_btn.ttl = "BEREIT ✓" if rd else "BEREIT"
-		go_btn.sub = "Warte auf den Gastgeber …" if rd else "Drücken, wenn du startklar bist"
+		go_btn.sub = ("Warte auf den Lobby-Leiter …" if Net.on_server() else "Warte auf den Gastgeber …") if rd else "Drücken, wenn du startklar bist"
+		if Net.racing():
+			go_btn.sub = "Rennen läuft gerade. Du bist in der nächsten Runde dabei."
 		go_btn.queue_redraw()
 
 
@@ -330,6 +368,8 @@ func _player_row(id: int, p: Dictionary) -> Control:
 	h.add_child(vl)
 	if id == 1:
 		h.add_child(MenuUI.badge("GASTGEBER", MenuUI.GOLD))
+	elif Net.on_server() and id == int(Net.settings.get("_leader", 0)):
+		h.add_child(MenuUI.badge("LEITER", MenuUI.GOLD))
 	elif bool(p.get("ready", false)):
 		h.add_child(MenuUI.badge("BEREIT", MenuUI.GREEN))
 	else:
@@ -346,11 +386,14 @@ func _toggle_ready() -> void:
 
 
 func _start() -> void:
+	if Net.racing():
+		m.deny("Auf dem Server läuft noch ein Rennen")
+		return
 	if not Net.all_ready():
 		m.deny("Noch nicht alle Mitspieler sind bereit")
 		return
 	MenuUI.sfx(self, "ok")
-	Net.start(Net.make_session())
+	Net.request_start()
 
 
 func _focus_later() -> void:

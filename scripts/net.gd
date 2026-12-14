@@ -9,6 +9,11 @@ extends Node
 ##   - Lobby: Spielerliste und Renneinstellungen liegen beim Host und werden an alle verteilt.
 ##
 ## Ablauf: Lobby -> (Qualifying) -> Rennen -> Ergebnis -> zurück in die Lobby.
+##
+## Dedizierter Server (14.12.): `godot --headless --path . res://scenes/server.tscn`
+##   Der Server fährt selbst nicht mit (kein Eintrag für Peer 1 in players). Der erste Spieler in der
+##   Lobby ist Lobby-Leiter (settings["_leader"]): er ändert die Einstellungen und startet das Rennen.
+##   Geht er, wird der nächste Leiter. Ist die Lobby leer, setzt der Server alles zurück.
 
 signal lobby_changed
 signal connected_ok
@@ -21,7 +26,7 @@ signal chat(txt: String)
 
 const PORT := 24680
 const MAX_PLAYERS := 8
-const PROTO := 1               # Netzwerk-Version: Host und Client müssen gleich sein
+const PROTO := 2               # Netzwerk-Version: Host und Client müssen gleich sein
 
 var active := false            # Online-Sitzung läuft (Host oder Client)
 var hosting := false
@@ -35,6 +40,15 @@ var inputs: Dictionary = {}
 ## Host: welche Clients die Rennszene geladen haben
 var loaded: Dictionary = {}
 var last_error := ""
+## Dieser Rechner ist ein dedizierter Server (ohne eigenen Spieler)
+var dedicated := false
+## Host: Peers, die im laufenden Rennen mitfahren
+var race_peers: Array = []
+## Adresse des Kurvenfieber-Servers (Hetzner, läuft rund um die Uhr). Im Menü änderbar (Game.server_addr).
+const DEFAULT_SERVER := "46.224.24.254"
+const DEFAULT_SETTINGS := {"track": 0, "laps": "normal", "bots": true, "quali": true, "diff": 1, "weather": "auto"}
+## Einstellungen, die der Lobby-Leiter ändern darf
+const LEADER_KEYS := ["track", "laps", "bots", "quali", "diff", "weather"]
 
 
 # =====================================================================
@@ -54,6 +68,59 @@ func host(port: int = PORT) -> bool:
 	players = {1: my_info()}
 	lobby_changed.emit()
 	return true
+
+
+## Dedizierter Server: Lobby eröffnen, ohne selbst mitzufahren
+func host_dedicated(port: int = PORT) -> bool:
+	if not host(port):
+		return false
+	dedicated = true
+	players.clear()
+	_reset_lobby()
+	return true
+
+
+func _reset_lobby() -> void:
+	settings = DEFAULT_SETTINGS.duplicate()
+	settings["_ded"] = true
+	settings["_leader"] = 0
+	settings["_racing"] = false
+	if OS.get_environment("NETLAPS") != "":
+		settings["laps_fixed"] = int(OS.get_environment("NETLAPS"))   # nur Tests
+	race_peers.clear()
+	inputs.clear()
+	loaded.clear()
+
+
+## Lobby-Leiter neu bestimmen: der am längsten anwesende Spieler (Dictionary behält die Beitritts-Reihenfolge)
+func _pick_leader() -> void:
+	if not dedicated:
+		return
+	var cur := int(settings.get("_leader", 0))
+	if players.has(cur):
+		return
+	settings["_leader"] = int(players.keys()[0]) if not players.is_empty() else 0
+	if cur != int(settings["_leader"]):
+		print("SERVER Lobby-Leiter: ", settings["_leader"])
+
+
+## Ist dieser Rechner der, der Einstellungen ändert und startet? (Gastgeber oder Lobby-Leiter am Server)
+func can_lead() -> bool:
+	if not active:
+		return false
+	if hosting:
+		return not dedicated
+	return int(settings.get("_leader", 0)) == my_id
+
+
+## Läuft die Lobby auf einem dedizierten Server?
+func on_server() -> bool:
+	return bool(settings.get("_ded", false))
+
+
+## Server: läuft gerade ein Rennen?
+func racing() -> bool:
+	return bool(settings.get("_racing", false))
 
 
 func join(address: String, port: int = PORT) -> bool:
@@ -79,6 +146,10 @@ func leave() -> void:
 	players.clear()
 	inputs.clear()
 	loaded.clear()
+	race_peers.clear()
+	dedicated = false
+	if settings.has("_ded"):
+		settings = DEFAULT_SETTINGS.duplicate()   # Server-Lobby verlassen: eigene Einstellungen wieder normal
 
 
 func is_client() -> bool:
@@ -121,8 +192,8 @@ func _relax_timeout(id: int) -> void:
 
 
 func _on_peer_connected(id: int) -> void:
-	_relax_timeout(id)
 	if hosting:
+		_relax_timeout(id)   # Clients haben nur eine ENet-Verbindung (zum Server), die gibt's in _on_connected
 		_lobby_sync.rpc_id(id, players, settings)
 
 
@@ -130,10 +201,43 @@ func _on_peer_disconnected(id: int) -> void:
 	players.erase(id)
 	inputs.erase(id)
 	loaded.erase(id)
+	race_peers.erase(id)
 	peer_left.emit(id)
+	if dedicated:
+		print("SERVER Spieler %d getrennt, noch %d in der Lobby" % [id, players.size()])
+		_pick_leader()
+		if players.is_empty():
+			_server_empty()
 	if hosting:
 		_lobby_sync.rpc(players, settings)
 	lobby_changed.emit()
+
+
+## Dedizierter Server: niemand mehr da -> Rennen abbrechen, Lobby zurücksetzen
+func _server_empty() -> void:
+	print("SERVER Lobby leer: zurücksetzen")
+	_reset_lobby()
+	if get_tree().current_scene == null or get_tree().current_scene.scene_file_path != SERVER_SCENE:
+		get_tree().paused = false
+		get_tree().change_scene_to_file.call_deferred(SERVER_SCENE)
+
+
+const SERVER_SCENE := "res://scenes/server.tscn"
+
+## Dedizierter Server: Rennen ist vorbei (Ergebnis verschickt). Neue Runde in der Lobby möglich,
+## der Server selbst geht nach kurzer Zeit zurück in die Wartezene (spart Speicher und CPU).
+func race_finished() -> void:
+	if not dedicated or not racing():
+		return
+	settings["_racing"] = false
+	race_peers.clear()
+	for id in players:
+		players[id]["ready"] = false
+	_lobby_sync.rpc(players, settings)
+	print("SERVER Rennen beendet, zurück zur Lobby")
+	await get_tree().create_timer(5.0).timeout
+	if not racing() and get_tree().current_scene != null and get_tree().current_scene.scene_file_path != SERVER_SCENE:
+		get_tree().change_scene_to_file(SERVER_SCENE)
 
 
 func _on_connected() -> void:
@@ -170,6 +274,9 @@ func _hello(info: Dictionary) -> void:
 		_kick.rpc_id(id, "Lobby ist voll")
 		return
 	players[id] = info
+	if dedicated:
+		print("SERVER Spieler %d beigetreten: %s (%d in der Lobby)" % [id, str(info.get("name", "?")), players.size()])
+		_pick_leader()
 	_lobby_sync.rpc(players, settings)
 	lobby_changed.emit()
 
@@ -212,10 +319,40 @@ func _apply_update(id: int, changes: Dictionary) -> void:
 
 
 func set_setting(key: String, val) -> void:
-	if not hosting:
+	if hosting:
+		settings[key] = val
+		_lobby_sync.rpc(players, settings)
+	elif can_lead():
+		settings[key] = val          # sofort anzeigen, der Server bestätigt mit _lobby_sync
+		_req_setting.rpc_id(1, key, val)
+
+
+## Lobby-Leiter -> Server: Einstellung ändern
+@rpc("any_peer", "reliable")
+func _req_setting(key: String, val) -> void:
+	if not dedicated or multiplayer.get_remote_sender_id() != int(settings.get("_leader", 0)):
+		return
+	if not key in LEADER_KEYS or racing():
 		return
 	settings[key] = val
 	_lobby_sync.rpc(players, settings)
+
+
+## Start drücken: Gastgeber startet direkt, der Lobby-Leiter bittet den Server darum
+func request_start() -> void:
+	if hosting and not dedicated:
+		start(make_session())
+	elif can_lead():
+		_req_start.rpc_id(1)
+
+
+@rpc("any_peer", "reliable")
+func _req_start() -> void:
+	if not dedicated or racing() or multiplayer.get_remote_sender_id() != int(settings.get("_leader", 0)):
+		return
+	if not all_ready():
+		return
+	start(make_session())
 
 
 func say(txt: String) -> void:
@@ -237,6 +374,17 @@ func start(cfg: Dictionary) -> void:
 		return
 	loaded.clear()
 	inputs.clear()
+	race_peers.clear()
+	for e in cfg.get("roster", []):
+		if not bool(e.get("bot", false)):
+			race_peers.append(int(e.get("peer", 0)))
+	# Bereit gilt nur für ein Rennen: nach dem Rennen muss jeder neu bestätigen
+	for id in players:
+		players[id]["ready"] = false
+	if dedicated:
+		settings["_racing"] = true
+		print("SERVER Rennen startet: Strecke %d, %d Runden, %d Spieler" % [int(cfg.get("track", 0)), int(cfg.get("laps", 0)), race_peers.size()])
+	_lobby_sync.rpc(players, settings)
 	_start.rpc(cfg)
 
 
@@ -277,10 +425,12 @@ func make_session() -> Dictionary:
 		"quali": bool(settings.get("quali", true)) and roster.size() > 1, "roster": roster, "grid": []}
 
 
-## Host: alle bereit? (der Host selbst zählt nicht)
+## Host: alle bereit? (der Host und der Lobby-Leiter zählen nicht, sie starten ja selbst)
 func all_ready() -> bool:
+	if on_server() and players.is_empty():
+		return false
 	for id in players:
-		if id != 1 and not bool(players[id].get("ready", false)):
+		if id != 1 and id != int(settings.get("_leader", 0)) and not bool(players[id].get("ready", false)):
 			return false
 	return true
 
@@ -299,8 +449,8 @@ func _loaded() -> void:
 
 
 func all_loaded() -> bool:
-	for id in players:
-		if not loaded.has(id):
+	for id in (race_peers if not race_peers.is_empty() else players.keys()):
+		if id != 1 and not loaded.has(id) and players.has(id):
 			return false
 	return true
 
