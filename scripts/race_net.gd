@@ -35,6 +35,7 @@ var box_prev := false
 var buf: Array = []          # Client: empfangene Zustände (alt -> neu)
 var rt := -1.0               # Client: Darstellungszeit (Host-Uhr)
 var last_rx := 0.0           # Client: Zeit des letzten Snapshots (für Verbindungsabbruch)
+var rx_frames := 0           # Client: Bildnummer des letzten Snapshots (eigene Ruckler zählen nicht als Abbruch)
 var prev_dmg := {}           # Client: Schaden je Kart (Aufprall-Geräusch, Rumble)
 var prev_spin := {}
 var shot_nodes := {}         # Client: nid -> Node3D
@@ -142,6 +143,7 @@ func _on_snapshot(data: PackedByteArray) -> void:
 	while buf.size() > 12:
 		buf.pop_front()
 	last_rx = Time.get_ticks_msec() / 1000.0
+	rx_frames = Engine.get_process_frames()
 	# Effekte sofort zeigen (nicht erst nach dem Puffer)
 	for fx in d[7]:
 		race.play_fx(fx)
@@ -149,6 +151,8 @@ func _on_snapshot(data: PackedByteArray) -> void:
 
 ## Client: Eingabe senden (aus _physics_process)
 func client_tick(_dt: float) -> void:
+	if not Net.active:
+		return
 	tick += 1
 	var inp: Dictionary = race.player_in()
 	if OS.get_environment("NETFAKEINPUT") != "":
@@ -340,4 +344,4 @@ func _apply_objects(d: Array) -> void:
 
 ## Client: keine Daten mehr vom Host?
 func host_silent() -> bool:
-	return last_rx > 0.0 and Time.get_ticks_msec() / 1000.0 - last_rx > 6.0
+	return last_rx > 0.0 and Time.get_ticks_msec() / 1000.0 - last_rx > 20.0 and Engine.get_process_frames() - rx_frames > 300

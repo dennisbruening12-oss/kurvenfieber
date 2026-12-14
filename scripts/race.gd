@@ -656,6 +656,8 @@ func _warp() -> void:
 
 
 func _shot_cond() -> bool:
+	if Game.shot_when == "qdone":
+		return state == "qdone"
 	if Game.shot_when == "fly":
 		return me.fly > 0.45
 	if Game.shot_when == "jump":
@@ -3646,9 +3648,13 @@ func _on_peer_left(id: int) -> void:
 			say(me, "%s hat das Spiel verlassen" % k.nick, 2.5)
 
 
+var _lost := false
+
 func _on_net_lost(reason: String) -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or _lost:
 		return
+	_lost = true
+	print("NET getrennt: ", reason)
 	me.msg = reason + " · zurück zum Menü"
 	me.msg_t = 5.0
 	await get_tree().create_timer(3.0).timeout

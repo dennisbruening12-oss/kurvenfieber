@@ -99,7 +99,7 @@ class MiniMap extends Control:
 		var n0: Vector2 = tr.normal_at(0) * 9.0 * sc
 		draw_line(tr.P[0] * sc + off - n0, tr.P[0] * sc + off + n0, Color.WHITE, 3.0)
 		for k in race.karts:
-			if k != race.me:
+			if k != race.me and race.phase != "quali":
 				draw_circle(k.pos * sc + off, 6.0, k.col)
 		draw_circle(race.me.pos * sc + off, 9.0, Color.WHITE)
 		draw_circle(race.me.pos * sc + off, 6.5, race.me.col)
@@ -838,6 +838,9 @@ func _process(_d: float) -> void:
 	pos_l.text = "Platz %d von %d" % [race.rank_order().find(me) + 1, race.karts.size()]
 	time_l.text = "Zeit  " + race.fmt(race.t)
 	best_l.text = "Beste  " + race.fmt(me.best)
+	best_l.visible = race.phase != "quali"
+	if race.phase == "quali":
+		time_l.text = "Runde  " + race.fmt(me.qtime if me.done else (race.t - me.lap_start if me.lap >= 1 else 0.0))
 	stop_l.visible = laps >= 2 and race.phase != "quali"
 	stop_l.text = "Pflichtstopp: erledigt" if me.stops > 0 else "Pflichtstopp: offen"
 	stop_l.add_theme_color_override("font_color", Game.GRN if me.stops > 0 else Color("ffb3a6"))
@@ -877,7 +880,9 @@ func _process(_d: float) -> void:
 	else:
 		count_l.text = ""
 	var hint := ""
-	if me.lap >= laps and not me.done:
+	if race.phase == "quali":
+		hint = ""
+	elif me.lap >= laps and not me.done:
 		hint = "Letzte Runde: Box geschlossen"
 	elif me.box_short:
 		hint = "Sprit reicht nicht bis zur Box: %s lang halten = zurück in die Box" % Game.bind_name("box_return")

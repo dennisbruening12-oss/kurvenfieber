@@ -123,7 +123,7 @@ func _build_rows() -> void:
 			Game.laps_adj = i - 1
 			_refresh_card(), w))
 	if mode == "single" or mode == "cup":
-		rows.append(MenuRow.option("Qualifying", ["Aus", "An: 1 Runde allein, Zeit = Startplatz"], func() -> int: return 1 if Game.quali else 0, func(i: int) -> void: Game.quali = i == 1, w))
+		rows.append(MenuRow.option("Qualifying", ["Aus", "An"], func() -> int: return 1 if Game.quali else 0, func(i: int) -> void: Game.quali = i == 1, w))
 	if mode != "time":
 		rows.append(MenuRow.option("Gegner-Stärke", ["Einfach", "Normal", "Schwer", "Hardcore"], func() -> int: return Game.difficulty, func(i: int) -> void: Game.difficulty = i, w))
 	if mode != "story":

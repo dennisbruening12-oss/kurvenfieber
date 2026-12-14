@@ -111,7 +111,17 @@ static func local_addresses() -> Array:
 	return out
 
 
+## Großzügige Zeitüberschreitung: beim Laden der Strecke (Shader) kann ein PC einige Sekunden hängen
+func _relax_timeout(id: int) -> void:
+	var ep := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if ep != null:
+		var pp := ep.get_peer(id)
+		if pp != null:
+			pp.set_timeout(64, 30000, 120000)
+
+
 func _on_peer_connected(id: int) -> void:
+	_relax_timeout(id)
 	if hosting:
 		_lobby_sync.rpc_id(id, players, settings)
 
@@ -128,6 +138,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 func _on_connected() -> void:
 	my_id = multiplayer.get_unique_id()
+	_relax_timeout(1)
 	_hello.rpc_id(1, my_info())
 	connected_ok.emit()
 
@@ -139,6 +150,7 @@ func _on_failed() -> void:
 
 
 func _on_server_gone() -> void:
+	print("Net: Verbindung zum Host getrennt")
 	leave()
 	disconnected.emit("Der Host hat das Spiel beendet")
 
