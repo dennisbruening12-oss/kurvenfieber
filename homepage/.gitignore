@@ -1,0 +1,5 @@
+config.php
+storage/*
+!storage/downloads/
+storage/downloads/*
+!storage/downloads/.gitkeep
