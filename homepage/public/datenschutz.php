@@ -20,6 +20,7 @@ page_head('Datenschutz');
 
     <h2>4. Cookies</h2>
     <p>Wir setzen nur ein technisch notwendiges Sitzungs-Cookie, damit du angemeldet bleibst. Es gibt keine Tracking- oder Werbe-Cookies und keine eingebundenen Dienste von Dritten (keine externen Schriften, kein Analytics).</p>
+    <p>Auf der Seite verlinken wir unseren Discord-Server. Das ist nur ein Link: Erst wenn du ihn anklickst, verlässt du diese Seite, und es gelten die Datenschutzbestimmungen von Discord.</p>
 
     <h2>5. Hosting</h2>
     <p>Die Seite läuft auf einem Server der Hetzner Online GmbH in Deutschland. Mit Hetzner besteht ein Vertrag zur Auftragsverarbeitung.</p>

@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 
+function discord_url(): string
+{
+    return (string)cfg('discord_url', 'https://discord.gg/M9NZNsfUu');
+}
+
 function page_head(string $title, string $bodyClass = ''): void
 {
     $u = current_user();
@@ -32,6 +37,7 @@ function page_head(string $title, string $bodyClass = ''): void
     <a href="/#strecken">Strecken</a>
     <a href="/#alpha">Closed Alpha</a>
     <a href="/#faq">FAQ</a>
+    <?php if (discord_url() !== ''): ?><a href="<?= e(discord_url()) ?>" target="_blank" rel="noopener">Discord</a><?php endif; ?>
     <?php if ($u): ?>
       <?php if ($u['role'] === 'admin'): ?><a href="/admin.php">Verwaltung</a><?php endif; ?>
       <a class="btn btn-small" href="/konto.php"><?= e($u['username']) ?></a>
@@ -57,7 +63,7 @@ function page_foot(): void
   <div class="footer-inner">
     <img src="/assets/img/icon_256.png" alt="" width="48" height="48">
     <p>© <?= date('Y') ?> Kurvenfieber. Ein Indie-Rennspiel in Entwicklung.</p>
-    <nav><a href="/impressum.php">Impressum</a> · <a href="/datenschutz.php">Datenschutz</a></nav>
+    <nav><?php if (discord_url() !== ''): ?><a href="<?= e(discord_url()) ?>" target="_blank" rel="noopener">Discord</a> · <?php endif; ?><a href="/impressum.php">Impressum</a> · <a href="/datenschutz.php">Datenschutz</a></nav>
   </div>
 </footer>
 </body>

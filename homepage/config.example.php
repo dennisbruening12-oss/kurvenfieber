@@ -23,6 +23,9 @@ return [
     // Cookies nur über HTTPS (lokal ohne HTTPS auf false stellen).
     'secure_cookies' => true,
 
+    // Einladungslink zum Discord-Server (leer = kein Discord-Link auf der Seite).
+    'discord_url' => 'https://discord.gg/M9NZNsfUu',
+
     // Registrierung offen?
     'registration_open' => true,
 
