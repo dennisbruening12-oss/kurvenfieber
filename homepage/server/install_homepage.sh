@@ -56,7 +56,12 @@ if [[ ! -f /etc/nginx/sites-available/kurvenfieber ]] || ! grep -q "ssl_certific
   sed -e "s#__DOMAIN__#$DOMAIN#g" -e "s#__SOCK__#$SOCK#g" "$SRC/server/nginx_kurvenfieber.conf" > /etc/nginx/sites-available/kurvenfieber
 fi
 ln -sf /etc/nginx/sites-available/kurvenfieber /etc/nginx/sites-enabled/kurvenfieber
-nginx -t
+if ! nginx -t; then
+  # Fehlerhafte Seite sofort wieder abschalten, damit die anderen Seiten weiterlaufen.
+  rm -f /etc/nginx/sites-enabled/kurvenfieber
+  echo "!! Nginx-Test fehlgeschlagen, Kurvenfieber-Seite wieder deaktiviert. Ausgabe bitte an Claude schicken."
+  exit 1
+fi
 systemctl reload nginx
 
 echo "== 5/6 HTTPS-Zertifikat"
