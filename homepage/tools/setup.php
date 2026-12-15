@@ -1,0 +1,132 @@
+<?php
+declare(strict_types=1);
+
+// Einrichtung über die Kommandozeile (nicht im Web erreichbar):
+//   php tools/setup.php tabellen                 -> legt die Tabellen an (mehrfach ausführbar)
+//   php tools/setup.php admin NAME EMAIL         -> legt ein Admin-Konto an oder macht ein Konto zum Admin
+//                                                   (Passwort wird abgefragt)
+//   php tools/setup.php passwort NAME            -> setzt ein neues Passwort für ein Konto
+
+if (PHP_SAPI !== 'cli') {
+    exit('Nur über die Kommandozeile.');
+}
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+// Keine Sitzung im CLI-Betrieb nötig, bootstrap startet sie trotzdem gefahrlos.
+@require __DIR__ . '/../app/bootstrap.php';
+
+$cmd = $argv[1] ?? '';
+
+function ask_password(): string
+{
+    if (getenv('KF_PASS')) {
+        return (string)getenv('KF_PASS');
+    }
+    echo 'Passwort (mind. 10 Zeichen, wird nicht angezeigt): ';
+    shell_exec('stty -echo');
+    $p = trim((string)fgets(STDIN));
+    shell_exec('stty echo');
+    echo "\nNoch einmal: ";
+    shell_exec('stty -echo');
+    $p2 = trim((string)fgets(STDIN));
+    shell_exec('stty echo');
+    echo "\n";
+    if ($p !== $p2) {
+        exit("Passwörter stimmen nicht überein.\n");
+    }
+    if (strlen($p) < 10) {
+        exit("Zu kurz.\n");
+    }
+    return $p;
+}
+
+if ($cmd === 'tabellen') {
+    $mysql = db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+    $id = $mysql ? 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    $fk = $mysql ? 'INT UNSIGNED' : 'INTEGER';
+    $tail = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
+    $sql = [
+        "CREATE TABLE IF NOT EXISTS users (
+            id $id,
+            username VARCHAR(24) NOT NULL UNIQUE,
+            email VARCHAR(190) NOT NULL UNIQUE,
+            password_hash VARCHAR(255) NOT NULL,
+            role VARCHAR(10) NOT NULL DEFAULT 'user',
+            alpha_status VARCHAR(12) NOT NULL DEFAULT 'offen',
+            controller VARCHAR(12) NOT NULL DEFAULT '',
+            discord VARCHAR(40) NOT NULL DEFAULT '',
+            motivation TEXT,
+            admin_note VARCHAR(255) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL,
+            decided_at DATETIME NULL,
+            last_login DATETIME NULL,
+            downloads INT NOT NULL DEFAULT 0
+        )$tail",
+        "CREATE TABLE IF NOT EXISTS feedback (
+            id $id,
+            user_id $fk NOT NULL,
+            category VARCHAR(16) NOT NULL,
+            title VARCHAR(120) NOT NULL,
+            body TEXT NOT NULL,
+            status VARCHAR(12) NOT NULL DEFAULT 'offen',
+            reward VARCHAR(120) NOT NULL DEFAULT '',
+            admin_reply VARCHAR(500) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL,
+            decided_at DATETIME NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )$tail",
+        "CREATE TABLE IF NOT EXISTS attempts (
+            id $id,
+            ip VARCHAR(45) NOT NULL,
+            kind VARCHAR(12) NOT NULL,
+            created_at DATETIME NOT NULL
+        )$tail",
+    ];
+    foreach ($sql as $s) {
+        db()->exec($s);
+    }
+    try {
+        db()->exec('CREATE INDEX idx_attempts ON attempts (ip, kind, created_at)');
+    } catch (Throwable $e) {
+        // Index gibt es schon.
+    }
+    echo "Tabellen sind bereit.\n";
+    exit;
+}
+
+if ($cmd === 'admin') {
+    $name = $argv[2] ?? '';
+    $mail = strtolower($argv[3] ?? '');
+    if ($name === '' || !filter_var($mail, FILTER_VALIDATE_EMAIL)) {
+        exit("Aufruf: php tools/setup.php admin NAME EMAIL\n");
+    }
+    $u = q('SELECT id FROM users WHERE username = ? OR email = ?', [$name, $mail])->fetch();
+    if ($u) {
+        q("UPDATE users SET role = 'admin', alpha_status = 'bestaetigt' WHERE id = ?", [$u['id']]);
+        echo "Konto ist jetzt Admin.\n";
+        exit;
+    }
+    $hash = password_hash(ask_password(), PASSWORD_DEFAULT);
+    q("INSERT INTO users (username, email, password_hash, role, alpha_status, created_at, decided_at) VALUES (?, ?, ?, 'admin', 'bestaetigt', ?, ?)",
+        [$name, $mail, $hash, now_utc(), now_utc()]);
+    echo "Admin-Konto angelegt.\n";
+    exit;
+}
+
+if ($cmd === 'hat-admin') {
+    $n = (int)q("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
+    echo $n > 0 ? "ja\n" : "nein\n";
+    exit($n > 0 ? 0 : 1);
+}
+
+if ($cmd === 'passwort') {
+    $name = $argv[2] ?? '';
+    $u = q('SELECT id FROM users WHERE username = ?', [$name])->fetch();
+    if (!$u) {
+        exit("Konto nicht gefunden.\n");
+    }
+    q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash(ask_password(), PASSWORD_DEFAULT), $u['id']]);
+    echo "Passwort geändert.\n";
+    exit;
+}
+
+echo "Befehle: tabellen | admin NAME EMAIL | passwort NAME\n";
