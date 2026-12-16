@@ -1,0 +1,7 @@
+{"segments": [
+ {"shot": "s01_start", "start": 12, "n": 60, "text": "8 FAHRER.", "size": 124, "flash": false},
+ {"shot": "s02_rakete", "start": 22, "n": 50, "text": "RAKETEN.", "size": 124, "col": [255,170,60]},
+ {"shot": "s03b_schaden", "start": 14, "n": 45, "text": "SCHADEN.", "size": 124, "col": [255,110,60], "hud": "dmg"},
+ {"shot": "s23_kanonedrohne", "start": 15, "n": 90, "text": "UND EINE KANONE!", "size": 110, "col": [255,210,60]},
+ {"shot": "s24_schlucht", "start": 22, "n": 85, "text": "10 STRECKEN", "size": 112, "sub": "Closed Alpha ab 23.12."}
+]}
