@@ -65,6 +65,49 @@ def bar(base, x, y, label, val, col, a, blink=False, t=0.0):
     base.alpha_composite(Image.fromarray(r))
 
 
+_img = {}
+
+
+def img_frame(sg, t):
+    key = sg['img'] + str(sg.get('crop'))
+    if key not in _img:
+        src = Image.open(sg['img']).convert('RGB')
+        if sg.get('crop'):
+            src = src.crop(tuple(sg['crop']))
+        # Hintergrund: gleiches Bild, füllend, unscharf und dunkel
+        sc = max(W / src.width, H / src.height)
+        bg = src.resize((int(src.width * sc) + 2, int(src.height * sc) + 2), Image.BILINEAR)
+        bg = bg.crop(((bg.width - W) // 2, (bg.height - H) // 2, (bg.width - W) // 2 + W, (bg.height - H) // 2 + H))
+        bg = bg.filter(ImageFilter.GaussianBlur(28))
+        bg = Image.blend(bg, Image.new('RGB', (W, H), (5, 8, 16)), 0.55)
+        _img[key] = (src, bg)
+    src, bg = _img[key]
+    dur = sg['n'] / FPS
+    z0, z1 = sg.get('zoom', [1.0, 1.07])
+    z = z0 + (z1 - z0) * (t / dur)
+    if sg.get('mode') == 'fill':
+        sc = max(W / src.width, H / src.height) * z
+        im = src.resize((int(src.width * sc), int(src.height * sc)), Image.BILINEAR)
+        py = sg.get('pan', 0.5)
+        x0 = (im.width - W) // 2
+        y0 = int((im.height - H) * py)
+        return im.crop((x0, y0, x0 + W, y0 + H))
+    cw = int(sg.get('cardw', 1000) * z)
+    ch = int(src.height * cw / src.width)
+    card = src.resize((cw, ch), Image.LANCZOS).convert('RGBA')
+    m = Image.new('L', (cw, ch), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, cw - 1, ch - 1), 26, fill=255)
+    card.putalpha(m)
+    out = bg.convert('RGBA')
+    sh = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    cy = sg.get('cardy', 1060)
+    ImageDraw.Draw(sh).rounded_rectangle(((W - cw) // 2 + 10, cy - ch // 2 + 18, (W + cw) // 2 + 10, cy + ch // 2 + 18), 26, fill=(0, 0, 0, 160))
+    sh = sh.filter(ImageFilter.GaussianBlur(18))
+    out.alpha_composite(sh)
+    out.alpha_composite(card, ((W - cw) // 2, cy - ch // 2))
+    return out.convert('RGB')
+
+
 # Gesamtzeitleiste
 t0 = 0.0
 for sg in SEG:
@@ -78,8 +121,11 @@ for si, sg in enumerate(SEG):
     for j in range(sg['n']):
         t = j / FPS
         gt = sg['t0'] + t
-        fn = '/tmp/shots/%s/f%08d.png' % (sg['shot'], sg['start'] + j)
-        im = Image.open(fn).convert('RGB').resize((W, H), Image.LANCZOS)
+        if sg.get('img'):
+            im = img_frame(sg, t)
+        else:
+            fn = '/tmp/shots/%s/f%08d.png' % (sg['shot'], sg['start'] + j)
+            im = Image.open(fn).convert('RGB').resize((W, H), Image.LANCZOS)
         # leichter Kino-Look: Kontrast + Vignette
         base = im.convert('RGBA')
         # kurzer Weißblitz am Schnitt
@@ -116,5 +162,5 @@ for si, sg in enumerate(SEG):
             bar(base, 60, yy, 'SPRIT', fuel, (255, 70, 50) if fuel < 0.25 else (80, 220, 110), ha, fuel < 0.25, t)
             bar(base, 60, yy + 130, 'SCHADEN', dmg, (255, 150, 40) if dmg > 0.4 else (120, 180, 255), ha, dmg > 0.6, t + 0.1)
         enc.stdin.write(base.convert('RGB').tobytes())
-    print('seg', sg['shot'], 'ok', flush=True)
+    print('seg', sg.get('shot', 'bild'), 'ok', flush=True)
 enc.stdin.close(); enc.wait()

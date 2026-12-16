@@ -1,0 +1,7 @@
+{"segments": [
+ {"shot": "s01_start", "start": 12, "n": 60, "text": "DU ENTSCHEIDEST,|WIE DAS SPIEL WIRD!", "size": 96, "flash": false},
+ {"img": "/mnt/project-files/homepage/screens/4_konto_tester.jpg", "crop": [270, 420, 2610, 2570], "n": 95, "text": "DEIN FEEDBACK|LANDET DIREKT BEI MIR", "size": 92, "col": [255,190,60], "sub": "Gute Ideen werden im Spiel belohnt", "cardy": 1180},
+ {"shot": "s04_box", "start": 45, "n": 60, "text": "ZUSAMMEN MACHEN WIR|DAS SPIEL BESSER", "size": 92},
+ {"shot": "s23_kanonedrohne", "start": 15, "n": 65, "text": "DIREKTER AUSTAUSCH", "size": 100, "col": [120,200,255], "sub": "Im Discord und auf kurvenfieber.eu"},
+ {"img": "/mnt/project-files/homepage/screens/7_handy.jpg", "n": 75, "mode": "fill", "pan": 0.85, "zoom": [1.0, 1.06], "text": "BEGRENZTE PLÄTZE!", "size": 112, "col": [255,80,60], "ty": 240}
+]}
