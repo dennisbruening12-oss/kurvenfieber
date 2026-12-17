@@ -53,6 +53,9 @@ page_head('', 'home');
       <?php endif; ?>
     </div>
     <p class="hero-note">Kostenlos · PC (Windows) · Controller empfohlen · Plätze begrenzt</p>
+    <?php if (discord_url() !== ''): ?>
+      <p class="hero-note"><a class="btn btn-ghost btn-small" href="<?= e(discord_url()) ?>" target="_blank" rel="noopener">Unserem Discord beitreten</a></p>
+    <?php endif; ?>
   </div>
   <a class="scroll-hint" href="#spiel" aria-label="Weiter nach unten">⌄</a>
 </section>
@@ -126,6 +129,9 @@ page_head('', 'home');
       <strong>Was in der Closed Alpha drin ist:</strong> Story-Modus, Einzelrennen, Cups, Zeitrennen, Online mit Freunden und Splitscreen.
       <strong>Ranked bleibt in der Alpha geschlossen.</strong>
     </div>
+    <?php if (discord_url() !== ''): ?>
+      <p class="center">Fragen, Mitspieler suchen, Clips teilen: Komm auf unseren <a href="<?= e(discord_url()) ?>" target="_blank" rel="noopener">Discord-Server</a>.</p>
+    <?php endif; ?>
     <div class="center">
       <?php if (!$u): ?>
         <a class="btn btn-big" href="/registrieren.php">Jetzt registrieren</a>
@@ -144,6 +150,7 @@ page_head('', 'home');
     <details><summary>Wann werde ich freigeschaltet?</summary><p>Wir prüfen die Anmeldungen von Hand und schalten nach und nach frei. Den aktuellen Stand siehst du immer in deinem Konto.</p></details>
     <details><summary>Darf ich Videos und Screenshots machen?</summary><p>Ja, gern. Bitte beachte nur, dass es eine frühe Version ist und noch Fehler enthält.</p></details>
     <details><summary>Was für Belohnungen gibt es für Feedback?</summary><p>Für hilfreiches Feedback gibt es nach Freigabe eine Belohnung im Spiel, zum Beispiel einen exklusiven Skin. Welche genau, steht dann in deinem Konto.</p></details>
+    <?php if (discord_url() !== ''): ?><details><summary>Gibt es eine Community?</summary><p>Ja, auf unserem <a href="<?= e(discord_url()) ?>" target="_blank" rel="noopener">Discord-Server</a>. Dort gibt es Neuigkeiten zuerst, du findest Mitspieler und kannst Bugs melden.</p></details><?php endif; ?>
     <details><summary>Kommt Kurvenfieber auf Steam?</summary><p>Das ist der Plan. Die Closed Alpha ist der erste Schritt dahin.</p></details>
   </div>
 </section>
