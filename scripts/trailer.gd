@@ -28,6 +28,27 @@ var used := false
 var cv := {}
 
 
+var skin_dt := 0.0
+var skin_next := 0.0
+var skin_i := 0
+const SKIN_SHOW := ["lack_flammen", "lack_karo", "lack_gold", "lack_zickzack", "lack_camo", "lack_sterne", "lack_graffiti_bunt", "lack_tribal", "lack_chrom_blau", "lack_waben", "lack_pixel", "lack_verlauf_sonne", "lack_flammen_blau", "lack_rennstreifen_rot", "lack_blitze", "lack_wellen"]
+const TYRE_SHOW := ["reifen_gold", "reifen_neon", "reifen_chrom", "reifen_pink", "reifen_lila", "reifen_weisswand"]
+const SPUR_SHOW := ["spur_regenbogen", "spur_gold", "spur_lila", "spur_blau", "spur_gruen", "spur_tuerkis"]
+
+
+## Trailer: Skin des verfolgten Karts reihum wechseln (--tr_skins=Sekunden)
+func _next_skin() -> void:
+	var body: Node3D = k.body_n
+	if body == null:
+		return
+	for c in body.get_children():
+		body.remove_child(c)
+		c.queue_free()
+	var sk := {"lack": SKIN_SHOW[skin_i % SKIN_SHOW.size()], "reifen": TYRE_SHOW[skin_i % TYRE_SHOW.size()], "spur": SPUR_SHOW[skin_i % SPUR_SHOW.size()]}
+	skin_i += 1
+	Visuals.make_car(body, Skins.color_of(sk["lack"]), Vehicles.LIST[k.veh]["model"], sk)
+
+
 func _init(race: Node) -> void:
 	R = race
 
@@ -52,6 +73,7 @@ func _ready() -> void:
 			"--tr_use": use_at = v.to_float()
 			"--tr_skip": skip = v.to_float()
 			"--tr_predmg": predmg = v.to_float()
+			"--tr_skins": skin_dt = v.to_float()
 	AudioServer.set_bus_mute(AudioServer.get_bus_index("Musik"), true)
 	if R.hud != null:
 		R.hud.visible = false
@@ -162,6 +184,9 @@ func _process(delta: float) -> void:
 	if not started or k == null:
 		return
 	t += delta
+	if skin_dt > 0.0 and t >= skin_next:
+		skin_next = t + skin_dt
+		_next_skin()
 	if use_at >= 0.0 and not used and t >= use_at:
 		used = true
 		R.use_item(k)

@@ -125,7 +125,16 @@ for si, sg in enumerate(SEG):
             im = img_frame(sg, t)
         else:
             fn = '/tmp/shots/%s/f%08d.png' % (sg['shot'], sg['start'] + j)
-            im = Image.open(fn).convert('RGB').resize((W, H), Image.LANCZOS)
+            im = Image.open(fn).convert('RGB')
+            zm = sg.get('zoom')
+            if zm:
+                z = zm[0] + (zm[1] - zm[0]) * (j / max(1, sg['n'] - 1))
+                cxf, cyf = (zm[2], zm[3]) if len(zm) > 3 else (0.5, 0.5)
+                cw2, ch2 = im.width / z, im.height / z
+                x0 = min(max(0, im.width * cxf - cw2 / 2), im.width - cw2)
+                y0 = min(max(0, im.height * cyf - ch2 / 2), im.height - ch2)
+                im = im.crop((int(x0), int(y0), int(x0 + cw2), int(y0 + ch2)))
+            im = im.resize((W, H), Image.LANCZOS)
         # leichter Kino-Look: Kontrast + Vignette
         base = im.convert('RGBA')
         # kurzer Weißblitz am Schnitt

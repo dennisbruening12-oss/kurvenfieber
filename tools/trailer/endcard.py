@@ -38,8 +38,13 @@ def paste_a(base,im,cx,cy,a=1.0,s=1.0):
 N=int(DUR*FPS)
 for f in range(N):
     t=f/FPS
-    kf='/tmp/tr/kaf/k%04d.png'%min(f+1,len(os.listdir('/tmp/tr/kaf')))
-    bg=Image.open(kf).convert('RGB')
+    BGD=os.environ.get('BGDIR')
+    if BGD:
+        fl=sorted(x for x in os.listdir(BGD) if x.endswith('.png'))
+        bg=Image.open(os.path.join(BGD,fl[min(f//2+int(os.environ.get('BGSTART','0')),len(fl)-1)])).convert('RGB').resize((W,H)).filter(ImageFilter.GaussianBlur(14))
+    else:
+        kf='/tmp/tr/kaf/k%04d.png'%min(f+1,len(os.listdir('/tmp/tr/kaf')))
+        bg=Image.open(kf).convert('RGB')
     dk=0.75-0.3*ease((t-1.2)/1.0)
     bg=ImageEnhance.Brightness(bg).enhance(dk)
     # unten dunkler für Text
