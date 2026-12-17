@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 function discord_url(): string
 {
-    return (string)cfg('discord_url', 'https://discord.gg/M9NZNsfUu');
+    return (string)cfg('discord_url', 'https://discord.gg/pj3VPcMCsT');
 }
 
 function page_head(string $title, string $bodyClass = ''): void

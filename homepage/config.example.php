@@ -24,7 +24,7 @@ return [
     'secure_cookies' => true,
 
     // Einladungslink zum Discord-Server (leer = kein Discord-Link auf der Seite).
-    'discord_url' => 'https://discord.gg/M9NZNsfUu',
+    'discord_url' => 'https://discord.gg/pj3VPcMCsT',
 
     // Registrierung offen?
     'registration_open' => true,
