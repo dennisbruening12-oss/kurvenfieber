@@ -87,6 +87,9 @@ func _on_lobby() -> void:
 		if not started and Net.can_lead() and not Net.racing() and Net.players.size() >= want and Net.all_ready():
 			started = true
 			print("NETTEST ich bin Lobby-Leiter und starte")
+			if Game.track_sel != int(Net.settings.get("track", 0)):
+				Net.set_setting("track", Game.track_sel)
+				await get_tree().create_timer(0.5).timeout
 			Net.request_start()
 		elif Net.racing():
 			started = true
