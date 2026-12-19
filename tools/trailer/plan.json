@@ -1,0 +1,12 @@
+{"box_sfx": 9.42,
+"segments": [
+ {"shot": "s01_start", "start": 12, "n": 75, "text": "KART-RACING|MIT BOXENSTOPP!", "size": 108, "col": [255,255,255], "flash": false},
+ {"shot": "s02_rakete", "start": 22, "n": 52, "text": "GADGETS FLIEGEN ...", "size": 100, "col": [255,170,60]},
+ {"shot": "s03b_schaden", "start": 14, "n": 60, "text": "SCHADEN|BREMST DICH AUS", "size": 100, "col": [255,120,60], "hud": "dmg"},
+ {"shot": "s10b_nacht", "start": 45, "n": 55, "text": "SPRIT WIRD KNAPP!", "size": 104, "col": [255,80,60], "hud": "drain"},
+ {"shot": "s04_box", "start": 45, "n": 125, "text": "AB IN DIE BOX!", "size": 120, "col": [255,210,60], "sub": "Tanken + Reparieren in Sekunden", "hud": "refill", "fill0": 1.4, "filld": 1.8},
+ {"shot": "s05b_boxboost", "start": 14, "n": 45, "text": "... MIT BOOST RAUS!", "size": 100, "col": [120,200,255]},
+ {"shot": "s06_looping", "start": 25, "n": 80, "text": "10 STRECKEN", "size": 112, "col": [255,255,255], "sub": "Looping · Kanone · Abkürzungen"},
+ {"shot": "s07_kanone", "start": 28, "n": 70, "text": "BIS ZU 8 FAHRER", "size": 104, "col": [255,255,255], "sub": "Online mit Freunden"},
+ {"shot": "s14b_sprung", "start": 14, "n": 75, "text": "VOLLE KURVE.|LEERER TANK.|AB IN DIE BOX!", "size": 104, "col": [255,190,60], "ty": 300, "mute": true}
+]}

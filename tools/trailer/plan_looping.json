@@ -1,0 +1,6 @@
+{"segments": [
+ {"shot": "s20_loopfeld", "start": 12, "n": 80, "text": "SCHAFFST DU|DEN LOOPING?", "size": 110, "flash": false},
+ {"shot": "s06_looping", "start": 52, "n": 42, "text": "NUR MIT VOLLGAS!", "size": 104, "col": [255,190,60]},
+ {"shot": "s21_loopfix", "start": 68, "n": 50, "text": "SONST FÄLLST|DU RUNTER!", "size": 104, "col": [255,110,70]},
+ {"shot": "s14b_sprung", "start": 14, "n": 65, "text": "KURVENFIEBER|CLOSED ALPHA AB 23.12.", "size": 92, "col": [255,255,255], "mute": true}
+]}

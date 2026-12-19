@@ -582,7 +582,9 @@ func _ready() -> void:
 	if not online:
 		_setup_split()
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
-	if Game.autotest > 0.0:
+	if "--trailer" in OS.get_cmdline_user_args():
+		add_child(Trailer.new(self))   # nur Trailer-Aufnahmen
+	elif Game.autotest > 0.0:
 		_autotest.call_deferred()
 	elif "--gifts" in OS.get_cmdline_user_args():
 		_gift_test.call_deferred()
@@ -2907,7 +2909,7 @@ func _local_roster() -> Array:
 func _quali_wanted() -> bool:
 	if "--quali" in OS.get_cmdline_user_args():
 		return true
-	if Game.autotest > 0.0 or Game.shot > 0.0 or "--ceremony" in OS.get_cmdline_user_args() or "--gifts" in OS.get_cmdline_user_args():
+	if Game.autotest > 0.0 or Game.shot > 0.0 or "--ceremony" in OS.get_cmdline_user_args() or "--gifts" in OS.get_cmdline_user_args() or "--trailer" in OS.get_cmdline_user_args():
 		return false
 	if online:
 		return bool(Game.session.get("quali", false)) and grid.is_empty()
