@@ -51,7 +51,8 @@ Dort sollte `active (running)` stehen.
 
 Nur nötig, wenn in der Hetzner Cloud Console eine Firewall am Server hängt:
 Cloud Console → Projekt → **Firewalls** → die Firewall des Servers → **Eingehende Regel hinzufügen**:
-- Protokoll **UDP**, Port **24680**, Quelle **Any IPv4** und **Any IPv6** → Speichern.
+- Protokoll **UDP**, Port **24680-24690**, Quelle **Any IPv4** und **Any IPv6** → Speichern.
+  (24680 = Mit Freunden, 24681-24683 = Casual-Räume, 24690 = Testturniere)
 
 (Wenn dort keine Firewall eingerichtet ist, ist nichts zu tun. Die Firewall *auf* dem Server, `ufw`, stellt `install.sh` selbst ein, falls sie an ist.)
 
@@ -74,6 +75,18 @@ Du landest in der Lobby mit dem Abzeichen **LEITER** und kannst sofort starten (
 | Wieder starten | `systemctl start kurvenfieber` |
 | Nicht mehr automatisch starten | `systemctl disable --now kurvenfieber` |
 | RAM-/CPU-Verbrauch | `systemctl status kurvenfieber` (Zeile *Memory*) |
+
+**Räume (seit Closed Alpha 0.8):** Neben `kurvenfieber` (Mit Freunden, UDP 24680) laufen
+`kurvenfieber-casual@24681`, `@24682`, `@24683` (Casual, Matchmaking über kurvenfieber.eu) und
+`kurvenfieber-turnier` (UDP 24690, Testturniere am 27.12.). Jeder Raum schreibt seinen Zustand nach
+`/var/lib/kurvenfieber/rooms/<port>.json`; die Homepage liest das fürs Matchmaking.
+
+| Was | Befehl |
+|---|---|
+| Alle Räume auf einen Blick | `systemctl status 'kurvenfieber*' --no-pager \| grep -E "●\|Active"` |
+| Protokoll Casual-Raum 1 | `journalctl -u kurvenfieber-casual@24681 -f` |
+| Protokoll Turnier | `journalctl -u kurvenfieber-turnier -f` |
+| Raum-Zustände | `cat /var/lib/kurvenfieber/rooms/*.json` |
 
 Im Protokoll stehen Zeilen wie `SERVER Spieler … beigetreten`, `SERVER Lobby-Leiter: …`,
 `SERVER Rennen startet …`, `SERVER Rennen beendet, zurück zur Lobby`, `SERVER Lobby leer: zurücksetzen`.

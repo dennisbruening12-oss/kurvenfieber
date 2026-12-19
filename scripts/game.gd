@@ -80,7 +80,8 @@ const BANNER_CHANCE := 0.12   # Fieber-Box: Chance auf ein besonderes Banner sta
 const TITLES := {"neuling": "Neuling", "kurvenkratzer": "Kurvenkratzer", "boxenprofi": "Boxenprofi", "drifter": "Drift-König", "champion": "Champion von Velaria",
 	"kometenjaeger": "Kometenjäger", "fieberroute": "Fieberroute gefahren", "komet": "Der neue Komet",
 	"turnier_0": "Bronze-Turniersieger", "turnier_1": "Silber-Turniersieger", "turnier_2": "Gold-Turniersieger", "turnier_3": "Platin-Turniersieger",
-	"turnier_4": "Diamant-Turniersieger", "turnier_5": "Champion-Turniersieger", "turnier_6": "Fieber-Legende"}
+	"turnier_4": "Diamant-Turniersieger", "turnier_5": "Champion-Turniersieger", "turnier_6": "Fieber-Legende",
+	"testturnier_sieger": "Testturnier-Sieger"}
 ## Online-Ränge (Ranked und Turnier-Stufen). Turniersieg = Titel der Stufe, danach spielt man die nächste Stufe.
 const RANKS := ["Bronze", "Silber", "Gold", "Platin", "Diamant", "Champion", "Fieber-Legende"]
 const RANK_COLS := ["c8814a", "c9d3de", "ffc93c", "4fd6c8", "7fb2ff", "ff5a7a", "ff6a1f"]
@@ -503,6 +504,7 @@ func reset_profile() -> void:
 	profile = PROFILE_DEFAULT.duplicate()
 	banners_owned = []
 	weekly = {}
+	tour_claimed = []
 	stats = {}
 	if FileAccess.file_exists(AVATAR_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(AVATAR_PATH))
@@ -665,6 +667,41 @@ func record_race(info: Dictionary) -> void:
 	save_settings()
 	if has_node("/root/Account"):
 		get_node("/root/Account").push_stats(stats)
+
+
+## Testturnier-Preise (Client): einmal je Turnier, sobald der Endstand vom Server kommt
+const TOUR_PRIZES := [[3, 5000], [2, 2500], [1, 1000]]
+var tour_claimed: Array = []
+var tour_prize := {}       # zuletzt gewonnener Preis (für die Anzeige im Turnier)
+
+func claim_tour(s: Dictionary) -> void:
+	if str(s.get("_phase", "")) != "done":
+		return
+	var at := int(s.get("_tour_at", 0))
+	if at == 0 or tour_claimed.has(at):
+		return
+	var place := 0
+	for e in s.get("_tour_res", []):
+		if not bool(e[2]) and (int(e[3]) == Net.my_id):
+			place = int(e[1])
+	if place == 0:
+		return
+	tour_claimed.append(at)
+	stat_fact("tour_played")
+	tour_prize = {"place": place}
+	if place <= 3:
+		var pz: Array = TOUR_PRIZES[place - 1]
+		loot_boxes += int(pz[0])
+		credits += int(pz[1])
+		stat_fact("tour_podium")
+		if place == 1:
+			stat_fact("tour_wins")
+			unlock_title("testturnier_sieger")
+			grant_skin("lack_turniersieger", -2)
+			grant_skin("spur_turniersieger", -2)
+	save_settings()
+	if Account.logged_in():
+		Account.push_profile()
 
 
 func stat_fact(key: String, plus: int = 1) -> void:
@@ -1062,6 +1099,7 @@ func save_settings() -> void:
 	c.set_value("shop", "weekly", weekly)
 	c.set_value("profile", "stats", stats)
 	c.set_value("online", "tour_tier", tour_tier)
+	c.set_value("online", "tour_claimed", tour_claimed)
 	c.set_value("online", "last_ip", last_ip)
 	c.set_value("online", "server_addr", server_addr)
 	c.set_value("race", "quali", quali)
@@ -1122,6 +1160,7 @@ func load_settings() -> void:
 		weekly = c.get_value("shop", "weekly", {})
 		stats = c.get_value("profile", "stats", {})
 		tour_tier = clampi(int(c.get_value("online", "tour_tier", 0)), 0, RANKS.size() - 1)
+		tour_claimed = c.get_value("online", "tour_claimed", [])
 		last_ip = str(c.get_value("online", "last_ip", ""))
 		server_addr = str(c.get_value("online", "server_addr", ""))
 		quali = bool(c.get_value("race", "quali", true))

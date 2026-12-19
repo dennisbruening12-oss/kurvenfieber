@@ -68,6 +68,20 @@ func _on_lobby() -> void:
 			Net.set_meta("voted", true)
 			Net.vote(1)
 		return
+	if not host and str(Net.settings.get("_room", "")) == "tour":
+		started = true
+		var ph := str(Net.settings.get("_phase", ""))
+		var alive := 0
+		for e in Net.settings.get("_ents", []):
+			if int(e["out"]) == 0:
+				alive += 1
+		print("NETTEST Turnier: Phase %s, Stufe %d, noch %d im Turnier, %d Spieler im Raum" % [ph, int(Net.settings.get("_stage", 0)) + 1, alive, Net.players.size()])
+		if ph == "done" and not Net.has_meta("tour_done"):
+			Net.set_meta("tour_done", true)
+			print("NETTEST Turnier-Endstand: ", Net.settings.get("_tour_res", []))
+			print("NETTEST Preis: claimed=%s titel=%s skin=%s boxen=%d credits=%d" % [str(Game.tour_claimed), str(Game.titles_unlocked.has("testturnier_sieger")), str(Game.owns_skin("lack_turniersieger", 0)), Game.loot_boxes, Game.credits])
+			get_tree().create_timer(1.0).timeout.connect(get_tree().quit)
+		return
 	if not host and Net.on_server():
 		var want := int(OS.get_environment("NETWANT")) if OS.get_environment("NETWANT") != "" else 2
 		if not started and Net.can_lead() and not Net.racing() and Net.players.size() >= want and Net.all_ready():

@@ -67,6 +67,7 @@ class Kart:
 	var pit_t := 0.0
 	var serviced := false
 	var stops := 0
+	var elim := false
 	var strands := 0
 	var branches := 0     # Story-Bonusziel: so oft eine Abkürzung genommen
 	var hits_dealt := 0   # Story-Bonusziel: Gegner mit Gadgets getroffen
@@ -220,6 +221,9 @@ var loader: Loading
 var count := 3.0
 var t := 0.0
 var fin := 0
+var stops_req := 1        # Pflichtstopps (Turnier-Finale: 2)
+var elim_lap := 0         # Turnier-Finale: nach dieser Runde scheidet der Letzte aus (0 = aus)
+var _elim_done := false
 var res_t := 0.0
 var fr := 1.0
 var laps := 12
@@ -516,6 +520,8 @@ func _ready() -> void:
 		track_id = int(ss["track"])
 		T = Track.new(track_id)
 		laps = int(ss["laps"])
+		stops_req = maxi(1, int(ss.get("stops", 1)))
+		elim_lap = int(ss.get("elim_lap", 0))
 		weather = str(ss["weather"])
 		rng.seed = int(ss["seed"])
 		Game.difficulty = clampi(int(ss.get("diff", 1)), 0, 3)
@@ -909,6 +915,7 @@ func step(dt: float) -> void:
 			oils.remove_at(idx)
 	if online:
 		_online_end_step(dt)
+		_elim_step()
 	elif res_t > 0.0:
 		res_t -= dt
 		if res_t <= 0.0:
@@ -1915,7 +1922,7 @@ func lap_done(k: Kart) -> void:
 		k.done = true
 		fin += 1
 		k.place = fin
-		k.penalty = MISSED_STOP_PENALTY if k.stops == 0 and laps >= 2 else 0.0
+		k.penalty = MISSED_STOP_PENALTY * (stops_req - k.stops) if k.stops < stops_req and laps >= 2 else 0.0
 		k.ftime = t + k.penalty
 		k.item = ""
 		if k.human and not online:
@@ -1936,7 +1943,7 @@ func lap_done(k: Kart) -> void:
 				if record:
 					Game.best_times[track_id] = k.ftime
 					Game.save_settings()
-			say(k, "Ziel!" + (" +15 s: Pflichtstopp fehlt" if k.penalty > 0.0 else ""), 3.0)
+			say(k, "Ziel!" + ((" +%d s: Pflichtstopp fehlt" % int(k.penalty)) if k.penalty > 0.0 else ""), 3.0)
 	elif k.lap == laps:
 		say(k, "Letzte Runde! Box geschlossen", 2.2)
 		if k == me and rank_order()[0] == me:
@@ -2367,7 +2374,7 @@ func corner_speed(r: float, hand: float) -> float:
 
 func ai_in(k: Kart, dt: float) -> Dictionary:
 	var o := {"st": 0.0, "th": 0.0, "br": 0.0, "use": false, "dr": false}
-	var needs_stop := k.stops == 0 and laps >= 2 and k.lap >= laps - 1
+	var needs_stop := k.stops < stops_req and laps >= 2 and k.lap >= laps - stops_req + (k.stops if stops_req > 1 else 0)
 	# Boxenstopp planen: kurz vor der Einfahrt entscheiden
 	if T.pit != null and not k.path.is_pit and k.mode == "race" and not k.done and k.lap >= 1 and k.lap < laps:
 		var de := fposmod(T.pit.s0 - k.s, T.L)
@@ -2935,6 +2942,8 @@ func make_kart(i: int) -> Kart:
 	k.dev = str(r.get("dev", ""))
 	if k.human and (online or r.get("guest", false) or (i == 0 and k.dev != "")):
 		k.nick = str(r.get("name", "Spieler"))
+	elif online and r.has("name"):
+		k.nick = str(r["name"])   # Turnier: Bots behalten ihren Namen über alle Runden
 	else:
 		k.nick = Story.bot_name(Game.story_ch, i, NAMES[i]) if Game.is_story() else NAMES[i]
 	k.col = r.get("col", COLORS[i % COLORS.size()]) if k.human else COLORS[i % COLORS.size()]
@@ -3718,8 +3727,38 @@ func _online_end_step(dt: float) -> void:
 		Net.send_event({"ev": "results", "order": order})
 
 
+## Host (Turnier-Finale): sobald alle außer einem Runde elim_lap beendet haben, scheidet dieser aus
+func _elim_step() -> void:
+	if elim_lap <= 0 or _elim_done or net_client or state != "race" or phase != "race" or karts.size() < 3:
+		return
+	var behind: Array[Kart] = []
+	for k in karts:
+		if not k.done and k.lap <= elim_lap:
+			behind.append(k)
+	if behind.size() != 1:
+		return
+	_elim_done = true
+	var k: Kart = behind[0]
+	_eliminate(k)
+	if online:
+		Net.send_event({"ev": "elim", "i": k.i})
+
+
+func _eliminate(k: Kart) -> void:
+	k.done = true
+	k.elim = true
+	k.ftime = 1.0e9
+	k.item = ""
+	k.ai = true
+	say(me, "%s scheidet aus!" % (k.nick if k != me else "Du"), 3.0)
+
+
 func _on_race_event(ev: Dictionary) -> void:
 	match str(ev.get("ev", "")):
+		"elim":
+			var ei := int(ev.get("i", -1))
+			if net_client and ei >= 0 and ei < karts.size() and not karts[ei].elim:
+				_eliminate(karts[ei])
 		"quali":
 			if net_client:
 				quali_res = ev["res"]

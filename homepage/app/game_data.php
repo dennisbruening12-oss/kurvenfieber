@@ -40,4 +40,5 @@ const GAME_TITLES = [
     'champion' => 'Champion von Velaria', 'kometenjaeger' => 'Kometenjäger', 'fieberroute' => 'Fieberroute gefahren', 'komet' => 'Der neue Komet',
     'turnier_0' => 'Bronze-Turniersieger', 'turnier_1' => 'Silber-Turniersieger', 'turnier_2' => 'Gold-Turniersieger', 'turnier_3' => 'Platin-Turniersieger',
     'turnier_4' => 'Diamant-Turniersieger', 'turnier_5' => 'Champion-Turniersieger', 'turnier_6' => 'Fieber-Legende',
+    'testturnier_sieger' => 'Testturnier-Sieger',
 ];

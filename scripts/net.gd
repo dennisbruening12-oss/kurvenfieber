@@ -107,6 +107,8 @@ func _reset_lobby() -> void:
 		settings["_cup_tracks"] = []
 		settings["_cup_pts"] = {}
 		settings["_cup_res"] = []
+	elif room_kind == "tour":
+		_tour_reset()
 	if OS.get_environment("NETLAPS") != "":
 		settings["laps_fixed"] = int(OS.get_environment("NETLAPS"))   # nur Tests
 	race_peers.clear()
@@ -254,6 +256,8 @@ func race_finished(order: Array = []) -> void:
 	settings["_racing"] = false
 	if room_kind == "casual":
 		_casual_after(order)
+	elif room_kind == "tour":
+		_tour_after(order)
 	race_peers.clear()
 	for id in players:
 		players[id]["ready"] = false
@@ -294,9 +298,14 @@ func _hello(info: Dictionary) -> void:
 	if int(info.get("proto", 0)) != PROTO:
 		_kick.rpc_id(id, "Andere Spielversion als der Host")
 		return
-	if players.size() >= MAX_PLAYERS:
+	if players.size() >= (TOUR_FIELD if room_kind == "tour" else MAX_PLAYERS):
 		_kick.rpc_id(id, "Lobby ist voll")
 		return
+	if dedicated and room_kind == "tour":
+		var why := _tour_admit(id, info)
+		if why != "":
+			_kick.rpc_id(id, why)
+			return
 	if dedicated and room_kind == "casual":
 		var want := str(info.get("want", ""))
 		if not CASUAL_MODES.has(want):
@@ -327,12 +336,14 @@ func _lobby_sync(p: Dictionary, s: Dictionary) -> void:
 	settings = s
 	if s.has("_left"):
 		room_end = Time.get_ticks_msec() / 1000.0 + float(s["_left"])
+	if str(s.get("_room", "")) == "tour" and not hosting:
+		Game.claim_tour(s)
 	lobby_changed.emit()
 
 
 ## Server/Host: Lobby an alle schicken (Casual: mit Restzeit des Timers)
 func _sync_all() -> void:
-	if dedicated and room_kind == "casual":
+	if dedicated and room_kind != "friends":
 		settings["_left"] = maxf(0.0, _room_end_srv - Time.get_ticks_msec() / 1000.0)
 	_lobby_sync.rpc(players, settings)
 
@@ -429,7 +440,14 @@ func start(cfg: Dictionary) -> void:
 		_last_roster = cfg.get("roster", [])
 		print("SERVER Rennen startet: Strecke %d, %d Runden, %d Spieler" % [int(cfg.get("track", 0)), int(cfg.get("laps", 0)), race_peers.size()])
 	_sync_all()
-	_start.rpc(cfg)
+	if dedicated and room_kind == "tour":
+		# Turnier: nur wer noch dabei ist, fährt (Ausgeschiedene bleiben in der Turnier-Übersicht)
+		for id in race_peers:
+			if players.has(id):
+				_start.rpc_id(id, cfg)
+		_start(cfg)
+	else:
+		_start.rpc(cfg)
 
 
 @rpc("authority", "reliable", "call_local")
@@ -673,6 +691,8 @@ func _process(dt: float) -> void:
 		return
 	if room_kind == "casual":
 		_casual_tick()
+	elif room_kind == "tour":
+		_tour_tick()
 	_status_t -= dt
 	if _status_t <= 0.0:
 		_status_t = 2.0
@@ -696,3 +716,200 @@ func _write_status() -> void:
 	f.store_string(JSON.stringify(st))
 	f.close()
 	DirAccess.rename_absolute(tmp, rooms_dir.path_join("%d.json" % ded_port))
+
+
+# =====================================================================
+#  Testturnier (Server-Raum "tour", eigener Port)
+#  Anmeldung = 15 Minuten vor dem Start den Raum betreten. Start: Bots füllen auf 10 auf.
+#  5 Stufen mit Quali + Rennen: 10 -> 8 -> 6 -> 5 -> 3, Finale in der Hauptstadt (4 Runden,
+#  2 Pflichtstopps, nach Runde 3 scheidet der Letzte aus). Ausgeschiedene schauen in der Übersicht zu.
+# =====================================================================
+const TOUR_PORT := 24690
+const TOUR_FIELD := 10
+const TOUR_STAGES := [10, 8, 6, 5, 3]
+const TOUR_FINAL_TRACK := 9          # Hauptstadt-Finale
+const TOUR_CHECKIN := 15 * 60
+const TOUR_BREAK := 25.0             # Pause zwischen den Stufen (Ergebnis ansehen)
+const TOUR_DONE_TIME := 20 * 60      # Endstand bleibt so lange sichtbar
+## Termine (UTC): So. 27.12.2026 18:00 und 20:00 Uhr deutscher Zeit
+const TOUR_TIMES := [1798390800, 1798398000]
+const TOUR_BOT_NAMES := ["Rosa Rakete", "Kurt Kurbel", "Mia Motor", "Ole Ölfleck", "Bea Bremse", "Tim Turbo",
+	"Lia Leitplanke", "Udo Umleitung", "Zoe Zündung", "Fritz Felge", "Nina Nitro", "Paul Pylone"]
+
+var _tour_test_at := -1
+
+
+## Termine der Testturniere (Unix-Zeit). Test: TOUR_START=<Sekunden ab jetzt>, TOUR_CHECKIN=<Sekunden>
+func tour_times() -> Array:
+	if OS.get_environment("TOUR_START") != "":
+		if _tour_test_at < 0:
+			_tour_test_at = int(Time.get_unix_time_from_system()) + int(OS.get_environment("TOUR_START"))
+		return [_tour_test_at]
+	return TOUR_TIMES
+
+
+func tour_checkin() -> int:
+	return int(OS.get_environment("TOUR_CHECKIN")) if OS.get_environment("TOUR_CHECKIN") != "" else TOUR_CHECKIN
+
+
+## Nächstes Turnier (bis 10 Minuten nach dem Start noch dasselbe): Startzeit oder 0
+func tour_next(now: int) -> int:
+	for t in tour_times():
+		if now < int(t) + 600:
+			return int(t)
+	return 0
+
+
+func _tour_reset() -> void:
+	var now := int(Time.get_unix_time_from_system())
+	settings["_phase"] = "closed"
+	settings["_tour_at"] = tour_next(now)
+	settings["_checkin"] = tour_checkin()
+	settings["_stage"] = 0
+	settings["_ents"] = []
+	settings["_tracks"] = []
+	settings["_stage_res"] = []
+	settings["_tour_res"] = []
+	settings["quali"] = true
+	settings["bots"] = true
+
+
+## Darf dieser Spieler in den Turnier-Raum? "" = ja, sonst Grund
+func _tour_admit(id: int, info: Dictionary) -> String:
+	var ph := str(settings.get("_phase", "closed"))
+	if ph == "checkin" or ph == "done":
+		return ""
+	if ph == "closed":
+		return "Die Anmeldung öffnet 15 Minuten vor dem Turnier"
+	# läuft schon: nur wer angemeldet war, kommt wieder rein (z. B. nach einem Absturz)
+	var nm := str(info.get("name", ""))
+	for e in settings["_ents"]:
+		if not bool(e["bot"]) and str(e["name"]) == nm:
+			e["peer"] = id
+			return ""
+	return "Das Turnier läuft schon. Anmeldung nur 15 Minuten vorher."
+
+
+func _tour_tick() -> void:
+	var now := int(Time.get_unix_time_from_system())
+	var at := int(settings.get("_tour_at", 0))
+	var ph := str(settings.get("_phase", "closed"))
+	match ph:
+		"closed":
+			if at > 0 and now >= at - tour_checkin() and now < at + 600:
+				settings["_phase"] = "checkin"
+				_room_end_srv = _now() + float(at - now)
+				print("SERVER Turnier: Anmeldung offen (Start in %d s)" % (at - now))
+				_sync_all()
+			elif at == 0 or now >= at + 600:
+				var nx := tour_next(now)
+				if nx != at:
+					settings["_tour_at"] = nx
+					_sync_all()
+		"checkin":
+			if now >= at:
+				if players.is_empty():
+					print("SERVER Turnier: niemand angemeldet")
+					settings["_phase"] = "closed"
+					settings["_tour_at"] = tour_next(now + 601)
+				else:
+					_tour_begin()
+		"break":
+			if _now() >= _room_end_srv and not racing():
+				_tour_stage()
+		"done":
+			if _now() >= _room_end_srv:
+				_tour_reset()
+				_sync_all()
+
+
+func _tour_begin() -> void:
+	var ents := []
+	for id in players:
+		var p: Dictionary = players[id]
+		ents.append({"name": str(p.get("name", "Spieler")), "bot": false, "peer": int(id), "out": 0})
+	var names := TOUR_BOT_NAMES.duplicate()
+	names.shuffle()
+	var k := 0
+	while ents.size() < TOUR_FIELD:
+		ents.append({"name": names[k % names.size()], "bot": true, "peer": 0, "out": 0, "veh": randi() % Vehicles.LIST.size()})
+		k += 1
+	settings["_ents"] = ents
+	var pool := []
+	for i in Track.LAYOUTS.size():
+		if i != TOUR_FINAL_TRACK:
+			pool.append(i)
+	pool.shuffle()
+	settings["_tracks"] = [pool[0], pool[1], pool[2], pool[3], TOUR_FINAL_TRACK]
+	settings["_stage"] = 0
+	print("SERVER Turnier startet: %d Menschen, Strecken %s" % [players.size(), str(settings["_tracks"])])
+	_tour_stage()
+
+
+## Nächste Stufe fahren (alle, die noch dabei sind)
+func _tour_stage() -> void:
+	var st := int(settings["_stage"])
+	var fin := st == TOUR_STAGES.size() - 1
+	settings["_phase"] = "race"
+	settings["track"] = int(settings["_tracks"][st])
+	var cfg := make_session(0)
+	var roster := []
+	var rnd := RandomNumberGenerator.new()
+	rnd.randomize()
+	var ents: Array = settings["_ents"]
+	for ei in ents.size():
+		var e: Dictionary = ents[ei]
+		if int(e["out"]) > 0:
+			continue
+		var pid := int(e["peer"])
+		if not bool(e["bot"]) and players.has(pid):
+			var p: Dictionary = players[pid]
+			roster.append({"name": e["name"], "veh": int(p.get("veh", 0)), "col": p.get("col", Color("f5c518")),
+				"skin": p.get("skin", {}), "upg": p.get("upg", {}), "peer": pid, "bot": false, "auto": bool(p.get("auto", false)), "ent": ei})
+		else:
+			# Bot oder Spieler nicht mehr da: ein Bot fährt unter seinem Namen weiter
+			roster.append({"bot": true, "name": e["name"], "veh": int(e.get("veh", rnd.randi_range(0, Vehicles.LIST.size() - 1))), "ent": ei})
+	cfg["roster"] = roster
+	cfg["quali"] = true
+	if fin:
+		cfg["laps"] = 4 if not settings.has("laps_fixed") else maxi(2, int(settings["laps_fixed"]))   # Tests: kürzer
+		cfg["stops"] = 2
+		cfg["elim_lap"] = int(cfg["laps"]) - 1
+	cfg["tour_stage"] = st
+	print("SERVER Turnier Stufe %d: %d Fahrer auf Strecke %d" % [st + 1, roster.size(), int(cfg["track"])])
+	start(cfg)
+
+
+## Nach einer Stufe: die Letzten scheiden aus, nächste Stufe oder Endstand
+func _tour_after(order: Array) -> void:
+	var st := int(settings.get("_stage", 0))
+	var ents: Array = settings["_ents"]
+	var keep: int = TOUR_STAGES[st + 1] if st + 1 < TOUR_STAGES.size() else 0
+	var res := []
+	for pos in order.size():
+		var ri := int(order[pos])
+		if ri >= _last_roster.size():
+			continue
+		var ei := int(_last_roster[ri].get("ent", -1))
+		if ei < 0 or ei >= ents.size():
+			continue
+		res.append(ei)
+		if pos >= keep:
+			ents[ei]["out"] = pos + 1   # Gesamtplatz (alle davor sind noch im Rennen)
+	settings["_stage_res"] = res
+	if st + 1 >= TOUR_STAGES.size():
+		var top := []
+		for ei in res:
+			top.append([str(ents[ei]["name"]), int(ents[ei]["out"]), bool(ents[ei]["bot"]), int(ents[ei]["peer"])])
+		settings["_tour_res"] = top
+		settings["_phase"] = "done"
+		_room_end_srv = _now() + TOUR_DONE_TIME
+		print("SERVER Turnier beendet: ", top.slice(0, 3))
+	else:
+		settings["_stage"] = st + 1
+		settings["_phase"] = "break"
+		_room_end_srv = _now() + TOUR_BREAK
+		var gone := []
+		for ei in res.slice(keep):
+			gone.append(str(ents[ei]["name"]))
+		print("SERVER Turnier: Stufe %d fertig, weiter mit %d Fahrern, raus: %s" % [st + 1, keep, ", ".join(gone)])

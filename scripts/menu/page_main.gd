@@ -56,7 +56,7 @@ func build() -> void:
 	hint.add_child(MenuGlyph.make("rstick", 26))
 	hint.add_child(MenuUI.lbl("Drehen", 18, MenuUI.MUTED, "s"))
 	v.add_child(hint)
-	# Closed-Alpha-Karte oben rechts (statt Turnierzeit, Turniere starten erst danach)
+	# Closed-Alpha-Karte oben rechts (mit Hinweis auf die Testturniere)
 	var news := MenuUI.panel(20, 16)
 	news.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	news.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -71,8 +71,9 @@ func build() -> void:
 	nv.add_child(MenuUI.lbl("WILLKOMMEN ZUR", 18, MenuUI.MUTED, "b"))
 	news_time = MenuUI.title("CLOSED ALPHA", 40)
 	nv.add_child(news_time)
-	nv.add_child(MenuUI.lbl("Online: Mit Freunden > Kurvenfieber-Server", 17, MenuUI.TEXT, "s"))
-	nv.add_child(MenuUI.lbl("Feedback auf kurvenfieber.eu · Ranked und Turniere folgen", 17, MenuUI.FAINT, "s"))
+	nv.add_child(MenuUI.lbl("Online: Casual (alle Modi) und Mit Freunden", 17, MenuUI.TEXT, "s"))
+	nv.add_child(MenuUI.lbl("Testturniere So. 27.12. · 18 und 20 Uhr", 17, MenuUI.GOLD, "b"))
+	nv.add_child(MenuUI.lbl("Feedback im Menü oder auf kurvenfieber.eu", 17, MenuUI.FAINT, "s"))
 	nh.add_child(nv)
 	news.modulate.a = 0.0
 	news.create_tween().tween_property(news, "modulate:a", 1.0, 0.5).set_delay(0.5)

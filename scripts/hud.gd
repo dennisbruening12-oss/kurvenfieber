@@ -497,7 +497,8 @@ func leave_online() -> void:
 ## Online: zurück in die Lobby (Verbindung bleibt)
 func to_lobby() -> void:
 	Game.session = {}
-	Game.menu_return = "casual" if str(Net.settings.get("_room", "")) == "casual" else "netlobby"
+	var rk := str(Net.settings.get("_room", ""))
+	Game.menu_return = "casual" if rk == "casual" else ("tournament" if rk == "tour" else "netlobby")
 	Net.update_me({"ready": false})
 	to_menu()
 
@@ -541,7 +542,11 @@ func show_results() -> void:
 		var col := Game.YEL if k == me else (Color("7fd8ff") if k.human and k.dev != "" else Color.WHITE)
 		res_grid.add_child(Game.label(str(i + 1), 28, col, 0))
 		res_grid.add_child(Game.label(k.nick, 28, col, 0))
-		var tm: String = race.fmt(k.ftime) + (" (+15 s)" if k.penalty > 0.0 else "") if k.done else "Runde %d" % clampi(k.lap, 1, race.laps)
+		var tm: String = "Runde %d" % clampi(k.lap, 1, race.laps)
+		if k.elim:
+			tm = "Ausgeschieden"
+		elif k.done:
+			tm = race.fmt(k.ftime) + (" (+%d s)" % int(k.penalty) if k.penalty > 0.0 else "")
 		res_grid.add_child(Game.label(tm, 28, col, 0))
 		res_grid.add_child(Game.label(race.fmt(k.best), 28, col, 0))
 		if cup:
@@ -874,8 +879,12 @@ func _update_items(me) -> void:
 	if race.phase == "quali":
 		time_l.text = "Runde  " + race.fmt(me.qtime if me.done else (race.t - me.lap_start if me.lap >= 1 else 0.0))
 	stop_l.visible = laps >= 2 and race.phase != "quali"
-	stop_l.text = "Pflichtstopp: erledigt" if me.stops > 0 else "Pflichtstopp: offen"
-	stop_l.add_theme_color_override("font_color", Game.GRN if me.stops > 0 else Color("ffb3a6"))
+	var sreq: int = race.stops_req
+	if sreq > 1:
+		stop_l.text = "Pflichtstopps: %d/%d" % [mini(me.stops, sreq), sreq]
+	else:
+		stop_l.text = "Pflichtstopp: erledigt" if me.stops > 0 else "Pflichtstopp: offen"
+	stop_l.add_theme_color_override("font_color", Game.GRN if me.stops >= sreq else Color("ffb3a6"))
 	_item_display(me)
 	var blink := fmod(race.t * 3.0, 1.0) < 0.5
 	fuel_bar.value = me.fuel
@@ -922,7 +931,7 @@ func _update_items(me) -> void:
 		hint = "Sprit knapp: Box anfahren"
 	elif me.dmg > 70.0:
 		hint = "Schwer beschädigt: Box anfahren"
-	elif me.stops == 0 and laps >= 2 and me.lap == laps - 1:
+	elif me.stops < race.stops_req and laps >= 2 and me.lap >= laps - race.stops_req + me.stops:
 		hint = "Pflichtstopp noch offen: diese Runde in die Box"
 	hint_p.visible = hint != "" and not me.done
 	hint_l.text = hint

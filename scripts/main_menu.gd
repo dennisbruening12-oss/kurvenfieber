@@ -94,6 +94,12 @@ func _ready() -> void:
 		open("online_modes", "casual")
 		open("casual", null)
 		_skip_title()
+	elif Game.menu_return == "tournament":   # zurück aus einem Turnier-Rennen: Turnier-Übersicht
+		Game.menu_return = ""
+		open("main", null, false)
+		open("online")
+		open("tournament")
+		_skip_title()
 	elif Game.menu_return == "netlobby" or Game.menu_return == "online":   # zurück aus einem Online-Rennen
 		var to := Game.menu_return
 		Game.menu_return = ""

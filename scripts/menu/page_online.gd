@@ -45,7 +45,7 @@ func build() -> void:
 		["MIT FREUNDEN", "Kurvenfieber-Server oder eigene Lobby", "tracks/2", MenuUI.GREEN, "friends"],
 		["CASUAL", "Einzelrennen · Gesamtrennen · Chaos · Cup", "tracks/4", MenuUI.BLUE, "casual"],
 		["RANKED", "1 gegen 1 · Standard · nur allein", "tracks/7", MenuUI.ORANGE, "ranked"],
-		["RENNTURNIERE", "Alle 2 Stunden · 10 Fahrer · K.-o.", "tracks/9", MenuUI.GOLD, "tour"],
+		["TESTTURNIERE", "So. 27.12. · 18 und 20 Uhr · 10 Fahrer · K.-o.", "tracks/9", MenuUI.GOLD, "tour"],
 	]
 	for d in defs:
 		var t := MenuTile.make(Vector2(416, 530), d[0], d[1], d[3])
@@ -61,7 +61,7 @@ func build() -> void:
 		elif d[4] == "ranked":
 			t.set_soon(ALPHA_TXT)
 		if d[4] == "tour":
-			t.add_badge(Game.RANKS[Game.tour_tier].to_upper() + "-TURNIER", Color(Game.RANK_COLS[Game.tour_tier]))
+			t.add_badge("SIEGER-SKIN + TITEL", MenuUI.GOLD)
 			tour_badge = MenuUI.lbl("", 22, MenuUI.TEXT, "b")
 			tour_badge.position = Vector2(22, 20)
 			tour_badge.add_theme_constant_override("outline_size", 6)
@@ -182,7 +182,9 @@ func _alpha_note(key: String) -> void:
 		m.open("online_modes", "casual"), "OK")
 
 
-## Turnierzeiten zeigt die Kachel erst nach der Closed Alpha wieder (PageTournament.next_info)
+func _process(_dt: float) -> void:
+	if visible and tour_badge != null:
+		tour_badge.text = PageTournament.tile_text()
 
 
 func first_focus() -> Control:
