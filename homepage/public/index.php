@@ -7,6 +7,8 @@ $u = current_user();
 $released = is_released();
 $rel = release_ts();
 $left = max(0, $rel - time());
+// Hinweis auf die Testturniere bis zum Ende des zweiten Turniers zeigen
+$turnierEnde = (new DateTimeImmutable('2026-12-27 22:00', new DateTimeZone('Europe/Berlin')))->getTimestamp();
 
 $strecken = [
     ['bergdorf', 'Bergdorf', 'Bergland-Cup', 'Enge Gassen, Bahnübergang und ein Zug, der nicht wartet.'],
@@ -39,6 +41,16 @@ page_head('', 'home');
       </div>
     <?php else: ?>
       <p class="hero-kicker live">Die Closed Alpha läuft!</p>
+    <?php endif; ?>
+
+    <?php if (time() < $turnierEnde): ?>
+      <div class="event-box">
+        <div class="event-icon" aria-hidden="true">🏆</div>
+        <div>
+          <strong>Erste Testturniere: Sonntag, 27.12., 18 und 20 Uhr</strong>
+          <p>Für alle in der Closed Alpha, im Casual-Modus gegen die anderen Tester und gegen Dennis. Den Siegern winken ein exklusiver Skin und die Discord-Rolle „Turniersieger“.</p>
+        </div>
+      </div>
     <?php endif; ?>
 
     <div class="hero-cta">
