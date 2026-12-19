@@ -26,7 +26,7 @@ signal chat(txt: String)
 
 const PORT := 24680
 const MAX_PLAYERS := 8
-const PROTO := 3               # Netzwerk-Version: Host und Client müssen gleich sein
+const PROTO := 4               # Netzwerk-Version: Host und Client müssen gleich sein
 
 var active := false            # Online-Sitzung läuft (Host oder Client)
 var hosting := false
@@ -522,7 +522,9 @@ func send_input(seq: int, inp: Dictionary) -> void:
 	_inp.rpc_id(1, seq, inp)
 
 
-@rpc("any_peer", "unreliable_ordered")
+## 19.12.: Eingaben (Kanal 1) und Snapshots (Kanal 2) auf eigenen ENet-Kanälen. Auf Kanal 0 hielt
+## ein verlorenes zuverlässiges Paket (Lobby, Ereignisse) alle folgenden Snapshots auf (Ruckler bis ~1 s).
+@rpc("any_peer", "unreliable_ordered", "call_remote", 1)
 func _inp(seq: int, inp: Dictionary) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	var cur: Dictionary = inputs.get(id, {})
@@ -535,7 +537,7 @@ func send_snapshot(data: PackedByteArray) -> void:
 	_snap.rpc(data)
 
 
-@rpc("authority", "unreliable_ordered")
+@rpc("authority", "unreliable_ordered", "call_remote", 2)
 func _snap(data: PackedByteArray) -> void:
 	snapshot.emit(data)
 

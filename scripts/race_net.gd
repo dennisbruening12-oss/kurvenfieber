@@ -8,11 +8,12 @@ extends Node
 ##         mit ca. 100 ms Puffer an (flüssig zwischen zwei Zuständen interpoliert).
 ##         Das eigene Auto wird aus dem neuesten Zustand vorausgerechnet (weniger Verzögerung).
 
-const SNAP_HZ := 30.0
-const DELAY := 0.1           # Interpolationspuffer der Clients (s)
+const SNAP_HZ := 60.0        # 19.12.: 60 statt 30 (weniger Verzögerung, flüssiger übers Internet)
+const DELAY := 0.08          # Interpolationspuffer der Clients (s)
+const OWN_AHEAD := 0.15      # eigenes Auto höchstens so weit vorausrechnen (s)
 const INPUT_EVERY := 2       # Eingabe jede 2. Physik-Runde senden (60 Hz)
 const USE_HOLD := 3          # Gadget-Druck so viele Sendungen lang halten (geht nicht verloren)
-const VER := 1
+const VER := 2               # 2: Verkehr im Snapshot
 
 ## Fließkomma-Felder je Kart (nach pos/vel/Pfad)
 const KF := ["a", "hy", "hv", "sp", "s", "bs", "lat", "fuel", "dmg", "boost", "shield", "spin", "spin_dir",
@@ -38,6 +39,19 @@ var last_rx := 0.0           # Client: Zeit des letzten Snapshots (für Verbindu
 var rx_frames := 0           # Client: Bildnummer des letzten Snapshots (eigene Ruckler zählen nicht als Abbruch)
 var prev_dmg := {}           # Client: Schaden je Kart (Aufprall-Geräusch, Rumble)
 var prev_spin := {}
+var traffic_synced := false  # Client: Host schickt den Verkehr mit
+var own_off := Vector2.ZERO  # Client: Korrektur des eigenen Autos, wird weich abgebaut
+var own_off_a := 0.0
+var own_ht := -1.0           # Client: Snapshot, aus dem das eigene Auto zuletzt gesetzt wurde
+var clk_off := 1e9           # Client: (Ankunftszeit - Host-Zeit), Minimum
+var own_korr := 0.0          # nur Tests: größte Korrektur seit letzter Ausgabe (m)
+var own_prev := Vector2.ZERO
+var own_prev_a := 0.0
+var perf_t := 0.0            # Server: Messwerte fürs Protokoll
+var perf_n := 0
+var perf_max := 0.0
+var perf_sum := 0.0
+var perf_bytes := 0
 var shot_nodes := {}         # Client: nid -> Node3D
 var oil_nodes := {}
 var trap_state: PackedByteArray = PackedByteArray()
@@ -60,6 +74,7 @@ func host_tick(dt: float) -> void:
 		snap_acc = fmod(snap_acc, 1.0 / SNAP_HZ)
 		if multiplayer.get_peers().size() > 0:
 			var pk := pack()
+			perf_bytes = maxi(perf_bytes, pk.size())
 			if OS.get_environment("NETLOG") != "" and tick % 300 == 0:
 				print("NET Snapshot-Größe %d Bytes" % pk.size())
 			tick += 1
@@ -116,7 +131,8 @@ func pack() -> PackedByteArray:
 	if r.obst != null:
 		for t in r.obst.traps:
 			tr.append(["ready", "falling", "down"].find(t.state))
-	var data := [head, kf, strs, sh, oi, bx, tr, r.fx_out.duplicate()]
+	var tf: PackedFloat32Array = r.traffic.net_state() if r.traffic != null else PackedFloat32Array()
+	var data := [head, kf, strs, sh, oi, bx, tr, r.fx_out.duplicate(), tf]
 	var raw := var_to_bytes(data)
 	var out := PackedByteArray()
 	out.resize(4)
@@ -134,7 +150,7 @@ func _on_snapshot(data: PackedByteArray) -> void:
 	var n := data.decode_u32(0)
 	var raw := data.slice(4).decompress(n, FileAccess.COMPRESSION_ZSTD)
 	var d = bytes_to_var(raw)
-	if not (d is Array) or d.size() < 8 or int(d[0][0]) != VER:
+	if not (d is Array) or d.size() < 9 or int(d[0][0]) != VER:
 		return
 	var ht := float(d[0][1]) / 1000.0
 	if not buf.is_empty() and ht <= buf[-1]["ht"]:
@@ -143,6 +159,10 @@ func _on_snapshot(data: PackedByteArray) -> void:
 	while buf.size() > 12:
 		buf.pop_front()
 	last_rx = Time.get_ticks_msec() / 1000.0
+	# Uhrenabstand Host -> hier: kleinster Wert = Paket mit der geringsten Laufzeit. Damit hängt das
+	# Vorausrechnen nicht davon ab, wie unregelmäßig die Pakete ankommen (Schwankung im Internet).
+	var off := last_rx - ht
+	clk_off = off if clk_off > 1e8 or off < clk_off else clk_off
 	rx_frames = Engine.get_process_frames()
 	# Effekte sofort zeigen (nicht erst nach dem Puffer)
 	for fx in d[7]:
@@ -197,8 +217,15 @@ func client_apply(delta: float) -> void:
 	var span: float = b["ht"] - a["ht"]
 	var u := clampf((rt - a["ht"]) / span, 0.0, 1.0) if span > 0.0001 else 0.0
 	_apply_global(a["d"], b["d"], u, rt - a["ht"])
-	_apply_karts(a["d"], b["d"], u, buf[-1]["d"], Time.get_ticks_msec() / 1000.0 - last_rx)
+	var now := Time.get_ticks_msec() / 1000.0
+	clk_off += delta * 0.002   # langsam nachgeben, falls sich die Laufzeit dauerhaft ändert
+	var age := now - (newest + clk_off)
+	_apply_karts(a["d"], b["d"], u, buf[-1]["d"], age, delta)
 	_apply_objects(b["d"])
+	# Verkehr: neuester Stand, so weit vorausgerechnet wie das eigene Auto (gleiche Zeit, keine Geisterautos)
+	if race.traffic != null:
+		traffic_synced = true
+		race.traffic.net_apply(buf[-1]["d"][8], clampf(age, 0.0, OWN_AHEAD), race.state == "race")
 
 
 func _apply_global(da: Array, db: Array, u: float, since: float) -> void:
@@ -222,7 +249,7 @@ func _apply_global(da: Array, db: Array, u: float, since: float) -> void:
 	r.quali_wait = float(h[10])
 
 
-func _apply_karts(da: Array, db: Array, u: float, dn: Array, age: float) -> void:
+func _apply_karts(da: Array, db: Array, u: float, dn: Array, age: float, delta: float) -> void:
 	var r = race
 	var fa: PackedFloat32Array = da[1]
 	var fb: PackedFloat32Array = db[1]
@@ -238,11 +265,31 @@ func _apply_karts(da: Array, db: Array, u: float, dn: Array, age: float) -> void
 		var aa := fa[o + 6]
 		var ab := fb[o + 6]
 		if k == r.me:
-			# eigenes Auto: neuester Zustand, kurz vorausgerechnet
+			# eigenes Auto: neuester Zustand, vorausgerechnet. Kommt ein neuer Zustand an, springt das
+			# Auto nicht, sondern der Unterschied wird über ca. 0,15 s weich abgebaut (19.12.).
 			src = fn
-			pb = Vector2(fn[o], fn[o + 1]) + Vector2(fn[o + 2], fn[o + 3]) * clampf(age, 0.0, 0.1)
-			pa = pb
+			pb = Vector2(fn[o], fn[o + 1]) + Vector2(fn[o + 2], fn[o + 3]) * clampf(age, 0.0, OWN_AHEAD)
 			ab = fn[o + 6]
+			var nh: float = buf[-1]["ht"]
+			if nh != own_ht:
+				# wo das Auto ohne neuen Zustand jetzt wäre (letztes Bild + Bewegung seitdem)
+				var exp_pos := own_prev + Vector2(fn[o + 2], fn[o + 3]) * delta
+				if own_ht >= 0.0 and exp_pos.distance_squared_to(pb) < 36.0:
+					own_off = exp_pos - pb
+					own_off_a = wrapf(own_prev_a - ab, -PI, PI)
+				else:
+					own_off = Vector2.ZERO
+					own_off_a = 0.0
+				own_ht = nh
+			own_korr = maxf(own_korr, own_off.length())
+			var dec := exp(-delta * 14.0)
+			own_off *= dec
+			own_off_a *= dec
+			pb += own_off
+			ab += own_off_a
+			own_prev = pb
+			own_prev_a = ab
+			pa = pb
 			aa = ab
 		# Felder übernehmen
 		var j := o + 6
@@ -340,6 +387,23 @@ func _apply_objects(d: Array) -> void:
 					t.model.reset()
 				t.state = ns
 				t.t = 0.0
+
+
+## Server: alle 10 s Messwerte ins Protokoll (Bildzeit, Snapshot-Größe), zum Finden von Rucklern
+func perf_tick(dt: float) -> void:
+	perf_t += dt
+	var ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0 + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	perf_sum += ms
+	perf_n += 1
+	perf_max = maxf(perf_max, ms)
+	if perf_t >= 10.0:
+		print("SERVER Leistung: %d FPS, Rechenzeit Ø %.1f ms / max %.1f ms, Snapshot max %d Bytes, %d Spieler, Zustand %s" % [
+			Engine.get_frames_per_second(), perf_sum / maxi(perf_n, 1), perf_max, perf_bytes, multiplayer.get_peers().size(), race.state])
+		perf_t = 0.0
+		perf_n = 0
+		perf_max = 0.0
+		perf_sum = 0.0
+		perf_bytes = 0
 
 
 ## Client: keine Daten mehr vom Host?

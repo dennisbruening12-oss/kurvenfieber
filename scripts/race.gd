@@ -734,6 +734,8 @@ func _physics_process(delta: float) -> void:
 		step(delta)
 	if net_host and not state in ["loading", "preview"]:
 		rnet.host_tick(delta)
+		if Net.dedicated:
+			rnet.perf_tick(delta)
 		if not _late.is_empty():
 			_late_check()
 
@@ -3865,8 +3867,8 @@ func _client_env(dt: float) -> void:
 	karts = []
 	if obst != null:
 		obst.step(t, dt)
-	if traffic != null:
-		traffic.step(dt)
+	if traffic != null and not rnet.traffic_synced:
+		traffic.step(dt)   # nur noch für alte Hosts ohne Verkehr im Snapshot
 	karts = saved
 	if state == "race":
 		_flood_upd(dt)
@@ -3884,7 +3886,9 @@ func _net_log() -> void:
 	for k in karts:
 		if k != me and k.human:
 			others += " | %s lap=%d s=%.0f sp=%.1f" % [k.nick, k.lap, k.s, k.sp]
-	print("NET %s state=%s phase=%s t=%.1f me=%s lap=%d s=%.0f sp=%.1f dmg=%.0f item=%s shots=%d oils=%d%s" % ["HOST" if net_host else "CLIENT", state, phase, t, me.nick, me.lap, me.s, me.sp, me.dmg, me.item, shots.size(), oils.size(), others])
+	print("NET %s state=%s phase=%s t=%.1f me=%s lap=%d s=%.0f sp=%.1f dmg=%.0f item=%s shots=%d oils=%d%s" % ["HOST" if net_host else "CLIENT", state, phase, t, me.nick, me.lap, me.s, me.sp, me.dmg, me.item, shots.size(), oils.size(), others + (" | korr=%.2f" % rnet.own_korr if net_client else "") + (" | verkehr0 s=%.1f" % traffic.cars[0].s if traffic != null and not traffic.cars.is_empty() else "")])
+	if net_client:
+		rnet.own_korr = 0.0
 	if state == "done":
 		var ord := []
 		for k in rank_order():

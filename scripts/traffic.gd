@@ -238,6 +238,38 @@ func ai_limit(k, tsp: float) -> float:
 	return tsp
 
 
+## Online (19.12.): der Host schickt den Verkehr mit, Clients rechnen ihn nicht mehr selbst
+## (sonst laufen die Autos auseinander und man prallt gegen unsichtbare Autos).
+## Je Auto: s, lat, sp, y, hidden
+func net_state() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for c in cars:
+		out.append_array([c.s, c.lat, c.sp, c.y, 1.0 if c.hidden else 0.0])
+	return out
+
+
+## Client: Zustand übernehmen und um age Sekunden vorausrechnen (gleiche Zeit wie das eigene Auto)
+func net_apply(st: PackedFloat32Array, age: float, moving: bool) -> void:
+	if st.size() != cars.size() * 5:
+		return
+	for i in cars.size():
+		var c := cars[i]
+		var o := i * 5
+		var s := st[o] + c.dir * st[o + 2] * (age if moving else 0.0)
+		var ns := fposmod(s, T.L)
+		var jump := absf(ns - c.s) > 12.0 and absf(ns - c.s) < T.L - 12.0
+		# weich nachführen, große Sprünge (Neustart, Lücke) direkt
+		c.s = ns if jump else fposmod(c.s + clampf(wrapf(ns - c.s, -T.L * 0.5, T.L * 0.5), -6.0, 6.0) * 0.35, T.L)
+		c.lat = lerpf(c.lat, st[o + 1], 0.35)
+		c.sp = st[o + 2]
+		c.y = st[o + 3] if jump else lerpf(c.y, st[o + 3], 0.4)
+		c.hidden = st[o + 4] > 0.5
+		_place(c)
+		c.pp = c.pos
+		c.py = c.y
+		c.pa = c.a
+
+
 func update_nodes() -> void:
 	var fr := Engine.get_physics_interpolation_fraction()
 	for c in cars:
