@@ -434,7 +434,14 @@ static func _paint_bike(car: Node3D, col: Color) -> void:
 # ---------- Skins ----------
 const SKIN_SHADER := "res://shaders/car_skin.gdshader"
 const PATTERNS := {"rennstreifen": 1, "karo": 2, "camo": 3, "zickzack": 4, "flammen": 5, "sterne": 6, "streifen": 7,
-	"graffiti": 8, "spritzer": 9, "blitze": 10, "punkte": 11, "waben": 12, "carbon": 13, "verlauf": 14, "tribal": 15, "pixel": 16, "wellen": 17}
+	"graffiti": 8, "spritzer": 9, "blitze": 10, "punkte": 11, "waben": 12, "carbon": 13, "verlauf": 14, "tribal": 15, "pixel": 16, "wellen": 17,
+	"neon": 18, "lava": 19, "plasma": 20, "regenbogen": 21, "digital": 22, "feuer": 23, "galaxie": 24, "flut": 25, "hologramm": 26,
+	"gewitter": 27, "platine": 28, "nordlicht": 29, "wabenpuls": 30, "glitch": 31, "sonar": 32, "fluessigmetall": 33,
+	"tiger": 40, "zebra": 41, "splitter": 42, "sonnenstrahl": 43, "halbton": 44, "chamaeleon": 45, "kristall": 46, "marmor": 47,
+	"schuppen": 48, "diagonal": 49, "doppelstreifen": 50, "startnummer": 51, "topografie": 52, "leopard": 53}
+## Bewegte Muster (für Kennzeichnung im Menü)
+const ANIMATED := ["neon", "lava", "plasma", "regenbogen", "digital", "feuer", "galaxie", "flut", "hologramm", "gewitter", "platine",
+	"nordlicht", "wabenpuls", "glitch", "sonar", "fluessigmetall"]
 ## Finish: [metallic, rauheit, klarlack, perleffekt]
 const FINISH := {"glanz": [0.5, 0.24, 1.0, 0.0], "matt": [0.05, 0.72, 0.0, 0.0], "metallic": [0.85, 0.32, 0.8, 0.0],
 	"perl": [0.5, 0.2, 1.0, 1.0], "chrom": [1.0, 0.07, 0.4, 0.0]}
@@ -475,6 +482,9 @@ static func skin_paint(col: Color, mi: MeshInstance3D, top: Node) -> ShaderMater
 	m.set_shader_parameter("paint_color", col)
 	m.set_shader_parameter("color2", Color(str(lk.get("color2", "eef1f4"))))
 	m.set_shader_parameter("pattern", int(PATTERNS.get(str(lk.get("pattern", "")), 0)))
+	m.set_shader_parameter("color3", Color(str(lk.get("color3", lk.get("color2", "1fd1c1")))))
+	m.set_shader_parameter("glow", float(lk.get("glow", 0.0)))
+	m.set_shader_parameter("speed", float(lk.get("speed", 1.0)))
 	var f: Array = FINISH.get(str(lk.get("finish", "glanz")), FINISH["glanz"])
 	m.set_shader_parameter("metal", f[0])
 	m.set_shader_parameter("rough", f[1])
@@ -507,10 +517,10 @@ static func _tire_skin(nm: String, lib: Material) -> Material:
 	m.albedo_color = c2
 	m.metallic = 1.0 if str(_skin.get("reifen", "")) == "reifen_gold" else 0.5
 	m.roughness = 0.15
-	if str(_skin.get("reifen", "")) == "reifen_neon":
+	if str(_skin.get("reifen", "")) == "reifen_neon" or rf.has("glow"):
 		m.emission_enabled = true
 		m.emission = c2
-		m.emission_energy_multiplier = 1.6
+		m.emission_energy_multiplier = float(rf.get("glow", 1.6))
 	return m
 
 
@@ -526,8 +536,17 @@ static func style_flame(flame: MeshInstance3D, spur_id: String) -> void:
 	fm.set_shader_parameter("c1", c)
 	fm.set_shader_parameter("c2", c2.lerp(Color.WHITE, 0.55))
 	flame.material_override = fm
+	var style := str(sp.get("style", ""))
+	flame.add_child(_trail("BoostSpur", style, c, c2))
+	if style == "doppel" or style == "plasma":
+		# zweite Schicht: innen heller Kern bzw. zweite Farbe
+		var t2 := _trail("BoostSpur2", "komet" if style == "doppel" else "funken", c2, c2.lerp(Color.WHITE, 0.5))
+		flame.add_child(t2)
+
+
+static func _trail(nm: String, style: String, c: Color, c2: Color) -> CPUParticles3D:
 	var trail := CPUParticles3D.new()
-	trail.name = "BoostSpur"
+	trail.name = nm
 	trail.amount = 60
 	trail.lifetime = 0.55
 	trail.local_coords = false
@@ -538,26 +557,101 @@ static func style_flame(flame: MeshInstance3D, spur_id: String) -> void:
 	trail.gravity = Vector3.ZERO
 	trail.scale_amount_min = 0.5
 	trail.scale_amount_max = 0.9
+	var size := 0.55
 	var curve := Curve.new()
 	curve.add_point(Vector2(0, 1))
 	curve.add_point(Vector2(1, 0))
-	trail.scale_amount_curve = curve
 	var g := Gradient.new()
 	g.set_color(0, Color(c, 0.7))
 	g.set_color(1, Color(c2, 0.0))
+	match style:
+		"funken":   # viele kleine, schnelle Funken, die fallen
+			trail.amount = 90
+			trail.lifetime = 0.5
+			trail.spread = 28.0
+			trail.initial_velocity_min = 4.0
+			trail.initial_velocity_max = 9.0
+			trail.gravity = Vector3(0, -9.0, 0)
+			size = 0.14
+			g.set_color(0, Color(c2.lerp(Color.WHITE, 0.4), 1.0))
+			g.set_color(1, Color(c, 0.0))
+		"wolke":    # dicke, langsame Wolken, die aufquellen
+			trail.amount = 40
+			trail.lifetime = 1.1
+			trail.spread = 14.0
+			trail.initial_velocity_min = 1.0
+			trail.initial_velocity_max = 2.2
+			trail.gravity = Vector3(0, 0.6, 0)
+			size = 0.8
+			curve = Curve.new()
+			curve.add_point(Vector2(0, 0.5))
+			curve.add_point(Vector2(1, 1.6))
+			g.set_color(0, Color(c, 0.55))
+		"plasma":   # große, helle Kugeln mit Leuchtkern
+			trail.amount = 70
+			trail.lifetime = 0.7
+			size = 0.8
+			g.set_color(0, Color(c2.lerp(Color.WHITE, 0.3), 0.9))
+			g.add_point(0.35, Color(c, 0.7))
+			g.set_color(g.get_point_count() - 1, Color(c, 0.0))
+		"regenbogen":   # Farbband durch alle Farben
+			trail.amount = 90
+			trail.lifetime = 0.9
+			size = 0.6
+			g = Gradient.new()
+			var cols := [Color("ff3f6a"), Color("ff9a1f"), Color("f5e51a"), Color("3dff7a"), Color("1fe8ff"), Color("7a4cff")]
+			g.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+			var pc := PackedColorArray()
+			for i in cols.size():
+				pc.append(Color(cols[i], 0.8 * (1.0 - i / 6.0)))
+			g.colors = pc
+		"komet":    # lange, dünne Spur
+			trail.amount = 120
+			trail.lifetime = 1.3
+			trail.spread = 2.0
+			trail.initial_velocity_min = 0.6
+			trail.initial_velocity_max = 1.0
+			size = 0.32
+		"sterne":   # funkelnde Sternchen, die zur Seite stieben
+			trail.amount = 50
+			trail.lifetime = 0.9
+			trail.spread = 35.0
+			trail.initial_velocity_min = 1.5
+			trail.initial_velocity_max = 4.0
+			size = 0.3
+			trail.angle_min = 0.0
+			trail.angle_max = 360.0
+			g.set_color(0, Color(c2, 1.0))
+			g.add_point(0.5, Color(c, 0.8))
+	trail.scale_amount_curve = curve
 	trail.color_ramp = g
 	var q := QuadMesh.new()
-	q.size = Vector2(0.55, 0.55)
+	q.size = Vector2(size, size)
 	var pm := StandardMaterial3D.new()
 	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	pm.vertex_color_use_as_albedo = true
 	pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	pm.albedo_texture = _soft_dot()
+	pm.albedo_texture = _star_tex() if style == "sterne" else _soft_dot()
 	q.material = pm
 	trail.mesh = q
-	flame.add_child(trail)
+	return trail
+
+
+## Vierzackiger Stern (Spur "sterne")
+static var _star: Texture2D
+static func _star_tex() -> Texture2D:
+	if _star == null:
+		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var dx := absf(x - 31.5) / 32.0
+				var dy := absf(y - 31.5) / 32.0
+				var v := clampf(1.0 - (sqrt(dx * dy) * 6.0 + (dx + dy) * 0.6), 0.0, 1.0)
+				img.set_pixel(x, y, Color(1, 1, 1, v * v))
+		_star = ImageTexture.create_from_image(img)
+	return _star
 
 
 ## Weicher runder Punkt (für Partikel; ohne Textur wären sie eckige Kacheln)
