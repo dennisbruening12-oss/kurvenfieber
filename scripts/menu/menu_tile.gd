@@ -14,6 +14,9 @@ var badge_box: HBoxContainer
 var content: Control      # freie Fläche über dem Bild (z. B. Personen-Symbole)
 var frame: Panel
 var bar: ColorRect
+var fx: ColorRect          # Glanz + Leuchten (ui_tile_fx)
+var fx_mat: ShaderMaterial
+var live: CrateView        # lebendige 3D-Kiste (Shop)
 var locked := false
 var radius := 16
 var _f := 0.0
@@ -49,6 +52,15 @@ func _build(ttl: String, sub: String) -> void:
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.anchor_top = 0.35
 	clip.add_child(shade)
+	fx = ColorRect.new()
+	fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx_mat = ShaderMaterial.new()
+	fx_mat.shader = preload("res://shaders/ui_tile_fx.gdshader")
+	fx_mat.set_shader_parameter("accent", accent)
+	fx_mat.set_shader_parameter("phase", randf() * 4.5)
+	fx.material = fx_mat
+	clip.add_child(fx)
 	bar = ColorRect.new()
 	bar.color = accent
 	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -120,6 +132,18 @@ func set_glyph(kind: String, col: Color = Color.WHITE, frac: float = 0.42) -> Me
 	return self
 
 
+## 3D-Kiste statt Symbol (kind: box | bundle)
+func set_crate(kind: String, col: Color) -> MenuTile:
+	if live != null:
+		live.queue_free()
+	var h := size.y * 0.8
+	live = CrateView.make(Vector2(size.x, h), kind, col)
+	live.position = Vector2(0, -size.y * 0.04)
+	clip.add_child(live)
+	clip.move_child(live, shade.get_index())
+	return self
+
+
 func add_badge(txt: String, col: Color, dark: bool = true) -> MenuTile:
 	badge_box.add_child(MenuUI.badge(txt, col, dark))
 	return self
@@ -147,6 +171,7 @@ func set_locked(v: bool) -> MenuTile:
 
 func set_accent(c: Color) -> void:
 	accent = c
+	fx_mat.set_shader_parameter("accent", c)
 	bar.color = c
 	(frame.get_theme_stylebox("panel") as StyleBoxFlat).border_color = c
 	var glow: StyleBoxFlat = get_theme_stylebox("focus")
@@ -160,5 +185,8 @@ func _on_focus(on: bool) -> void:
 	tw.tween_property(frame, "modulate:a", 1.0 if on else 0.0, 0.14)
 	tw.tween_property(img, "scale", Vector2.ONE * (1.06 if on else 1.0), 0.6).set_trans(Tween.TRANS_SINE)
 	img.pivot_offset = size * 0.5
+	tw.tween_method(func(v: float) -> void: fx_mat.set_shader_parameter("focus", v), 0.0 if on else 1.0, 1.0 if on else 0.0, 0.2)
+	if live != null:
+		live.set_focused(on)
 	if on:
 		MenuUI.sfx(self, "move")

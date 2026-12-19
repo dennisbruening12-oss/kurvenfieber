@@ -114,10 +114,19 @@ func _add(t: MenuTile) -> MenuTile:
 	return t
 
 
-func _box_tile(sz: Vector2, ttl: String, sub: String, price: int, col: Color) -> MenuTile:
+func _box_tile(sz: Vector2, ttl: String, sub: String, price: int, col: Color, kind: String = "box") -> MenuTile:
 	var t := MenuTile.make(sz, ttl, sub, col)
-	t.set_image(MenuUI.grad_tex(col.darkened(0.35), Color("0b1018"), false, 128))
-	t.set_glyph("box", Color(1, 1, 1, 0.9), 0.46)
+	var g := GradientTexture2D.new()
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.5, 0.42)
+	g.fill_to = Vector2(1.1, 1.0)
+	var gr := Gradient.new()
+	gr.set_color(0, col.darkened(0.15))
+	gr.add_point(0.45, col.darkened(0.62))
+	gr.set_color(gr.get_point_count() - 1, Color("070a10"))
+	g.gradient = gr
+	t.set_image(g)
+	t.set_crate(kind, col)
 	if price > 0:
 		t.add_badge(MenuUI.num(price) + " C", MenuUI.GOLD if Game.credits >= price else Color(1, 1, 1, 0.3))
 	return t
@@ -140,7 +149,7 @@ func _daily() -> Array:
 
 
 func _featured() -> MenuTile:
-	var b := _add(_box_tile(Vector2(370, 290), "3 LOOT-BOXEN", "Paketpreis statt %s" % MenuUI.num(Skins.BOX_PRICE * 3), Game.BOX_BUNDLE[1], MenuUI.ORANGE))
+	var b := _add(_box_tile(Vector2(370, 290), "3 FIEBER-BOXEN", "Paketpreis statt %s" % MenuUI.num(Skins.BOX_PRICE * 3), Game.BOX_BUNDLE[1], MenuUI.ORANGE, "bundle"))
 	b.add_badge("-%d %%" % roundi(100.0 - 100.0 * Game.BOX_BUNDLE[1] / (Skins.BOX_PRICE * 3.0)), MenuUI.RED, false)
 	b.pressed.connect(_buy_bundle)
 	b.focus_entered.connect(_side_box_info)
@@ -156,16 +165,18 @@ func _featured() -> MenuTile:
 
 
 func _boxes() -> MenuTile:
-	var o := _add(_box_tile(Vector2(370, 420), "BOX ÖFFNEN", "%d im Inventar" % Game.loot_boxes, 0, MenuUI.ORANGE_HI))
+	var o := _add(_box_tile(Vector2(370, 560), "BOX ÖFFNEN", "%d bereit · für %s" % [Game.loot_boxes, Vehicles.LIST[Game.vehicle]["name"]], 0, MenuUI.GOLD))
 	o.title_l.add_theme_font_size_override("font_size", 40)
 	if Game.loot_boxes <= 0:
 		o.set_locked(true)
+	else:
+		o.add_badge("%d×" % Game.loot_boxes, MenuUI.GOLD)
 	o.pressed.connect(open_box)
 	o.focus_entered.connect(_side_box_info)
-	var b1 := _add(_box_tile(Vector2(370, 420), "1 LOOT-BOX", "Ein Skin oder mit Glück ein Fahrzeug", Skins.BOX_PRICE, MenuUI.BLUE))
+	var b1 := _add(_box_tile(Vector2(370, 560), "1 FIEBER-BOX", "Ein Skin oder mit Glück ein Fahrzeug", Skins.BOX_PRICE, MenuUI.BLUE))
 	b1.pressed.connect(_buy_box)
 	b1.focus_entered.connect(_side_box_info)
-	var b3 := _add(_box_tile(Vector2(370, 420), "3 LOOT-BOXEN", "Paketpreis", Game.BOX_BUNDLE[1], MenuUI.RED))
+	var b3 := _add(_box_tile(Vector2(370, 560), "3 FIEBER-BOXEN", "Paketpreis, spart %d %%" % roundi(100.0 - 100.0 * Game.BOX_BUNDLE[1] / (Skins.BOX_PRICE * 3.0)), Game.BOX_BUNDLE[1], MenuUI.RED, "bundle"))
 	b3.pressed.connect(_buy_bundle)
 	b3.focus_entered.connect(_side_box_info)
 	return o
@@ -230,6 +241,8 @@ func _skin_tile(id: String, sz: Vector2) -> MenuTile:
 			if is_instance_valid(t):
 				t.img.texture = tex
 				t.img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
+	if Skins.is_animated(id):
+		t.add_badge("BEWEGT", MenuUI.BLUE_HI)
 	if has:
 		t.add_badge("✓ BESITZT DU", MenuUI.GREEN)
 	else:
@@ -273,10 +286,21 @@ func _side() -> void:
 
 func _side_box_info() -> void:
 	_side_clear()
-	side_box.add_child(MenuUI.lbl("LOOT-BOX", 18, MenuUI.ORANGE_HI, "b"))
+	side_box.add_child(MenuUI.lbl("FIEBER-BOX", 18, MenuUI.ORANGE_HI, "b"))
 	side_box.add_child(MenuUI.lbl("WAS IST DRIN?", 40, MenuUI.TEXT, "t"))
-	side_box.add_child(MenuUI.wrap(MenuUI.lbl("Ein Skin für Lack, Reifen oder Boost-Spur. Mit %d %% Glück ein Fahrzeug, das dir noch fehlt. Doppelte Skins werden zu Credits." % roundi(Skins.VEHICLE_CHANCE * 100.0), 20, MenuUI.MUTED, "s"), 468))
+	side_box.add_child(MenuUI.wrap(MenuUI.lbl("Ein Skin für dein aktuelles Fahrzeug (%s): Lack, Reifen oder Boost-Spur, darunter %d bewegte Lacke. Mit %d %% Glück ein Fahrzeug, das dir noch fehlt. Doppelte Skins werden zu Credits." % [Vehicles.LIST[Game.vehicle]["name"], _anim_count(), roundi(Skins.VEHICLE_CHANCE * 100.0)], 20, MenuUI.MUTED, "s"), 468))
 	side_box.add_child(MenuUI.spacer(4))
+	# Seltenheit als farbiger Balken
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 3)
+	bar.custom_minimum_size = Vector2(468, 14)
+	for i in Skins.RARITY_NAMES.size():
+		var seg := ColorRect.new()
+		seg.color = Skins.RARITY_COLS[i]
+		seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		seg.size_flags_stretch_ratio = maxf(4.0, Skins.RARITY_WEIGHTS[i])
+		bar.add_child(seg)
+	side_box.add_child(bar)
 	for i in Skins.RARITY_NAMES.size():
 		var h := MenuUI.hbox(10)
 		var dot := ColorRect.new()
@@ -297,6 +321,14 @@ func _side_box_info() -> void:
 	side_box.add_child(hb)
 
 
+func _anim_count() -> int:
+	var n := 0
+	for id in Skins.LIST:
+		if Skins.is_animated(id) and Skins.LIST[id]["kind"] == "lack":
+			n += 1
+	return n
+
+
 func _side_skin(id: String) -> void:
 	_side_clear()
 	var sk := Skins.get_skin(id)
@@ -306,9 +338,13 @@ func _side_skin(id: String) -> void:
 	var kind: String = sk.get("kind", "lack")
 	side_box.add_child(MenuUI.lbl({"lack": "Lackierung", "reifen": "Reifen", "spur": "Boost-Spur"}.get(kind, ""), 21, MenuUI.MUTED, "s"))
 	side_box.add_child(MenuUI.spacer(6))
+	if Skins.is_animated(id):
+		side_box.add_child(MenuUI.lbl("Bewegtes Muster", 20, MenuUI.BLUE_HI, "b"))
+	var vn: String = Vehicles.LIST[Game.vehicle]["name"]
 	if Game.owns_skin(id):
-		side_box.add_child(MenuUI.lbl("In deiner Sammlung. Anlegen in Garage → Skins.", 20, MenuUI.GREEN, "s"))
+		side_box.add_child(MenuUI.wrap(MenuUI.lbl("Für %s in deiner Sammlung. Anlegen in Garage → Skins." % vn, 20, MenuUI.GREEN, "s"), 468))
 	else:
+		side_box.add_child(MenuUI.wrap(MenuUI.lbl("Gilt für %s. Für andere Fahrzeuge einzeln freischalten." % vn, 19, MenuUI.MUTED, "s"), 468))
 		side_box.add_child(MenuUI.credits_chip(Game.skin_price(id), 30))
 	m.stage.show_vehicle(Game.vehicle, {kind: id})
 
@@ -353,7 +389,7 @@ func _buy_skin(id: String) -> void:
 	if Game.credits < p:
 		m.deny("Noch %s Credits nötig" % MenuUI.num(p - Game.credits))
 		return
-	m.ask("Skin kaufen?", "%s für %s Credits kaufen?" % [Skins.get_skin(id).get("name", id), MenuUI.num(p)], "KAUFEN", func() -> void:
+	m.ask("Skin kaufen?", "%s für %s (%s Credits) kaufen?" % [Skins.get_skin(id).get("name", id), Vehicles.LIST[Game.vehicle]["name"], MenuUI.num(p)], "KAUFEN", func() -> void:
 		if Game.buy_skin(id):
 			_bought(id))
 
@@ -389,21 +425,28 @@ func open_box() -> void:
 	for n in [tabs, sc, side]:
 		tw.tween_property(n, "modulate:a", 0.0, 0.25)
 	m.stage.go("box", false)
-	m.stage.spin = 0.12
+	m.stage.spin = 0.0
 	m.stage.show_crate(true)
 	MenuUI.sfx(self, "whoosh")
 	won = Game.open_box(rng)
 	m.refresh_top()
-	await get_tree().create_timer(1.3).timeout
-	if not opening:
-		return
 	var rar := int(won.get("rarity", 0))
 	var col: Color = Skins.RARITY_COLS[rar]
+	await get_tree().create_timer(0.7).timeout
+	if not opening:
+		return
+	# Aufladen: je seltener, desto länger und wilder
+	var charge := 1.4 + 0.25 * rar
+	m.stage.charge_crate(col, charge)
+	_charge_fx(col, charge)
+	await get_tree().create_timer(charge).timeout
+	if not opening:
+		return
 	m.stage.open_crate(col)
-	m.flash(col, 0.5)
+	m.flash(col.lerp(Color.WHITE, 0.4), 0.85)
 	MenuUI.sfx(self, "buy")
-	Game.rumble(0.4, 0.6 + 0.1 * rar, 0.35)
-	await get_tree().create_timer(1.1).timeout
+	Game.rumble(0.5, 0.6 + 0.12 * rar, 0.45)
+	await get_tree().create_timer(1.2).timeout
 	if not opening:
 		return
 	# Gewinn am Auto zeigen
@@ -421,6 +464,27 @@ func open_box() -> void:
 	_show_reveal()
 
 
+## Bildschirm-Effekte beim Aufladen: Ränder pulsieren immer schneller, Rumble steigt
+func _charge_fx(col: Color, dur: float) -> void:
+	var vig := MenuUI.grad_rect(Color(col, 0.0), Color(col, 0.0))
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/ui_charge.gdshader")
+	mat.set_shader_parameter("col", col)
+	vig.material = mat
+	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(vig)
+	var tw := vig.create_tween()
+	tw.tween_method(func(v: float) -> void: mat.set_shader_parameter("charge", v), 0.0, 1.0, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_method(func(v: float) -> void: mat.set_shader_parameter("charge", v), 1.0, 0.0, 0.5)
+	tw.tween_callback(vig.queue_free)
+	var steps := int(dur / 0.25)
+	for i in steps:
+		get_tree().create_timer(i * 0.25).timeout.connect(func() -> void:
+			if opening:
+				Game.rumble(0.1 + 0.3 * i / steps, 0.05 + 0.4 * i / steps, 0.2))
+
+
 func _show_reveal() -> void:
 	var rar := int(won.get("rarity", 0))
 	var col: Color = Skins.RARITY_COLS[rar]
@@ -428,6 +492,15 @@ func _show_reveal() -> void:
 	reveal.set_anchors_preset(Control.PRESET_FULL_RECT)
 	reveal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(reveal)
+	var rays := ColorRect.new()
+	rays.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rm := ShaderMaterial.new()
+	rm.shader = preload("res://shaders/ui_rays.gdshader")
+	rm.set_shader_parameter("col", col)
+	rm.set_shader_parameter("strength", 0.25 + 0.15 * rar)
+	rays.material = rm
+	reveal.add_child(rays)
 	var glow := MenuUI.grad_rect(Color(col, 0.0), Color(col, 0.28))
 	glow.set_anchors_preset(Control.PRESET_FULL_RECT)
 	glow.anchor_top = 0.55

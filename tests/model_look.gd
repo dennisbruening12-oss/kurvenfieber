@@ -32,6 +32,14 @@ func _ready() -> void:
 		var s := 1.4 / maxf(bb.size.x, maxf(bb.size.y, bb.size.z))
 		inst.scale = Vector3.ONE * s
 		inst.position = Vector3(x, 0, 0) - bb.get_center() * s
+		for ap: AnimationPlayer in inst.find_children("*", "AnimationPlayer", true, false):
+			var an: String = ap.get_animation_list()[0]
+			for a2 in ap.get_animation_list():
+				if "open" in a2.to_lower(): an = a2
+			ap.play(an)
+			ap.seek(ap.get_animation(an).length * float(OS.get_environment("SEEK") if OS.get_environment("SEEK") != "" else "0"), true)
+			ap.pause()
+			print("len ", ap.get_animation(an).length)
 		print(m, " size ", bb.size, " anims ", inst.find_children("*", "AnimationPlayer", true, false).map(func(a): return a.get_animation_list()))
 		x += 2.0
 	var cam := Camera3D.new()

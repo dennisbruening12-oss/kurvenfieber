@@ -672,56 +672,161 @@ func _add_boost(spur_id: String) -> void:
 #  Loot-Box auf dem Podest (Shop): Kiste statt Auto, Deckel öffnet sich mit Lichtblitz
 # =====================================================================
 var crate: Node3D
+var crate_model: Node3D
 var crate_light: OmniLight3D
+var crate_charge := 0.0     # 0..1 Aufladen vor dem Öffnen (Wackeln, Glühen)
+var crate_col := Color.WHITE
+var crate_beam: MeshInstance3D
+var crate_swirl: CPUParticles3D
 
 
+## Fieber-Box aufs Podest (Shop): fällt herab, schwebt, dreht sich
 func show_crate(on: bool) -> void:
 	if crate != null:
 		crate.queue_free()
 		crate = null
+	crate_charge = 0.0
 	if car_body != null:
 		car_body.visible = not on
 	if not on:
 		return
 	crate = Node3D.new()
 	car_pivot.add_child(crate)
-	var path := "res://assets/menu/loot/crate_scifi.glb"
+	crate_model = Node3D.new()
+	crate.add_child(crate_model)
+	var path := "res://assets/menu/loot/crate_mk4.glb"
 	if ResourceLoader.exists(path):
 		var inst: Node3D = (load(path) as PackedScene).instantiate()
-		inst.scale = Vector3.ONE * 1.15
-		crate.add_child(inst)
+		inst.scale = Vector3.ONE * 1.45
+		inst.position.y = 0.05
+		crate_model.add_child(inst)
 	else:
-		_box(Vector3(1.2, 0.8, 0.8), Vector3(0, 0.4, 0), _mat(Color("2a3240"), 0.4, 0.7), crate)
+		_box(Vector3(1.2, 0.8, 0.8), Vector3(0, 0.4, 0), _mat(Color("2a3240"), 0.4, 0.7), crate_model)
 	crate_light = OmniLight3D.new()
 	crate_light.position = Vector3(0, 0.9, 0)
-	crate_light.omni_range = 5.0
-	crate_light.light_energy = 0.0
+	crate_light.omni_range = 6.0
+	crate_light.light_energy = 0.6
 	crate_light.shadow_enabled = false
 	crate.add_child(crate_light)
-	crate.position.y = 1.2
+	# Lichtsäule (erscheint beim Öffnen)
+	crate_beam = MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.9
+	cyl.bottom_radius = 0.45
+	cyl.height = 9.0
+	crate_beam.mesh = cyl
+	var bm := ShaderMaterial.new()
+	bm.shader = load("res://shaders/boost_flame.gdshader")
+	bm.set_shader_parameter("power", 1.6)
+	crate_beam.material_override = bm
+	crate_beam.position.y = 4.6
+	crate_beam.visible = false
+	crate.add_child(crate_beam)
+	# Funkenwirbel beim Aufladen
+	crate_swirl = CPUParticles3D.new()
+	crate_swirl.amount = 70
+	crate_swirl.lifetime = 1.1
+	crate_swirl.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	crate_swirl.emission_ring_radius = 1.4
+	crate_swirl.emission_ring_inner_radius = 1.1
+	crate_swirl.emission_ring_height = 0.1
+	crate_swirl.emission_ring_axis = Vector3.UP
+	crate_swirl.direction = Vector3.UP
+	crate_swirl.spread = 5.0
+	crate_swirl.initial_velocity_min = 0.6
+	crate_swirl.initial_velocity_max = 1.6
+	crate_swirl.orbit_velocity_min = 0.6
+	crate_swirl.orbit_velocity_max = 0.9
+	crate_swirl.gravity = Vector3.ZERO
+	crate_swirl.emitting = false
+	var q := QuadMesh.new()
+	q.size = Vector2(0.12, 0.12)
+	var qm := StandardMaterial3D.new()
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	qm.albedo_texture = Visuals._soft_dot()
+	qm.vertex_color_use_as_albedo = true
+	q.material = qm
+	crate_swirl.mesh = q
+	crate.add_child(crate_swirl)
+	crate.position.y = 2.2
 	var tw := create_tween()
-	tw.tween_property(crate, "position:y", 0.0, 0.5).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(crate, "position:y", 0.0, 0.55).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void: flash())
 
 
-## Deckel auf, Licht in Seltenheitsfarbe
+## Aufladen: Kiste wackelt immer stärker, leuchtet auf, Funken wirbeln (Farbe verrät die Seltenheit erst am Ende)
+func charge_crate(col: Color, dur: float) -> void:
+	if crate == null:
+		return
+	crate_col = col
+	crate_swirl.emitting = true
+	crate_swirl.color = Color(1, 1, 1, 0.9)
+	var tw := create_tween()
+	tw.tween_property(self, "crate_charge", 1.0, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	var tw2 := create_tween()
+	tw2.tween_interval(dur * 0.6)
+	tw2.tween_property(crate_swirl, "color", Color(col.lightened(0.3), 1.0), dur * 0.4)
+
+
+## Öffnen: Lichtexplosion in Seltenheitsfarbe, Kiste zerfällt in Licht, Lichtsäule
 func open_crate(col: Color) -> void:
 	if crate == null:
 		return
 	set_accent(col)
-	var aps := crate.find_children("*", "AnimationPlayer", true, false)
-	if not aps.is_empty():
-		var ap: AnimationPlayer = aps[0]
-		for n in ap.get_animation_list():
-			if "open" in n.to_lower():
-				ap.play(n)
-				break
+	crate_charge = 0.0
+	crate_swirl.emitting = false
 	crate_light.light_color = col
-	var tw := create_tween()
-	tw.tween_property(crate, "rotation:z", 0.06, 0.06)
-	tw.tween_property(crate, "rotation:z", -0.06, 0.06)
-	tw.tween_property(crate, "rotation:z", 0.0, 0.06)
-	tw.tween_property(crate_light, "light_energy", 14.0, 0.25).set_trans(Tween.TRANS_EXPO)
-	tw.tween_property(crate_light, "light_energy", 3.0, 1.4)
+	var burst := CPUParticles3D.new()
+	burst.one_shot = true
+	burst.explosiveness = 1.0
+	burst.amount = 160
+	burst.lifetime = 1.4
+	burst.direction = Vector3.UP
+	burst.spread = 180.0
+	burst.initial_velocity_min = 3.0
+	burst.initial_velocity_max = 9.0
+	burst.gravity = Vector3(0, -4.0, 0)
+	burst.damping_min = 1.5
+	burst.damping_max = 3.0
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 1))
+	sc.add_point(Vector2(1, 0))
+	burst.scale_amount_curve = sc
+	burst.scale_amount_min = 0.6
+	burst.scale_amount_max = 1.6
+	var q := QuadMesh.new()
+	q.size = Vector2(0.16, 0.16)
+	var qm := StandardMaterial3D.new()
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	qm.albedo_texture = Visuals._soft_dot()
+	qm.albedo_color = col.lightened(0.35)
+	q.material = qm
+	burst.mesh = q
+	burst.position = Vector3(0, 0.6, 0)
+	add_child(burst)
+	burst.global_position = crate.global_position + Vector3(0, 0.6, 0)
+	burst.emitting = true
+	get_tree().create_timer(2.0).timeout.connect(burst.queue_free)
+	var bm: ShaderMaterial = crate_beam.material_override
+	bm.set_shader_parameter("c1", col)
+	bm.set_shader_parameter("c2", col.lerp(Color.WHITE, 0.6))
+	crate_beam.visible = true
+	crate_beam.scale = Vector3(0.2, 1.0, 0.2)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(crate_model, "scale", Vector3(1.25, 1.25, 1.25), 0.08)
+	tw.chain().tween_property(crate_model, "scale", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.tween_property(crate_beam, "scale", Vector3(1.0, 1.0, 1.0), 0.35).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(crate_light, "light_energy", 18.0, 0.2).set_trans(Tween.TRANS_EXPO)
+	tw.chain().tween_property(crate_light, "light_energy", 3.0, 1.4)
+	var tw2 := create_tween()
+	tw2.tween_interval(0.9)
+	tw2.tween_property(crate_beam, "scale", Vector3(0.0, 1.0, 0.0), 0.8).set_trans(Tween.TRANS_QUAD)
 	flash()
 
 
@@ -775,6 +880,15 @@ func _process(dt: float) -> void:
 	for i in led_mats.size():
 		led_mats[i].emission_energy_multiplier = 0.6 + 2.4 * pow(0.5 + 0.5 * sin(t * 2.2 - i * 0.52), 4.0)
 	ring2_mat.emission_energy_multiplier = 1.8 + 0.8 * sin(t * 1.3)
+	if crate != null and is_instance_valid(crate_model):
+		# Schweben + Drehen, beim Aufladen Wackeln und Glühen
+		var ch := crate_charge
+		crate_model.rotation.y += dt * (0.5 + ch * 5.0)
+		crate_model.position = Vector3(sin(t * 47.0) * 0.05 * ch * ch, 0.12 + sin(t * 2.0) * 0.06 + ch * 0.35, cos(t * 53.0) * 0.05 * ch * ch)
+		crate_model.rotation.z = sin(t * 41.0) * 0.09 * ch * ch
+		if crate_charge > 0.0:
+			crate_light.light_color = Color.WHITE.lerp(crate_col, clampf(ch * 1.6 - 0.6, 0.0, 1.0))
+			crate_light.light_energy = 0.6 + ch * 9.0 + sin(t * 30.0) * ch * 2.0
 	if is_instance_valid(boost_flame) and boost_flame.is_inside_tree():
 		boost_flame.scale = Vector3.ONE * (0.85 + 0.25 * sin(t * 37.0) + 0.15 * sin(t * 23.0))
 	# Kamera weich zum Ziel
