@@ -266,7 +266,7 @@ func _lights() -> void:
 
 func _cars() -> void:
 	var cols := [Color("f5c518"), Color("e5482f"), Color("2f7de5")]
-	var models := ["shc_a01", "shc_a03", "shc_a08"]
+	var models := ["shc_a01", "konzept", "shc_b01@suv"]
 	var lane := [-3.2, 3.0, -0.2]
 	var lead := [0.0, -9.0, -17.0]
 	var tail := StandardMaterial3D.new()

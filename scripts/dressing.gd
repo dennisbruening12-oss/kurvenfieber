@@ -10,6 +10,7 @@ var T: Track
 var S: Scenery
 var bname := ""
 var night := false
+var dusk := false   # 19.12.: Abend/Regen: Laternen an (wie nachts, etwas schwächer)
 var rng := RandomNumberGenerator.new()
 var placed: Array = []          # [Vector2 Mitte, Radius] aller Gebäude (gegen Überlappung)
 var lights := 0                 # Zahl der echten Lichtquellen (Nacht), begrenzt
@@ -30,6 +31,7 @@ func _run() -> void:
 	bname = T.layout.get("biome", "alpin")
 	var el = race.get("env_layout")
 	night = (el is Dictionary and el.get("night", false)) or T.layout.get("night", false)
+	dusk = night or (el is Dictionary and (el.get("time_of_day", "tag") == "abend" or el.get("weather", "klar") == "regen"))
 	rng.seed = T.title.hash() + 99
 	_garage_reserve()
 	_grandstands()
@@ -39,10 +41,16 @@ func _run() -> void:
 	_tag = "other"
 	if bname in ["altstadt", "stadt_nacht", "hauptstadt", "hafen", "kueste"] or bname == "alpin":
 		_back_rows()
+	if bname in ["stadt_nacht", "hauptstadt"]:
+		_city_fill()
+	if bname in ["stadt_nacht", "hauptstadt", "altstadt"]:
+		_plazas()
 	if bname in ["autobahn"]:
 		_gantries()
 	if bname in ["stadt_nacht", "hauptstadt", "autobahn", "hafen", "altstadt", "kueste"]:
 		_street_lights()
+	if bname in ["stadt_nacht", "hauptstadt", "altstadt", "hafen"] and Visuals.level() >= 1:
+		_reflection_probes()
 	if bname == "hafen":
 		_harbor()
 		_container_yards()
@@ -128,9 +136,11 @@ func _flush() -> void:
 		if m != null:
 			_register_solids(parts[0], parts[1], m.get_aabb(), batches[key])
 		var mmi := Props.multi(race, m, batches[key], true, "dressing")
-		if mmi != null and night and parts[0] in ["city", "euro", "towers"]:
+		if mmi != null and night and parts[0] in ["city", "euro", "towers", "mob_highrise", "mob_apartment", "mob_shops", "mob_hotels"]:
 			mmi.material_override = null
 			_night_windows(m)
+		elif mmi != null and dusk and parts[0] == "towers":
+			_dusk_windows(m)
 
 
 ## Alles, was neben der Strecke steht, ist fest (race.add_solid): man fährt nicht mehr durch Häuser und Container
@@ -175,6 +185,43 @@ func _night_windows(m: Mesh) -> void:
 			sm.set_shader_parameter("albedo_tex", mat.albedo_texture)
 			sm.set_shader_parameter("albedo_col", mat.albedo_color)
 			m.surface_set_material(s, sm)
+
+
+## 19.12.: Abends brennt in einzelnen Büros der Hochhäuser schon Licht (Emissive-Karte des Bausatzes)
+func _dusk_windows(m: Mesh) -> void:
+	if _lit.has(m):
+		return
+	_lit[m] = true
+	for si in m.get_surface_count():
+		var mat := m.surface_get_material(si)
+		if mat is StandardMaterial3D and mat.emission_texture != null:
+			mat.emission_enabled = true
+			mat.emission = Color.WHITE
+			mat.emission_energy_multiplier = 2.2
+
+
+## 19.12.: Spiegelungen der Stadt (Glasfassaden, nasse Fahrbahn) über Reflexionssonden entlang der Strecke.
+## Sie werden einmal beim Laden aufgenommen, kosten im Rennen also kaum Leistung.
+func _reflection_probes() -> void:
+	var step := 110.0
+	var s := 0.0
+	while s < T.L:
+		var i := T.idx_at(s)
+		s += step
+		if T.TUNNEL[i] or T.GAP[i] or T.in_warp(i):
+			continue
+		var rp := ReflectionProbe.new()
+		rp.update_mode = ReflectionProbe.UPDATE_ONCE
+		rp.size = Vector3(150.0, 90.0, 150.0)
+		rp.origin_offset = Vector3.ZERO
+		rp.position = Vector3(T.P[i].x, T.H[i] + 5.0, T.P[i].y)
+		rp.max_distance = 450.0
+		rp.box_projection = false
+		rp.enable_shadows = true
+		rp.blend_distance = 30.0
+		rp.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+		rp.add_to_group("dressing")
+		race.add_child(rp)
 
 
 func _hide(group: String) -> void:
@@ -479,6 +526,13 @@ func _house_pool() -> Array:
 				continue
 			if sz.y > 6.0 and sz.y < 18.0 and sz.x > 7.0 and sz.z > 7.0:
 				out.append(["city", n, 1.0])
+	elif false and bname in ["stadt_nacht", "hauptstadt"] and Props.has_kit("mob_apartment"):
+		# 19.12.: moderne Großstadt aus dem Mega-Bundle (2K-PBR statt 512-px-Fototexturen)
+		for k: String in ["mob_apartment", "mob_shops", "mob_hotels"]:
+			for n in Props.names(k):
+				var sz := Props.size(k, n)
+				if sz.y >= (14.0 if bname == "hauptstadt" else 9.0) and minf(sz.x, sz.z) > 8.0 and minf(sz.x, sz.z) > maxf(sz.x, sz.z) * 0.25:
+					out.append([k, n, 1.0])
 	else:
 		for n in city:
 			var sz := Props.size("city", n)
@@ -661,7 +715,7 @@ func _back_rows() -> void:
 	if bname == "hafen":
 		rows = []
 	var pool := _house_pool()
-	var towers := Props.names("towers", "SM_TrimBuilding")
+	var towers := _tower_list()
 	if pool.is_empty():
 		return
 	for pth: Track in [T]:
@@ -678,7 +732,8 @@ func _back_rows() -> void:
 						s += 15.0
 						continue
 					var use_tower := bname in ["hauptstadt", "stadt_nacht"] and ri >= 1 and not towers.is_empty() and rng.randf() < 0.55
-					var pick: Array = ["towers", towers[rng.randi() % towers.size()], 0.8 if bname == "stadt_nacht" else 1.0] if use_tower else pool[rng.randi() % pool.size()]
+					var tw: Array = towers[rng.randi() % towers.size()] if not towers.is_empty() else []
+					var pick: Array = [tw[0], tw[1], 0.8 if bname == "stadt_nacht" else 1.0] if use_tower else pool[rng.randi() % pool.size()]
 					var sz: Vector3 = Props.size(pick[0], pick[1]) * float(pick[2])
 					var n := pth.normal_at(i) * side
 					var c := pth.P[i] + n * (w + off + maxf(sz.x, sz.z) * 0.5)
@@ -692,6 +747,125 @@ func _back_rows() -> void:
 					s += maxf(sz.x, 8.0) + rng.randf_range(1.0, 6.0)
 
 
+## 19.12.: Stadt lückenlos auffüllen. Raster über die ganze Umgebung der Strecke: überall, wo Platz ist
+## (keine Fahrbahn, kein Wasser, kein anderes Haus), steht ein Gebäude. Nah an der Strecke Stadthäuser,
+## weiter weg moderne Hochhäuser mit Glasfassaden, damit die Skyline bis zum Horizont geschlossen ist.
+func _city_fill() -> void:
+	if S == null:
+		return
+	_tag = "fill"
+	var towers := _tower_list()
+	var pool := _house_pool()
+	if towers.is_empty() and pool.is_empty():
+		return
+	# Füllung in zweiter Reihe: moderne Blöcke aus dem Mega-Bundle (vorn an der Strecke bleiben die detailreicheren Häuser)
+	var blocks: Array = []
+	for k: String in ["mob_apartment", "mob_shops", "mob_hotels"]:
+		if Props.has_kit(k):
+			for n in Props.names(k):
+				var bs := Props.size(k, n)
+				if bs.y >= 12.0 and minf(bs.x, bs.z) > 8.0:
+					blocks.append([k, n, 1.0])
+	var bb := T.bounds().grow(260.0)
+	var cell := 28.0
+	var n_ok := 0
+	var y := bb.position.y
+	while y < bb.end.y:
+		var x := bb.position.x
+		while x < bb.end.x:
+			var c := Vector2(x, y) + Vector2(rng.randf_range(-5.0, 5.0), rng.randf_range(-5.0, 5.0))
+			x += cell
+			var rd := road_dist(c)
+			var far := minf(S.dist_at(c.x, c.y), rd)
+			if far < 12.0 or far > 300.0 or not S.ni_ok(c.x, c.y):
+				continue
+			var use_tower := not towers.is_empty() and (far > 70.0 or pool.is_empty() or rng.randf() < 0.35)
+			var tw: Array = towers[rng.randi() % towers.size()] if not towers.is_empty() else []
+			var pick: Array = [tw[0], tw[1], rng.randf_range(0.9, 1.2)] if use_tower else (blocks[rng.randi() % blocks.size()] if not blocks.is_empty() else pool[rng.randi() % pool.size()])
+			var sz0: Vector3 = Props.size(pick[0], pick[1]) * float(pick[2])
+			# passt es nicht, Grundfläche verkleinern (Höhe bleibt): Lücken an Abzweigen/Hinterhöfen schließen
+			var fp := 0.0
+			var r := 0.0
+			for k: float in [1.0, 0.7, 0.5]:
+				var rk := maxf(sz0.x, sz0.z) * 0.5 * k
+				if rk <= cell * 0.9 and road_clear(c) >= rk + 3.0 and _free(c, rk * 0.8, 0.0):
+					fp = k
+					r = rk
+					break
+			if fp == 0.0:
+				continue
+			var h0 := S.height(c.x, c.y)
+			var hs := [S.height(c.x + r, c.y), S.height(c.x - r, c.y), S.height(c.x, c.y + r), S.height(c.x, c.y - r)]
+			var lo: float = hs.min()
+			if absf(float(hs.max()) - lo) > 3.0:
+				continue
+			# zur nächsten Straße ausgerichtet, leicht versetzt wie echte Blöcke
+			var yaw := snappedf(rng.randf() * TAU, PI * 0.5) + rng.randf_range(-0.04, 0.04)
+			placed.append([c, r * 0.8])
+			_add_batch(pick[0], pick[1], _xf(c, minf(lo, h0) - 0.5, yaw, Vector3(fp, 1.0, fp) * float(pick[2])))
+			n_ok += 1
+		y += cell
+	if OS.get_environment("DBG") != "":
+		print("Stadt aufgefüllt: ", n_ok, " Gebäude")
+
+
+## Hochhäuser: [Bausatz, Name]; Mega-Bundle-Wohntürme bevorzugt, dazu die Glas-Hochhäuser
+func _tower_list() -> Array:
+	var out: Array = []
+	for n in Props.names("towers", "SM_TrimBuilding"):
+		out.append(["towers", n])
+	if Props.has_kit("mob_highrise"):
+		for n in Props.names("mob_highrise"):
+			out.append(["mob_highrise", n])
+			out.append(["mob_highrise", n])
+	return out
+
+
+## 19.12.: Offene Plätze zwischen Strecke und Häusern beleben: Straßenbäume, Bänke, Mülleimer,
+## Verteilerkästen, Hydranten. Nur wo frei ist (keine Fahrbahn, kein Haus), mit Abstand zur Fahrbahn.
+func _plazas() -> void:
+	if S == null:
+		return
+	_tag = "plaza"
+	var trees := Props.names("maple", "SM_Maple")
+	var small: Array[String] = []
+	for nm: String in ["bench", "trash_bin", "street_electric_box", "red_water_pump"]:
+		if Props.mesh("street", nm) != null:
+			small.append(nm)
+	if trees.is_empty() and small.is_empty():
+		return
+	var bb := T.bounds().grow(80.0)
+	var cell := 9.0
+	var n_ok := 0
+	var y := bb.position.y
+	while y < bb.end.y:
+		var x := bb.position.x
+		while x < bb.end.x:
+			var c := Vector2(x, y) + Vector2(rng.randf_range(-3.0, 3.0), rng.randf_range(-3.0, 3.0))
+			x += cell
+			var rc := road_clear(c)
+			if rc < 2.5 or rc > 40.0 or not S.ni_ok(c.x, c.y) or not _free(c, 2.0, 0.0):
+				continue
+			var gy := S.height(c.x, c.y)
+			if absf(S.height(c.x + 2.0, c.y) - gy) > 0.6:
+				continue
+			var tree := not trees.is_empty() and (rc > 4.0) and rng.randf() < 0.55
+			if tree:
+				var tn: String = trees[rng.randi() % trees.size()]
+				_add_batch("maple", tn, _xf(c, gy - 0.1, rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.7, 1.0)))
+				placed.append([c, 2.5])
+			elif not small.is_empty() and rng.randf() < 0.5:
+				var sn: String = small[rng.randi() % small.size()]
+				_add_batch("street", sn, _xf(c, gy, snappedf(rng.randf() * TAU, PI * 0.5)))
+				placed.append([c, 1.2])
+			else:
+				continue
+			n_ok += 1
+		y += cell
+	if OS.get_environment("DBG") != "":
+		print("Plätze belebt: ", n_ok)
+
+
 # ---------- Straßenlaternen ----------
 func _street_lights() -> void:
 	var nm := "RK_Street_Light_Double_Arm" if bname == "autobahn" else "RK_Street_Light_Single_Arm"
@@ -702,7 +876,7 @@ func _street_lights() -> void:
 	lamp_mat.albedo_color = Color("fff2d0")
 	lamp_mat.emission_enabled = true
 	lamp_mat.emission = Color("ffd9a0")
-	lamp_mat.emission_energy_multiplier = 6.0 if night else 0.6
+	lamp_mat.emission_energy_multiplier = 6.0 if night else (5.0 if dusk else 0.6)
 	var head_mesh := BoxMesh.new()
 	head_mesh.size = Vector3(0.7, 0.12, 0.35)
 	for pth: Track in [T]:
@@ -742,10 +916,10 @@ func _street_lights() -> void:
 			hd.material_override = lamp_mat
 			hd.position = Vector3(arm, 8.2, 0.0)
 			kn.add_child(hd)
-			if night and lights < MAX_LIGHTS and k % 2 == 0:
+			if dusk and lights < MAX_LIGHTS and k % 2 == 0:
 				var l := OmniLight3D.new()
 				l.light_color = Color("ffd39a")
-				l.light_energy = 2.6
+				l.light_energy = 2.6 if night else 2.0
 				l.omni_range = 26.0
 				l.omni_attenuation = 1.2
 				l.position = Vector3(arm, 7.5, 0.0)

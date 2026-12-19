@@ -13,13 +13,31 @@ const CARS := {
 ## Gekaufte markenlose Autos (CGTrader, denniswoo1993): je ein Rumpf "body" und vier drehbare Räder "wheel_fl/fr/rl/rr".
 ## Schlüssel "shc_a01".."shc_a10" und "shc_b01".."shc_b05"; Modell-Front zeigt nach +Z (per Foto geprüft 07.12.).
 const SHC_SCALE := 0.8
+## Karosserie-Formen für unterschiedliche Fahrzeugtypen aus denselben Modellen: Schlüssel "shc_b01@suv".
+##   s     Streckung im Modell-Raum (x = Breite, y = Höhe, z = Länge)
+##   wheel Radgröße (Räder bleiben rund, stehen immer auf dem Boden)
+##   lift  zusätzliche Bodenfreiheit in m
+const SHAPES := {
+	"suv": {"s": Vector3(1.08, 1.22, 1.0), "wheel": 1.16, "lift": 0.07},
+	"kompakt": {"s": Vector3(1.0, 1.06, 0.8), "wheel": 1.0, "lift": 0.0},
+	"mini": {"s": Vector3(0.94, 1.12, 0.7), "wheel": 0.92, "lift": 0.0},
+	"flach": {"s": Vector3(1.05, 0.9, 1.04), "wheel": 1.04, "lift": 0.0},
+}
 static func car_def(car_id: String) -> Dictionary:
+	var shape := ""
+	if car_id.contains("@"):
+		shape = car_id.get_slice("@", 1)
+		car_id = car_id.get_slice("@", 0)
+	var d: Dictionary = CARS[DEFAULT_CAR]
 	if CARS.has(car_id):
-		return CARS[car_id]
-	if car_id.begins_with("shc_"):
+		d = CARS[car_id]
+	elif car_id.begins_with("shc_"):
 		var file := "car_" + car_id.substr(4) + ".glb"
-		return {"path": "res://assets/cars/shc/" + file, "rot": PI / 2.0, "scale": SHC_SCALE, "offset": Vector3.ZERO, "paint": "shc"}
-	return CARS[DEFAULT_CAR]
+		d = {"path": "res://assets/cars/shc/" + file, "rot": PI / 2.0, "scale": SHC_SCALE, "offset": Vector3.ZERO, "paint": "shc"}
+	if SHAPES.has(shape):
+		d = d.duplicate()
+		d["shape"] = SHAPES[shape]
+	return d
 const DEFAULT_CAR := "arena"
 const PAINT_SHADER := "res://shaders/car_paint.gdshader"
 const SND_ENGINE := "res://assets/audio/engine.ogg"
@@ -124,6 +142,19 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 		pm.set_shader_parameter("cut", {"tag": 0.0, "abend": 0.06, "nacht": 0.05, "regen": 0.0}.get(sky_key, 0.03))
 		pm.set_shader_parameter("below", hor_c)
 		sky.sky_material = pm
+	# 19.12.: Abendhimmel mit gerechneten Wolken (scharf in jeder Auflösung, Sonne strahlt die Wolken an)
+	var golden: bool = tod == "abend" and layout.get("weather", "klar") != "regen"
+	if golden:
+		var cm := ShaderMaterial.new()
+		cm.shader = load("res://shaders/sky_clouds.gdshader")
+		cm.set_shader_parameter("zenith", Color("27467e"))
+		cm.set_shader_parameter("horizon", Color("f4b47c"))
+		cm.set_shader_parameter("ground", Color("3a3230"))
+		cm.set_shader_parameter("cloud_lit", Color("ffc98f"))
+		cm.set_shader_parameter("cloud_dark", Color("4a4658"))
+		cm.set_shader_parameter("coverage", 0.6 if float(layout.get("wet", 0.0)) > 0.0 else 0.45)
+		cm.set_shader_parameter("energy", 1.0)
+		sky.sky_material = cm
 	sky.radiance_size = {128: Sky.RADIANCE_SIZE_128, 256: Sky.RADIANCE_SIZE_256, 512: Sky.RADIANCE_SIZE_512}.get(int(q("sky_rad")), Sky.RADIANCE_SIZE_256)
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY if level() >= 2 else Sky.PROCESS_MODE_AUTOMATIC
 	env.background_mode = Environment.BG_SKY
@@ -178,6 +209,24 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.08
 	env.adjustment_contrast = 1.06
+	if golden:
+		# Goldene Stunde: weniger Umgebungslicht (mehr Kontrast, lange Schatten), warmer Dunst erst weit hinten
+		env.ambient_light_energy = 0.7
+		env.ambient_light_color = Color("6f86b8")      # kühle Schatten gegen warmes Sonnenlicht
+		env.ambient_light_sky_contribution = 0.45
+		env.fog_light_color = Color("b9a99c")
+		env.fog_depth_begin = 160.0 * float(q("view"))
+		env.fog_depth_end = 700.0 * float(q("view"))
+		env.fog_density = 0.5
+		env.tonemap_exposure = 1.1
+		env.glow_intensity = 0.8
+		env.glow_bloom = 0.06
+		env.glow_hdr_threshold = 1.0
+		env.adjustment_saturation = 1.05
+		env.adjustment_contrast = 1.12
+		env.ssr_max_steps = 96
+		env.ssr_fade_in = 0.1
+		env.ssr_fade_out = 1.2
 	# Volumetrischer Nebel: Lichtstrahlen der Sonne, Lichtkegel der Laternen
 	if true:
 		var night: bool = layout.get("night", false)
@@ -203,6 +252,11 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 	# flache Sonne = Abendlicht: wärmer
 	sun.light_color = Color("fff1dc").lerp(Color("ffb46b"), clampf((sun_deg + 40.0) / 15.0, 0.0, 1.0))
 	sun.light_energy = float(layout.get("sun_energy", 1.2)) * 1.3
+	if golden:
+		sun.light_color = Color("ffc58f")
+		sun.light_energy = 2.4
+		sun_deg = -11.0
+		sun.rotation_degrees = Vector3(sun_deg, float(layout.get("sun_yaw", 75.0)), 0)
 	sun.light_angular_distance = 0.5      # weiche Schattenkanten (PCSS)
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.0
@@ -287,6 +341,20 @@ static func asphalt_mat() -> StandardMaterial3D:
 	return m
 
 
+## Fahrbahn ab 19.12.: Shader mit Markierungen, Reifenspuren, Flicken und Pfützen (UV aus world.gd)
+static func road_mat(hw: float, pit: bool) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/road.gdshader")
+	if ResourceLoader.exists("res://assets/textures/asphalt.png"):
+		m.set_shader_parameter("asphalt_tex", load("res://assets/textures/asphalt.png"))
+	m.set_shader_parameter("detail_n", _noise_tex("grain_n", 0.09, 4, true, 6.0))
+	m.set_shader_parameter("noise_a", _noise_tex("patch", 0.012, 2, false))
+	m.set_shader_parameter("hw", hw)
+	m.set_shader_parameter("lanes", maxf(1.0, roundf(hw * 2.0 / 3.5)))
+	m.set_shader_parameter("markings", 0.0 if pit else 1.0)
+	return m
+
+
 ## Kiesbett: KI-Textur, falls vorhanden, sonst Struktur aus Rauschen
 static func gravel_mat() -> StandardMaterial3D:
 	var m := surface_mat(0.95, 0.35)
@@ -316,6 +384,8 @@ static func grass_mat(base: Color = Color("3f8f3c")) -> StandardMaterial3D:
 ## skin: {lack, reifen, spur} mit Skin-IDs aus Skins.LIST (z. B. Game.equipped); leer = einfacher Lack in col.
 static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR, skin: Dictionary = {}) -> bool:
 	var ok := _make_car(body, col, car_id, skin)
+	if ok and _last_car != null and car_def(car_id).has("shape"):
+		_detach_wheels(_last_car)
 	_hold_mats(body)
 	return ok
 
@@ -352,6 +422,11 @@ static func _make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR, sk
 	susp.name = "Susp"
 	body.add_child(susp)
 	susp.add_child(car)
+	_last_car = car
+	if def.paint == "materials":
+		_wheel_pivots(car)
+	if def.has("shape"):
+		_reshape(car, susp, def.shape, def.scale)
 	# Volle Detailstufe: die automatischen LODs machen die Karosserie aus Verfolgerkamera-Distanz eckig
 	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
 		mi.lod_bias = 8.0
@@ -377,7 +452,12 @@ static func _make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR, sk
 			if m == null:
 				continue
 			var nm := m.resource_name
-			if nm.begins_with("Paint"):
+			if nm.begins_with("Paint 1"):
+				mi.set_surface_override_material(s, skin_paint(col, mi, susp))
+			elif nm.begins_with("Tire") or nm.begins_with("Rim"):
+				var lib := _shc_lib("tire" if nm.begins_with("Tire") else "wheel")
+				mi.set_surface_override_material(s, _tire_skin("tire" if nm.begins_with("Tire") else "wheel", lib))
+			elif nm.begins_with("Paint"):
 				if not paints.has(nm):
 					var p: StandardMaterial3D = (m as StandardMaterial3D).duplicate()
 					p.albedo_texture = null
@@ -406,6 +486,73 @@ static func _make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR, sk
 				e.emission_energy_multiplier = 2.5
 				mi.set_surface_override_material(s, e)
 	return true
+
+
+## Fahrzeugtyp aus vorhandenem Modell formen: Karosserie strecken, Räder rund halten und auf den Boden stellen
+static var _last_car: Node3D = null
+
+static func _reshape(car: Node3D, top: Node3D, shape: Dictionary, base: float) -> void:
+	var st: Vector3 = shape.s
+	var ws: Array = car.find_children("wheel_*", "Node3D", true, false)
+	var low0 := _wheel_bottom(ws, top)
+	car.scale = base * st
+	var f: float = shape.get("wheel", 1.0)
+	for w: Node3D in ws:
+		w.scale = Vector3(f / st.x, f / st.y, f / st.z)
+	var low1 := _wheel_bottom(ws, top)
+	if is_inf(low0) or is_inf(low1):
+		return
+	var dy := low0 - low1
+	var lift := float(shape.get("lift", 0.0))
+	car.position.y += dy + lift
+	for w: Node3D in ws:   # Räder bleiben auf dem Boden, nur die Karosserie hebt sich
+		var par := w.get_parent() as Node3D
+		w.position += _rel(par, top).basis.inverse() * Vector3(0, -lift, 0)
+
+
+## Nach dem Lackieren: Räder aus der gestreckten Karosserie in einen ungestreckten Knoten umhängen,
+## sonst eiern sie beim Drehen (Drehung in ungleich skaliertem Elternknoten).
+static func _detach_wheels(car: Node3D) -> void:
+	var top := car.get_parent() as Node3D
+	var wr := Node3D.new()
+	wr.name = "WheelRoot"
+	top.add_child(wr)
+	wr.transform = Transform3D(car.basis.orthonormalized(), car.position)
+	for w: Node3D in car.find_children("wheel_*", "Node3D", true, false):
+		var t := _rel(w, top)
+		var sc := t.basis.get_scale().x
+		w.get_parent().remove_child(w)
+		wr.add_child(w)
+		w.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * sc), wr.transform.affine_inverse() * t.origin)
+
+
+static func _wheel_bottom(ws: Array, top: Node3D) -> float:
+	var low := INF
+	for w: Node3D in ws:
+		var mis: Array = w.find_children("*", "MeshInstance3D", true, false)
+		if w is MeshInstance3D:
+			mis.append(w)
+		for mi: MeshInstance3D in mis:
+			var b := _rel(mi, top) * mi.mesh.get_aabb()
+			low = minf(low, b.position.y)
+	return low
+
+
+## Konzeptauto: Räder hängen in gedrehten Knoten. Für Drehen/Lenken je einen geraden Drehpunkt "wheel_fl" usw. einziehen.
+static func _wheel_pivots(car: Node3D) -> void:
+	var names := {"WheelFrontL": "wheel_fl", "WheelFrontR": "wheel_fr", "WheelRearL": "wheel_rl", "WheelRearR": "wheel_rr"}
+	for src in names:
+		var w := car.find_child(src, true, false) as Node3D
+		if w == null:
+			continue
+		var t := _rel(w, car)
+		var piv := Node3D.new()
+		piv.name = names[src]
+		piv.position = t.origin
+		w.get_parent().remove_child(w)
+		car.add_child(piv)
+		piv.add_child(w)
+		w.transform = Transform3D(t.basis, Vector3.ZERO)
 
 
 ## Motorrad (CGTrader Sport Bike): Lackteile (SB_Paint*) in Kart-Farbe, Rest bleibt
@@ -890,16 +1037,17 @@ func _headlights() -> void:
 			continue
 		var me: bool = k == race.me
 		for sd: float in [-1.0, 1.0]:
-			var d := MeshInstance3D.new()
-			d.mesh = dot
-			d.position = Vector3(2.05, 0.68, sd * 0.68)
-			d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			k.node.add_child(d)
+			if tod != "abend":   # 19.12.: abends keine schwebenden Lichtpunkte, nur der Lichtkegel
+				var d := MeshInstance3D.new()
+				d.mesh = dot
+				d.position = Vector3(2.05, 0.68, sd * 0.68)
+				d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				k.node.add_child(d)
 			if not me and sd > 0.0:
 				continue   # Bots: ein Kegel aus der Mitte reicht
 			var sp := SpotLight3D.new()
 			sp.light_color = Color("fff1d6")
-			sp.light_energy = (6.0 if me else 4.0) * (1.0 if dark else 0.5)
+			sp.light_energy = (6.0 if me else 4.0) * (1.0 if dark else 0.5) * (0.4 if tod == "abend" else 1.0)
 			sp.spot_range = 55.0 if me else 30.0
 			sp.spot_angle = 28.0 if me else 32.0
 			sp.spot_attenuation = 0.8
@@ -962,7 +1110,7 @@ func _collect_wheels() -> void:
 			fr.append(String(w.name).begins_with("wheel_f") or String(w.name).begins_with("SB_Wheel_F"))
 			var mi := w as MeshInstance3D
 			if mi and mi.mesh:
-				r = mi.mesh.get_aabb().size.y * 0.5 * Visuals.SHC_SCALE
+				r = (_rel(mi, k.node) * mi.mesh.get_aabb()).size.y * 0.5
 		# Motorrad: Modell-Knoten (direktes Kind des Karts) neigt sich in die Kurve
 		var lean: Node3D = null
 		var bikes: Array = k.node.find_children("SB_LOD1_Root", "Node3D", true, false)
@@ -1094,13 +1242,26 @@ var _rain: GPUParticles3D
 ## Regen: Tropfen um die Kamera, nasse spiegelnde Fahrbahn, dichterer grauer Dunst
 func _weather_fx() -> void:
 	var el = race.get("env_layout")
-	if not (el is Dictionary) or el.get("weather", "klar") != "regen":
+	if not (el is Dictionary):
+		return
+	var raining: bool = el.get("weather", "klar") == "regen"
+	if not raining and float(el.get("wet", 0.0)) > 0.0:
+		# nur nasse Fahrbahn (Pfützen spiegeln), kein Regen
+		for n in race.get_tree().get_nodes_in_group("road"):
+			if n is GeometryInstance3D and n.material_override is ShaderMaterial:
+				n.material_override.set_shader_parameter("wet", float(el["wet"]))
+		for n in race.get_tree().get_nodes_in_group("road_soft"):
+			if n is GeometryInstance3D and n.material_override is ShaderMaterial:
+				n.material_override.set_shader_parameter("wet", float(el["wet"]) * 0.6)
+		return
+	if not raining:
 		return
 	for g in ["road", "road_soft", "kerbs", "road_lines", "road_edge"]:
 		for n in race.get_tree().get_nodes_in_group(g):
 			if n is GeometryInstance3D and n.material_override is ShaderMaterial:
 				var smw: ShaderMaterial = n.material_override.duplicate()
-				smw.set_shader_parameter("wet", 0.55)
+				smw.set_shader_parameter("wet", 0.9 if g == "road" else 0.55)
+				smw.set_shader_parameter("rain", 1.0)
 				n.material_override = smw
 			elif n is GeometryInstance3D and n.material_override is BaseMaterial3D:
 				var m: BaseMaterial3D = n.material_override.duplicate()

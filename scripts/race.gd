@@ -582,7 +582,9 @@ func _ready() -> void:
 	if not online:
 		_setup_split()
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
-	if Game.autotest > 0.0:
+	if "--trailer" in OS.get_cmdline_user_args():
+		add_child(Trailer.new(self))   # nur Trailer-Aufnahmen
+	elif Game.autotest > 0.0:
 		_autotest.call_deferred()
 	elif "--gifts" in OS.get_cmdline_user_args():
 		_gift_test.call_deferred()
@@ -646,9 +648,14 @@ func _gift_test() -> void:
 	for k in karts:
 		k.done = true
 	Game.rewards = [{"kind": "credits", "id": "500", "text": "+500 Credits"}, {"kind": "box", "id": "", "text": "Loot-Box für Platz 1"},
-		{"kind": "titel", "id": "drifter", "text": "Titel: Drift-König"}, {"kind": "veh", "id": "1", "text": "Neues Fahrzeug: Sprinter"}]
+		{"kind": "titel", "id": "drifter", "text": "Titel: Drift-König"}, {"kind": "skin", "id": "lack_feuer", "text": "Lack für dein Fahrzeug"}]
 	hud.show_results()
-	await get_tree().create_timer(1.2).timeout
+	var wait := float(OS.get_environment("GIFTWAIT")) if OS.get_environment("GIFTWAIT") != "" else 4.5
+	if OS.get_environment("GIFTCLOSE") != "":
+		await get_tree().create_timer(wait).timeout
+		hud._close_gifts()
+		wait = 2.0
+	await get_tree().create_timer(wait).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(Game.shot_path)
 	get_tree().quit()
@@ -2902,7 +2909,7 @@ func _local_roster() -> Array:
 func _quali_wanted() -> bool:
 	if "--quali" in OS.get_cmdline_user_args():
 		return true
-	if Game.autotest > 0.0 or Game.shot > 0.0 or "--ceremony" in OS.get_cmdline_user_args() or "--gifts" in OS.get_cmdline_user_args():
+	if Game.autotest > 0.0 or Game.shot > 0.0 or "--ceremony" in OS.get_cmdline_user_args() or "--gifts" in OS.get_cmdline_user_args() or "--trailer" in OS.get_cmdline_user_args():
 		return false
 	if online:
 		return bool(Game.session.get("quali", false)) and grid.is_empty()
@@ -3440,9 +3447,11 @@ func cam_underwater() -> bool:
 static func weather_layout(base: Dictionary, w: String) -> Dictionary:
 	var L := base.duplicate()
 	L["weather"] = "regen" if w == "regen" else "klar"
-	L["time_of_day"] = {"abend": "abend", "nacht": "nacht"}.get(w, "tag")
+	L["time_of_day"] = {"abend": "abend", "nacht": "nacht", "nass": "abend"}.get(w, "tag")
+	if w == "nass":
+		L["wet"] = 0.8   # 19.12.: Abendsonne nach dem Regen, nasse spiegelnde Straße ohne Tropfen
 	match w:
-		"abend":
+		"abend", "nass":
 			L["sky"] = "3a4f8a"
 			L["horizon"] = "f0a86a"
 			L["sun"] = -9.0

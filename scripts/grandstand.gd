@@ -87,6 +87,8 @@ static func build(parent: Node, xf: Transform3D, length: float, rows: int, rng: 
 				xfs.append(Transform3D(b, Vector3(sx + rng.randf_range(-0.08, 0.08), y + 0.55 * h, r * ROW_D + 0.45)))
 				tints.append(shirts[rng.randi() % shirts.size()].darkened(rng.randf_range(0.0, 0.25)))
 			sx += SEAT
+	if not xfs.is_empty() and _real_crowd(root, xfs, rng, night):
+		xfs.clear()
 	if not xfs.is_empty():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -119,22 +121,129 @@ static func build(parent: Node, xf: Transform3D, length: float, rows: int, rng: 
 	return root
 
 
-## Figur: Körper (Kapsel) mit Kopf, ein Mesh; Kopf hautfarben über UV.y
+## 19.12.: echte Zuschauer aus Mixamo-Figuren (assets/crowd, in Posen gebacken: jubeln, klatschen, stehen).
+## Je Tribüne eine Auswahl von Figur/Pose-Paaren, jedes als MultiMesh (wenige Zeichenaufrufe).
+static var _crowd_meshes: Array = []
+static var _crowd_mats := {}
+static var _real_shader: Shader
+static func _crowd_list() -> Array:
+	if _crowd_meshes.is_empty() and DirAccess.dir_exists_absolute("res://assets/crowd"):
+		for f in ResourceLoader.list_directory("res://assets/crowd"):
+			if f.ends_with(".res"):
+				_crowd_meshes.append("res://assets/crowd/" + f)
+		_crowd_meshes.sort()
+	return _crowd_meshes
+
+
+static func _crowd_mat(tex_name: String, night: bool) -> Material:
+	var key := tex_name + ("_n" if night else "")
+	if _crowd_mats.has(key):
+		return _crowd_mats[key]
+	if _real_shader == null:
+		_real_shader = Shader.new()
+		_real_shader.code = """
+shader_type spatial;
+render_mode cull_back;
+uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic;
+uniform float night = 0.0;
+void vertex() {
+	float ph = float(INSTANCE_ID) * 1.73;
+	float cheer = smoothstep(0.8, 1.0, sin(TIME * 0.6 + ph * 0.37));
+	VERTEX.y += sin(TIME * 4.0 + ph) * 0.015 + cheer * abs(sin(TIME * 8.0 + ph)) * 0.18;
+}
+void fragment() {
+	ALBEDO = texture(tex, UV).rgb * mix(1.0, 0.8, night);
+	ROUGHNESS = 0.8;
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = _real_shader
+	var p := "res://assets/crowd/" + tex_name
+	if ResourceLoader.exists(p):
+		m.set_shader_parameter("tex", load(p))
+	m.set_shader_parameter("night", 1.0 if night else 0.0)
+	_crowd_mats[key] = m
+	return m
+
+
+static func _real_crowd(root: Node3D, seats: Array[Transform3D], rng: RandomNumberGenerator, night: bool) -> bool:
+	var all := _crowd_list()
+	if all.is_empty():
+		return false
+	var pick: Array = []
+	for i in mini(12, all.size()):
+		pick.append(all[rng.randi() % all.size()])
+	var buckets := {}
+	for xf: Transform3D in seats:
+		var mp: String = pick[rng.randi() % pick.size()]
+		# Sitzplatz-Transform zeigt auf die Körpermitte einer sitzenden Figur: stehend auf die Stufe stellen, zur Strecke drehen
+		var o := xf.origin
+		o.y -= 0.55 * xf.basis.get_scale().y
+		var b := Basis(Vector3.UP, PI + rng.randf_range(-0.3, 0.3)) * Basis.from_scale(Vector3.ONE * rng.randf_range(0.94, 1.06))
+		if not buckets.has(mp):
+			buckets[mp] = []
+		buckets[mp].append(Transform3D(b, o))
+	for mp: String in buckets:
+		var mesh: Mesh = load(mp)
+		if mesh == null:
+			continue
+		var arr: Array = buckets[mp]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = arr.size()
+		for i in arr.size():
+			mm.set_instance_transform(i, arr[i])
+		var cm := MultiMeshInstance3D.new()
+		cm.multimesh = mm
+		cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cm.visibility_range_end = 220.0
+		root.add_child(cm)
+		# Materialien je Fläche (Flächenname = Texturdatei)
+		if mesh is ArrayMesh:
+			var am: ArrayMesh = mesh
+			for si in am.get_surface_count():
+				var tn := am.surface_get_name(si)
+				if tn != "none" and am.surface_get_material(si) == null:
+					am.surface_set_material(si, _crowd_mat(tn, night))
+	return true
+
+
+## Figur (19.12. überarbeitet): sitzend mit Oberschenkeln, Schultern, Armen, Hals, Kopf.
+## Bereiche erkennt der Shader an der Lage der Ecken (Hose, Arme, Haut, Haare). Blick zur Strecke = -Z.
 static func _person() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var body := CapsuleMesh.new()
-	body.radius = 0.2
-	body.height = 0.75
-	body.radial_segments = 8
-	body.rings = 2
-	st.append_from(body, 0, Transform3D(Basis(), Vector3(0, 0.0, 0)))
+	var torso := CapsuleMesh.new()
+	torso.radius = 0.16
+	torso.height = 0.62
+	torso.radial_segments = 10
+	torso.rings = 3
+	st.append_from(torso, 0, Transform3D(Basis.from_scale(Vector3(1.3, 1.0, 0.75)), Vector3(0, 0.02, 0)))
+	var thigh := BoxMesh.new()
+	thigh.size = Vector3(0.15, 0.15, 0.42)
+	for sx: float in [-0.09, 0.09]:
+		st.append_from(thigh, 0, Transform3D(Basis(), Vector3(sx, -0.3, -0.16)))
+	var arm := CapsuleMesh.new()
+	arm.radius = 0.052
+	arm.height = 0.56
+	arm.radial_segments = 6
+	arm.rings = 2
+	for sx: float in [-0.255, 0.255]:
+		st.append_from(arm, 0, Transform3D(Basis(Vector3.FORWARD, -sx * 0.25), Vector3(sx, 0.0, -0.02)))
+	var neck := CylinderMesh.new()
+	neck.top_radius = 0.045
+	neck.bottom_radius = 0.05
+	neck.height = 0.1
+	neck.radial_segments = 6
+	st.append_from(neck, 0, Transform3D(Basis(), Vector3(0, 0.34, 0)))
 	var head := SphereMesh.new()
-	head.radius = 0.12
-	head.height = 0.24
-	head.radial_segments = 8
-	head.rings = 4
-	st.append_from(head, 0, Transform3D(Basis(), Vector3(0, 0.5, 0)))
+	head.radius = 0.105
+	head.height = 0.25
+	head.radial_segments = 10
+	head.rings = 6
+	st.append_from(head, 0, Transform3D(Basis(), Vector3(0, 0.46, 0)))
+	st.generate_normals()
 	return st.commit()
 
 
@@ -145,18 +254,48 @@ static func _shader() -> Shader:
 shader_type spatial;
 render_mode cull_back;
 uniform float night = 0.0;
-varying float headm;
+varying float skinm;
+varying float hairm;
+varying float pantm;
+varying vec3 skin;
+varying vec3 hair;
+varying vec3 pants;
+float h1(float x) { return fract(sin(x * 91.17) * 43758.55); }
 void vertex() {
-	headm = step(0.38, VERTEX.y);
-	float ph = float(INSTANCE_ID) * 1.73;
-	// wippen, ab und zu aufspringen (jubeln)
-	float cheer = smoothstep(0.85, 1.0, sin(TIME * 0.7 + ph * 0.37));
-	VERTEX.y += (sin(TIME * 5.0 + ph) * 0.03 + cheer * abs(sin(TIME * 9.0 + ph)) * 0.25) * step(-0.3, VERTEX.y);
-	COLOR.a = 1.0;
+	float id = float(INSTANCE_ID);
+	vec3 v = VERTEX;
+	bool is_arm = abs(v.x) > 0.205 && v.y < 0.3;
+	skinm = step(0.29, v.y);
+	hairm = step(0.5, v.y + max(v.z, 0.0) * 0.9) * step(0.29, v.y);
+	pantm = step(v.y, -0.22) * (1.0 - float(is_arm));
+	// Hände hautfarben
+	if (is_arm && v.y < -0.22) { skinm = 1.0; pantm = 0.0; }
+	float ph = id * 1.73;
+	float cheer = smoothstep(0.75, 1.0, sin(TIME * 0.7 + ph * 0.37));
+	// Arme hochreißen beim Jubeln (Drehung um die Schulter)
+	if (is_arm) {
+		float sgn = sign(v.x);
+		float ang = cheer * 2.6 * (0.8 + 0.2 * h1(id + 3.0));
+		vec2 pv = vec2(v.x - sgn * 0.24, v.y - 0.22);
+		float c = cos(ang), s = sin(ang);
+		pv = vec2(pv.x * c - pv.y * s * sgn, pv.x * s * sgn + pv.y * c);
+		v.x = pv.x + sgn * 0.24;
+		v.y = pv.y + 0.22;
+	}
+	v.y += (sin(TIME * 5.0 + ph) * 0.02 + cheer * abs(sin(TIME * 9.0 + ph)) * 0.12) * step(-0.25, VERTEX.y);
+	VERTEX = v;
+	float r = h1(id);
+	skin = mix(vec3(0.93, 0.74, 0.62), vec3(0.42, 0.28, 0.2), pow(h1(id + 7.0), 2.5));
+	hair = mix(vec3(0.08, 0.06, 0.05), vec3(0.55, 0.4, 0.22), pow(h1(id + 11.0), 2.0));
+	if (h1(id + 13.0) > 0.85) hair = vec3(0.75, 0.74, 0.72);
+	pants = mix(vec3(0.1, 0.12, 0.18), vec3(0.32, 0.3, 0.27), h1(id + 17.0));
 }
 void fragment() {
-	vec3 skin = vec3(0.86, 0.66, 0.52);
-	ALBEDO = mix(COLOR.rgb, skin, headm) * mix(1.0, 0.75, night);
+	vec3 c = COLOR.rgb;
+	c = mix(c, skin, skinm);
+	c = mix(c, hair, hairm);
+	c = mix(c, pants, pantm);
+	ALBEDO = c * mix(1.0, 0.75, night);
 	ROUGHNESS = 0.85;
 }
 """

@@ -6,6 +6,7 @@ extends RefCounted
 ## Platzhalter-Optik: Der Grafik-Thread kann über die Gruppen (bounds_<art>, buildings, grid_marks,
 ## pit_<stil>) Materialien tauschen oder Modelle ersetzen.
 
+const ROAD_SHADER := true   # 19.12.: Fahrbahn mit shaders/road.gdshader (Markierungen, Reifenspuren, Pfützen)
 const SURF_COL := {
 	"asphalt": Color("4b4c4f"), "beton": Color("8a8a86"), "pflaster": Color("7d6e63"), "holz": Color("8a6440"),
 	"erde": Color("7a5a3a"), "kies": Color("9a9184"), "sand": Color("d8c08a"), "schnee": Color("e8eef4"), "gras": Color("5f8f45"),
@@ -147,6 +148,22 @@ static func pt(pth: Track, i: int, off: float, h: float) -> Vector3:
 	return Vector3(p.x, h, p.y)
 
 
+## Fahrbahn-Viereck mit UV: x = Querlage in Metern, y = Streckenmeter (für road.gdshader)
+func _quad_uv(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, l0: float, l1: float, s0: float, s1: float) -> void:
+	st.set_uv(Vector2(l0, s0))
+	st.add_vertex(a)
+	st.set_uv(Vector2(l1, s0))
+	st.add_vertex(c)
+	st.set_uv(Vector2(l0, s1))
+	st.add_vertex(b)
+	st.set_uv(Vector2(l0, s1))
+	st.add_vertex(b)
+	st.set_uv(Vector2(l1, s0))
+	st.add_vertex(c)
+	st.set_uv(Vector2(l1, s1))
+	st.add_vertex(d)
+
+
 func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	# a-b vorne, c-d hinten (a/c innen)
 	st.add_vertex(a)
@@ -225,7 +242,7 @@ func _road(pth: Track) -> void:
 				var pb := pt(pth, j, l0, hj)
 				var pc := pt(pth, i, l1, hi)
 				st.set_normal((pb - pa).cross(pc - pa).normalized() * -1.0)
-				_quad(st, pa, pb, pc, pt(pth, j, l1, hj))
+				_quad_uv(st, pa, pb, pc, pt(pth, j, l1, hj), l0, l1, pth.SS[i], pth.SS[i] + 2.5)
 			st.set_normal(Vector3.UP)
 			_quad_line_warp(line, pth, i, j, hi, hj)
 			hw = hw0
@@ -234,7 +251,7 @@ func _road(pth: Track) -> void:
 			else:
 				ns += 1
 			continue
-		_quad(st, pt(pth, i, -hw, hi), pt(pth, j, -hw, hj), pt(pth, i, hw, hi), pt(pth, j, hw, hj))
+		_quad_uv(st, pt(pth, i, -hw, hi), pt(pth, j, -hw, hj), pt(pth, i, hw, hi), pt(pth, j, hw, hj), -hw, hw, pth.SS[i], pth.SS[i] + pth.P[i].distance_to(pth.P[j]))
 		if st == hard:
 			nh += 1
 		else:
@@ -252,12 +269,12 @@ func _road(pth: Track) -> void:
 			if not pth.is_pit and bt in ["bande", "leitplanke", "offen", "fels", "zaun"] and sname in ["asphalt", "beton"]:
 				kerb.set_color(Color("d8392a") if (i / 2) % 2 == 0 else Color.WHITE)
 				_quad(kerb, pt(pth, i, side * (hw - 0.05), hi + 0.005), pt(pth, j, side * (hw - 0.05), hj + 0.005), pt(pth, i, side * (hw + 0.9), hi + 0.005), pt(pth, j, side * (hw + 0.9), hj + 0.005))
-		# Mittellinie
-		if not pth.is_pit and sname in ["asphalt", "beton"] and (i / 3) % 2 == 0:
+		# Mittellinie (19.12.: Fahrbahn-Shader zeichnet Spur- und Randlinien selbst, nur noch ohne Shader)
+		if not ROAD_SHADER and not pth.is_pit and sname in ["asphalt", "beton"] and (i / 3) % 2 == 0:
 			line.set_color(Color.WHITE)
 			_quad(line, pt(pth, i, -0.12, hi + 0.006), pt(pth, j, -0.12, hj + 0.006), pt(pth, i, 0.12, hi + 0.006), pt(pth, j, 0.12, hj + 0.006))
 	if nh > 0:
-		var am := Visuals.asphalt_mat()
+		var am: Material = Visuals.road_mat(hw, pth.is_pit) if ROAD_SHADER else Visuals.asphalt_mat()
 		_add(hard.commit(), am, "road")
 	if ns > 0:
 		_add(soft.commit(), _vmat(0.95), "road_soft")

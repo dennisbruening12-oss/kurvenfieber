@@ -16,6 +16,11 @@ const KITS := {
 	"towers": "res://assets/props/towers.glb",      # Hochhäuser
 	"pine": "res://assets/props/pine.glb",          # Waldkiefern (realistisch)
 	"maple": "res://assets/props/maple.glb",        # Ahornbäume
+	# 19.12.: Modern City Building Mega Bundle (CGTrader, 2K-PBR): moderne Stadt statt 512-px-Häuser
+	"mob_highrise": "res://assets/props/mob_highrise.glb",    # 100 Wohnhochhäuser 12-30 Etagen
+	"mob_apartment": "res://assets/props/mob_apartment.glb",  # 100 moderne Wohnblöcke
+	"mob_shops": "res://assets/props/mob_shops.glb",          # 100 Geschäftshäuser mit Läden im Erdgeschoss
+	"mob_hotels": "res://assets/props/mob_hotels.glb",        # 100 Hotels / Freizeitbauten
 }
 
 static var _cache := {}
