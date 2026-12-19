@@ -681,6 +681,11 @@ func _test_shot(spec: String) -> void:
 		"pick":
 			open("profile")
 			open("pick", a if a != null else "avatar")
+		"weekly":   # Test: Wochen-Shop mit 3 umgedrehten Karten
+			Game.weekly = {}
+			for i in 3:
+				Game.flip_weekly(i)
+			open("shop", "0")
 		"box":
 			Game.loot_boxes = maxi(Game.loot_boxes, 1)
 			Game.test_banner = a == "banner"

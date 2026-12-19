@@ -283,6 +283,138 @@ func buy_skin(id: String, veh: int = -1) -> bool:
 	return true
 
 
+# ---------- Wochen-Shop (Dennis 19.12.): 6 verdeckte Karten je Spieler und Woche ----------
+## Kein Direktkauf: Skins/Banner gibt es nur aus Loot-Boxen oder hier. Karten zeigen die
+## Seltenheit als Farbe, Umdrehen ist kostenlos, danach Kauf mit Credits. Genau eine Karte ist
+## legendär. Wechsel jeden Montag 0 Uhr (Ortszeit).
+const WEEKLY_RARITIES := [0, 0, 1, 1, 2, 3]
+var weekly := {}   # {"week": int (Tag des Montags), "items": [{type, id, veh, rarity, flipped, bought}]}
+
+
+func _local_days() -> int:
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0))
+	return int(floor((Time.get_unix_time_from_system() + bias * 60.0) / 86400.0))
+
+
+func week_start() -> int:
+	var d := _local_days()
+	return d - posmod(d + 3, 7)   # 1.1.1970 war ein Donnerstag
+
+
+## Sekunden bis zum nächsten Wechsel
+func weekly_left() -> int:
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0))
+	var now := Time.get_unix_time_from_system() + bias * 60.0
+	return maxi(0, int((week_start() + 7) * 86400.0 - now))
+
+
+func weekly_items() -> Array:
+	if int(weekly.get("week", -1)) != week_start():
+		_gen_weekly()
+	return weekly["items"]
+
+
+func _gen_weekly() -> void:
+	var r := RandomNumberGenerator.new()
+	var who := str(profile.get("name", "")).to_lower()
+	if has_node("/root/Account") and get_node("/root/Account").user_name != "":
+		who = str(get_node("/root/Account").user_name).to_lower()
+	r.seed = hash("%s|%d|%d" % [who, week_start(), randi() if who == "" else 0])
+	var rars: Array = WEEKLY_RARITIES.duplicate()
+	for i in range(rars.size() - 1, 0, -1):   # mischen
+		var j := r.randi() % (i + 1)
+		var tmp = rars[i]
+		rars[i] = rars[j]
+		rars[j] = tmp
+	var items := []
+	var used := {}
+	for rar in rars:
+		var it := _weekly_pick(int(rar), r, used)
+		if not it.is_empty():
+			used[str(it["id"]) + "/" + str(it.get("veh", -1))] = true
+			items.append(it)
+	weekly = {"week": week_start(), "items": items}
+	save_settings()
+
+
+func _weekly_pick(rar: int, r: RandomNumberGenerator, used: Dictionary) -> Dictionary:
+	# Legendäre Karte: manchmal ein fehlendes Fahrzeug
+	if rar == 3 and r.randf() < 0.3:
+		var miss := []
+		for vi in Vehicles.LIST.size():
+			if not veh_owned.has(vi) and vi != STORY_VEHICLE and not used.has("veh_%d/%d" % [vi, vi]):
+				miss.append(vi)
+		if not miss.is_empty():
+			var vi: int = miss[r.randi() % miss.size()]
+			return {"type": "veh", "id": "veh_%d" % vi, "veh": vi, "rarity": 3, "flipped": false, "bought": false}
+	if r.randf() < 0.25:
+		var bpool := []
+		for id in Banners.LIST:
+			if int(Banners.LIST[id]["rarity"]) == rar and not banners_owned.has(id) and not used.has(id + "/-1") and Banners.price(id) > 0:
+				bpool.append(id)
+		if not bpool.is_empty():
+			bpool.sort()
+			return {"type": "banner", "id": bpool[r.randi() % bpool.size()], "veh": -1, "rarity": rar, "flipped": false, "bought": false}
+	var vehs: Array = veh_owned.duplicate()
+	vehs.sort()
+	var v: int = vehs[r.randi() % vehs.size()]
+	var pool := []
+	for id in Skins.LIST:
+		var sk: Dictionary = Skins.LIST[id]
+		if int(sk["rarity"]) == rar and not sk.get("exclusive", false) and skin_price(id) > 0 and not owns_skin(id, v) and not used.has("%s/%d" % [id, v]):
+			pool.append(id)
+	if pool.is_empty():
+		return {}
+	pool.sort()
+	return {"type": "skin", "id": pool[r.randi() % pool.size()], "veh": v, "rarity": rar, "flipped": false, "bought": false}
+
+
+func weekly_price(it: Dictionary) -> int:
+	match str(it.get("type", "")):
+		"veh":
+			return int(VEH_PRICES[int(it["veh"])])
+		"banner":
+			return Banners.price(str(it["id"]))
+	return skin_price(str(it["id"]))
+
+
+func flip_weekly(i: int) -> void:
+	var items := weekly_items()
+	if i >= 0 and i < items.size():
+		items[i]["flipped"] = true
+		save_settings()
+
+
+func buy_weekly(i: int) -> bool:
+	var items := weekly_items()
+	if i < 0 or i >= items.size():
+		return false
+	var it: Dictionary = items[i]
+	var p := weekly_price(it)
+	if it.get("bought", false) or credits < p:
+		return false
+	match str(it["type"]):
+		"veh":
+			if veh_owned.has(int(it["veh"])):
+				return false
+			credits -= p
+			unlock_vehicle(int(it["veh"]))
+		"banner":
+			if banners_owned.has(str(it["id"])):
+				return false
+			credits -= p
+			banners_owned.append(str(it["id"]))
+		_:
+			if owns_skin(str(it["id"]), int(it["veh"])):
+				return false
+			credits -= p
+			grant_skin(str(it["id"]), int(it["veh"]))
+	it["flipped"] = true
+	it["bought"] = true
+	save_settings()
+	return true
+
+
 func buy_banner(id: String) -> bool:
 	var p := Banners.price(id)
 	if p <= 0 or banners_owned.has(id) or credits < p:
@@ -369,6 +501,7 @@ func reset_profile() -> void:
 	upgrades = {}
 	profile = PROFILE_DEFAULT.duplicate()
 	banners_owned = []
+	weekly = {}
 	if FileAccess.file_exists(AVATAR_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(AVATAR_PATH))
 	inventory = []
@@ -855,6 +988,7 @@ func save_settings() -> void:
 	c.set_value("profile", "boxes", loot_boxes)
 	c.set_value("profile", "titles", titles_unlocked)
 	c.set_value("profile", "banners", banners_owned)
+	c.set_value("shop", "weekly", weekly)
 	c.set_value("online", "tour_tier", tour_tier)
 	c.set_value("online", "last_ip", last_ip)
 	c.set_value("online", "server_addr", server_addr)
@@ -913,6 +1047,7 @@ func load_settings() -> void:
 		loot_boxes = int(c.get_value("profile", "boxes", loot_boxes))
 		titles_unlocked = c.get_value("profile", "titles", titles_unlocked)
 		banners_owned = c.get_value("profile", "banners", [])
+		weekly = c.get_value("shop", "weekly", {})
 		tour_tier = clampi(int(c.get_value("online", "tour_tier", 0)), 0, RANKS.size() - 1)
 		last_ip = str(c.get_value("online", "last_ip", ""))
 		server_addr = str(c.get_value("online", "server_addr", ""))

@@ -139,7 +139,7 @@ func _equip(id: String) -> void:
 	if not Game.owns_skin(id, veh):
 		var p := Game.skin_price(id)
 		if p > 0:
-			m.deny("Gibt es aus Loot-Boxen oder im Shop für %s Credits" % MenuUI.num(p))
+			m.deny("Gibt es aus Fieber-Boxen oder im Wochen-Shop")
 		else:
 			m.deny("Belohnung aus dem Story-Modus")
 		return
