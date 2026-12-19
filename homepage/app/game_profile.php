@@ -189,3 +189,46 @@ function api_user(): ?array
     q('UPDATE api_tokens SET last_used = ? WHERE token_hash = ?', [now_utc(), hash('sha256', $m[1])]);
     return q('SELECT * FROM users WHERE id = ?', [$row['user_id']])->fetch() ?: null;
 }
+
+
+// ---------- Feedback (Homepage und Spiel) ----------
+
+// Prüft eine neue Rückmeldung; leer = in Ordnung
+function fb_check(int $uid, string $cat, string $title, string $body): array
+{
+    $errors = [];
+    $recent = (int)q('SELECT COUNT(*) FROM feedback WHERE user_id = ? AND created_at > ?', [$uid, gmdate('Y-m-d H:i:s', time() - 3600)])->fetchColumn();
+    if (!isset(FEEDBACK_KATEGORIEN[$cat])) {
+        $errors[] = 'Bitte wähle eine Kategorie.';
+    }
+    if (str_len($title) < 3 || str_len($title) > 120) {
+        $errors[] = 'Der Titel braucht 3 bis 120 Zeichen.';
+    }
+    if (str_len($body) < 10 || str_len($body) > 5000) {
+        $errors[] = 'Die Beschreibung braucht 10 bis 5000 Zeichen.';
+    }
+    if ($recent >= 10) {
+        $errors[] = 'Du hast in der letzten Stunde schon 10 Rückmeldungen geschickt. Danke! Bitte versuch es etwas später wieder.';
+    }
+    return $errors;
+}
+
+function fb_list_json(int $uid): array
+{
+    $out = [];
+    foreach (q('SELECT * FROM feedback WHERE user_id = ? ORDER BY created_at DESC', [$uid])->fetchAll() as $f) {
+        $out[] = [
+            'id' => (int)$f['id'],
+            'category' => $f['category'],
+            'category_name' => FEEDBACK_KATEGORIEN[$f['category']] ?? $f['category'],
+            'title' => $f['title'],
+            'body' => $f['body'],
+            'status' => $f['status'],
+            'status_name' => FEEDBACK_STATUS[$f['status']][0] ?? $f['status'],
+            'reward' => $f['reward'],
+            'reply' => $f['admin_reply'],
+            'created_at' => $f['created_at'],
+        ];
+    }
+    return $out;
+}

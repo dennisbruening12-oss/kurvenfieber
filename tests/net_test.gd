@@ -6,6 +6,7 @@ extends Node
 ##   der Lobby-Leiter startet, sobald NETWANT (Standard 2) Spieler da und alle bereit sind.
 ##   NETAGAIN=N: Clients kehren nach dem Ergebnis in die Lobby zurück und fahren N Rennen.
 ## Der Host startet, sobald ein Mitspieler bereit ist (2 Runden, Quali an, Bots auffüllen).
+## Casual-Raum: Server mit --room=casual, Clients mit NETCASUAL=<modus> NETPORT=<port>.
 ## Im Rennen schreibt NETLOG=1 regelmäßig den Zustand, NETQUIT=1 beendet nach dem Ergebnis.
 
 var host := false
@@ -38,8 +39,10 @@ func _ready() -> void:
 		Net.connect_failed.connect(func(r: String) -> void:
 			print("NETTEST Verbindung fehlgeschlagen: ", r)
 			get_tree().quit(1))
-		Net.join(ip)
-		print("NETTEST verbinde mit ", ip)
+		Net.want_mode = OS.get_environment("NETCASUAL")   # Casual-Raum: Modus (einzel, gesamt, chaos, cup)
+		var port := int(OS.get_environment("NETPORT")) if OS.get_environment("NETPORT") != "" else Net.PORT
+		Net.join(ip, port)
+		print("NETTEST verbinde mit ", ip, ":", port)
 	_watchdog()
 
 
@@ -57,11 +60,36 @@ func _on_lobby() -> void:
 	if host and not started and Net.players.size() >= 2 and Net.all_ready():
 		started = true
 		Net.start(Net.make_session())
+	if not host and str(Net.settings.get("_room", "")) == "casual":
+		if Net.racing():
+			started = true
+		print("NETTEST Casual-Raum: Modus %s, Phase %s, noch %.0f s, Strecken %s" % [Net.settings.get("mode"), Net.settings.get("_phase"), Net.room_end - Time.get_ticks_msec() / 1000.0, str(Net.settings.get("_vote_tracks"))])
+		if not Net.has_meta("voted"):
+			Net.set_meta("voted", true)
+			Net.vote(1)
+		return
+	if not host and str(Net.settings.get("_room", "")) == "tour":
+		started = true
+		var ph := str(Net.settings.get("_phase", ""))
+		var alive := 0
+		for e in Net.settings.get("_ents", []):
+			if int(e["out"]) == 0:
+				alive += 1
+		print("NETTEST Turnier: Phase %s, Stufe %d, noch %d im Turnier, %d Spieler im Raum" % [ph, int(Net.settings.get("_stage", 0)) + 1, alive, Net.players.size()])
+		if ph == "done" and not Net.has_meta("tour_done"):
+			Net.set_meta("tour_done", true)
+			print("NETTEST Turnier-Endstand: ", Net.settings.get("_tour_res", []))
+			print("NETTEST Preis: claimed=%s titel=%s skin=%s boxen=%d credits=%d" % [str(Game.tour_claimed), str(Game.titles_unlocked.has("testturnier_sieger")), str(Game.owns_skin("lack_turniersieger", 0)), Game.loot_boxes, Game.credits])
+			get_tree().create_timer(1.0).timeout.connect(get_tree().quit)
+		return
 	if not host and Net.on_server():
 		var want := int(OS.get_environment("NETWANT")) if OS.get_environment("NETWANT") != "" else 2
 		if not started and Net.can_lead() and not Net.racing() and Net.players.size() >= want and Net.all_ready():
 			started = true
 			print("NETTEST ich bin Lobby-Leiter und starte")
+			if Game.track_sel != int(Net.settings.get("track", 0)):
+				Net.set_setting("track", Game.track_sel)
+				await get_tree().create_timer(0.5).timeout
 			Net.request_start()
 		elif Net.racing():
 			started = true

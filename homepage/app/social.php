@@ -1,0 +1,196 @@
+<?php
+declare(strict_types=1);
+
+// Party, Anwesenheit und Matchmaking fürs Spiel (Closed Alpha, Dennis 19.12.).
+// - Anwesenheit: Das Spiel meldet sich alle paar Sekunden (presence). Wer seit 30 s nichts
+//   gemeldet hat, gilt als offline.
+// - Party: bis zu 4 Fahrer. Einladung per Fahrername, Annehmen im Spiel. Der Party-Leiter sucht
+//   einen Raum, die anderen folgen automatisch (go_port/go_ts).
+// - Matchmaking: Die Raum-Server (Godot, je ein Prozess pro UDP-Port) schreiben ihren Zustand als
+//   JSON in ROOMS_DIR. Hier wird ein passender Casual-Raum gewählt und kurz reserviert.
+
+const PARTY_MAX = 4;
+const ONLINE_SECS = 30;
+const ROOM_STALE_SECS = 15;
+const RESERVE_SECS = 25;
+
+function rooms_dir(): string
+{
+    return (string)cfg('rooms_dir', '/var/lib/kurvenfieber/rooms');
+}
+
+function presence_touch(int $uid, string $state): void
+{
+    $state = substr(preg_replace('/[^a-z_]/', '', $state) ?? '', 0, 16);
+    if (q('SELECT 1 FROM presence WHERE user_id = ?', [$uid])->fetch()) {
+        q('UPDATE presence SET last_seen = ?, state = ? WHERE user_id = ?', [now_utc(), $state, $uid]);
+    } else {
+        q('INSERT INTO presence (user_id, last_seen, state) VALUES (?, ?, ?)', [$uid, now_utc(), $state]);
+    }
+}
+
+function is_online(int $uid): bool
+{
+    $r = q('SELECT last_seen FROM presence WHERE user_id = ?', [$uid])->fetch();
+    return $r && strtotime($r['last_seen'] . ' UTC') > time() - ONLINE_SECS;
+}
+
+function party_of(int $uid): ?array
+{
+    $r = q('SELECT p.* FROM party_members m JOIN parties p ON p.id = m.party_id WHERE m.user_id = ?', [$uid])->fetch();
+    return $r ?: null;
+}
+
+function party_members(int $pid): array
+{
+    return q('SELECT u.id, u.username FROM party_members m JOIN users u ON u.id = m.user_id WHERE m.party_id = ? ORDER BY m.joined_at', [$pid])->fetchAll();
+}
+
+function party_leave(int $uid): void
+{
+    $p = party_of($uid);
+    if (!$p) {
+        return;
+    }
+    q('DELETE FROM party_members WHERE user_id = ?', [$uid]);
+    $rest = party_members((int)$p['id']);
+    if (count($rest) <= 1) {
+        q('DELETE FROM party_members WHERE party_id = ?', [$p['id']]);
+        q('DELETE FROM party_invites WHERE party_id = ?', [$p['id']]);
+        q('DELETE FROM parties WHERE id = ?', [$p['id']]);
+    } elseif ((int)$p['leader_id'] === $uid) {
+        q('UPDATE parties SET leader_id = ? WHERE id = ?', [$rest[0]['id'], $p['id']]);
+    }
+}
+
+// Einladen per Fahrername; legt bei Bedarf eine Party an. Gibt Fehlertext oder null zurück.
+function party_invite(int $uid, string $name): ?string
+{
+    $to = q('SELECT id, username FROM users WHERE LOWER(username) = LOWER(?)', [trim($name)])->fetch();
+    if (!$to) {
+        return 'Keinen Fahrer mit diesem Namen gefunden.';
+    }
+    if ((int)$to['id'] === $uid) {
+        return 'Dich selbst musst du nicht einladen.';
+    }
+    if (!is_online((int)$to['id'])) {
+        return $to['username'] . ' ist gerade nicht im Spiel.';
+    }
+    $p = party_of($uid);
+    if (!$p) {
+        q('INSERT INTO parties (leader_id, created_at, go_port, go_mode, go_ts) VALUES (?, ?, 0, ?, 0)', [$uid, now_utc(), '']);
+        $pid = (int)db()->lastInsertId();
+        q('INSERT INTO party_members (party_id, user_id, joined_at) VALUES (?, ?, ?)', [$pid, $uid, now_utc()]);
+        $p = party_of($uid);
+    }
+    $pid = (int)$p['id'];
+    if (count(party_members($pid)) >= PARTY_MAX) {
+        return 'Die Party ist voll (höchstens ' . PARTY_MAX . ').';
+    }
+    $other = party_of((int)$to['id']);
+    if ($other && (int)$other['id'] === $pid) {
+        return $to['username'] . ' ist schon in deiner Party.';
+    }
+    q('DELETE FROM party_invites WHERE party_id = ? AND to_id = ?', [$pid, $to['id']]);
+    q('INSERT INTO party_invites (party_id, from_id, to_id, created_at) VALUES (?, ?, ?, ?)', [$pid, $uid, $to['id'], now_utc()]);
+    return null;
+}
+
+function party_answer(int $uid, int $inviteId, bool $accept): ?string
+{
+    $inv = q('SELECT * FROM party_invites WHERE id = ? AND to_id = ?', [$inviteId, $uid])->fetch();
+    if (!$inv) {
+        return 'Die Einladung gibt es nicht mehr.';
+    }
+    q('DELETE FROM party_invites WHERE id = ?', [$inviteId]);
+    if (!$accept) {
+        return null;
+    }
+    $p = q('SELECT * FROM parties WHERE id = ?', [$inv['party_id']])->fetch();
+    if (!$p) {
+        return 'Die Party gibt es nicht mehr.';
+    }
+    if (count(party_members((int)$p['id'])) >= PARTY_MAX) {
+        return 'Die Party ist inzwischen voll.';
+    }
+    party_leave($uid);
+    q('INSERT INTO party_members (party_id, user_id, joined_at) VALUES (?, ?, ?)', [$p['id'], $uid, now_utc()]);
+    return null;
+}
+
+// Zustand für das Spiel: Party, offene Einladungen
+function social_json(int $uid): array
+{
+    $out = ['party' => null, 'invites' => []];
+    $p = party_of($uid);
+    if ($p) {
+        $mem = [];
+        foreach (party_members((int)$p['id']) as $m) {
+            $mem[] = ['name' => $m['username'], 'online' => is_online((int)$m['id']), 'leader' => (int)$m['id'] === (int)$p['leader_id']];
+        }
+        $out['party'] = ['id' => (int)$p['id'], 'leader' => (int)$p['leader_id'] === $uid, 'members' => $mem,
+            'go' => ['port' => (int)$p['go_port'], 'mode' => $p['go_mode'], 'ts' => (int)$p['go_ts']]];
+    }
+    $since = gmdate('Y-m-d H:i:s', time() - 300);
+    foreach (q('SELECT i.id, u.username FROM party_invites i JOIN users u ON u.id = i.from_id WHERE i.to_id = ? AND i.created_at > ? ORDER BY i.id', [$uid, $since])->fetchAll() as $i) {
+        $out['invites'][] = ['id' => (int)$i['id'], 'from' => $i['username']];
+    }
+    return $out;
+}
+
+// ---------- Räume ----------
+
+function rooms_read(): array
+{
+    $out = [];
+    foreach (glob(rooms_dir() . '/*.json') ?: [] as $f) {
+        $j = json_decode((string)@file_get_contents($f), true);
+        if (is_array($j) && (int)($j['t'] ?? 0) > time() - ROOM_STALE_SECS) {
+            $out[(int)$j['port']] = $j;
+        }
+    }
+    return $out;
+}
+
+// Passenden Casual-Raum wählen: gleicher Modus in der Wartephase mit genug Platz, sonst ein freier Raum.
+function matchmake(string $mode, int $size, array $exclude): ?int
+{
+    q('DELETE FROM room_reservations WHERE until_ts < ?', [time()]);
+    $res = [];
+    foreach (q('SELECT * FROM room_reservations')->fetchAll() as $r) {
+        $res[(int)$r['port']][] = $r;
+    }
+    $best = null;
+    $bestPlayers = -1;
+    $free = null;
+    foreach (rooms_read() as $port => $r) {
+        if (($r['room'] ?? '') !== 'casual' || in_array($port, $exclude, true)) {
+            continue;
+        }
+        $reserved = 0;
+        $resMode = '';
+        foreach ($res[$port] ?? [] as $x) {
+            $reserved += (int)$x['size'];
+            $resMode = $x['mode'];
+        }
+        $phase = (string)($r['phase'] ?? 'idle');
+        $rmode = $phase === 'idle' ? $resMode : (string)($r['mode'] ?? '');
+        $count = (int)($r['players'] ?? 0) + $reserved;
+        if ($count + $size > (int)($r['cap'] ?? 8)) {
+            continue;
+        }
+        if ($rmode === $mode && ($phase === 'wait' || $phase === 'idle')) {
+            if ($count > $bestPlayers) {
+                $best = $port;
+                $bestPlayers = $count;
+            }
+        } elseif ($phase === 'idle' && $rmode === '' && $free === null) {
+            $free = $port;
+        }
+    }
+    $port = $best ?? $free;
+    if ($port !== null) {
+        q('INSERT INTO room_reservations (port, mode, size, until_ts) VALUES (?, ?, ?, ?)', [$port, $mode, $size, time() + RESERVE_SECS]);
+    }
+    return $port;
+}

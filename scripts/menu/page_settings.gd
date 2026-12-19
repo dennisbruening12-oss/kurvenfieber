@@ -229,9 +229,8 @@ func _account() -> void:
 		track_focus(info)
 		var lo := MenuEntry.make(0, "ABMELDEN", "Profil bleibt im Spiel gespeichert", "", ROW_W, 70)
 		lo.pressed.connect(func() -> void:
-			m.ask("Abmelden?", "Dein Profil bleibt im Spiel. Änderungen werden erst nach erneutem Anmelden wieder abgeglichen.", "ABMELDEN", func() -> void:
-				Account.logout()
-				_fill()))
+			m.ask("Abmelden?", "Zum Spielen musst du dich danach wieder anmelden (z. B. mit einem anderen Konto).", "ABMELDEN", func() -> void:
+				Account.logout()))
 		_row_hint(lo, "Abmelden", "Trennt das Spiel von deinem Konto auf kurvenfieber.eu.")
 		list.add_child(lo)
 		track_focus(lo)

@@ -126,8 +126,14 @@ page_head('', 'home');
       <li><span>4</span><h3>Feedback geben, Belohnung holen</h3><p>Melde Bugs und Ideen direkt hier. Für freigegebenes Feedback gibt es eine Belohnung im Spiel.</p></li>
     </ol>
     <div class="note-box">
-      <strong>Was in der Closed Alpha drin ist:</strong> Story-Modus, Einzelrennen, Cups, Zeitrennen, Online mit Freunden und Splitscreen.
+      <strong>Was in der Closed Alpha drin ist:</strong> Story-Modus, Einzelrennen, Cups, Zeitrennen, Splitscreen, Online mit Freunden
+      (Party bis 4) und Casual online mit allen Modi: Einzelrennen, Gesamtrennen, Chaos und Cup.
       <strong>Ranked bleibt in der Alpha geschlossen.</strong>
+    </div>
+    <div class="note-box">
+      <strong>Testturniere am Sonntag, 27. Dezember, um 18 und 20 Uhr:</strong> 10 Fahrer, fünf K.-o.-Runden mit Quali und Rennen,
+      Finale in der Hauptstadt. Anmeldung 15 Minuten vorher im Spiel (Online &gt; Testturniere).
+      Der Sieger bekommt einen exklusiven, bewegten Gold-Skin für alle Fahrzeuge und den Titel „Testturnier-Sieger“.
     </div>
     <?php if (discord_url() !== ''): ?>
       <p class="center">Fragen, Mitspieler suchen, Clips teilen: Komm auf unseren <a href="<?= e(discord_url()) ?>" target="_blank" rel="noopener">Discord-Server</a>.</p>
@@ -151,6 +157,7 @@ page_head('', 'home');
     <details><summary>Darf ich Videos und Screenshots machen?</summary><p>Ja, gern. Bitte beachte nur, dass es eine frühe Version ist und noch Fehler enthält.</p></details>
     <details><summary>Was für Belohnungen gibt es für Feedback?</summary><p>Für hilfreiches Feedback gibt es nach Freigabe eine Belohnung im Spiel, zum Beispiel einen exklusiven Skin. Welche genau, steht dann in deinem Konto.</p></details>
     <?php if (discord_url() !== ''): ?><details><summary>Gibt es eine Community?</summary><p>Ja, auf unserem <a href="<?= e(discord_url()) ?>" target="_blank" rel="noopener">Discord-Server</a>. Dort gibt es Neuigkeiten zuerst, du findest Mitspieler und kannst Bugs melden.</p></details><?php endif; ?>
+    <details><summary>Wie spiele ich mit Freunden?</summary><p>Deine Freunde registrieren sich hier und werden freigeschaltet. Im Spiel unter Online lädst du sie per Fahrername in deine Party ein (bis zu 4) und ihr fahrt zusammen Casual.</p></details>
     <details><summary>Kommt Kurvenfieber auf Steam?</summary><p>Das ist der Plan. Die Closed Alpha ist der erste Schritt dahin.</p></details>
   </div>
 </section>

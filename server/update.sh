@@ -15,14 +15,21 @@ neu=$(sudo -u kurvenfieber git -C "$SPIEL" rev-parse --short HEAD)
 echo "Stand: $alt -> $neu"
 sudo -u kurvenfieber git -C "$SPIEL" log --oneline -5
 
-# Dienstdatei könnte sich geändert haben
+# Dienstdateien könnten sich geändert haben
+CASUAL_PORTS="24681 24682 24683"
 cp "$SPIEL/server/kurvenfieber.service" /etc/systemd/system/kurvenfieber.service
+cp "$SPIEL/server/kurvenfieber-casual@.service" /etc/systemd/system/
+cp "$SPIEL/server/kurvenfieber-turnier.service" /etc/systemd/system/
+install -d -o kurvenfieber -g kurvenfieber -m 0755 /var/lib/kurvenfieber /var/lib/kurvenfieber/rooms
 systemctl daemon-reload
+DIENSTE="kurvenfieber kurvenfieber-turnier"
+for p in $CASUAL_PORTS; do DIENSTE="$DIENSTE kurvenfieber-casual@$p"; done
 
 echo "Dateien vorbereiten ..."
-systemctl stop kurvenfieber
+systemctl stop $DIENSTE 2>/dev/null || true
 sudo -u kurvenfieber "$BASE/godot" --headless --path "$SPIEL" --import >/tmp/kurvenfieber-import.log 2>&1 || true
-systemctl start kurvenfieber
+for d in $DIENSTE; do systemctl enable "$d" >/dev/null 2>&1; systemctl start "$d"; done
 sleep 3
-journalctl -u kurvenfieber --no-pager -n 5
+systemctl --no-pager --lines=0 status $DIENSTE | grep -E "●|Active:" || true
+ls -l /var/lib/kurvenfieber/rooms/
 echo "Update fertig."

@@ -136,7 +136,7 @@ func _fill() -> void:
 					t.add_badge("BEWEGT", MenuUI.BLUE_HI)
 				if not has:
 					t.set_locked(true)
-					t.add_badge(MenuUI.num(Banners.price(id)) + " C", MenuUI.GOLD if Game.credits >= Banners.price(id) else Color(1, 1, 1, 0.3))
+					t.add_badge(str(Skins.RARITY_NAMES[rar]).to_upper(), Skins.RARITY_COLS[rar])
 				var bid: String = id
 				t.focus_entered.connect(func() -> void: _preview({"banner_id": bid}))
 				t.pressed.connect(func() -> void: _banner_pick(bid))
@@ -228,13 +228,7 @@ func _banner_pick(id: String) -> void:
 	if Game.banners_owned.has(id):
 		_apply({"banner_id": id})
 		return
-	var p := Banners.price(id)
-	if Game.credits < p:
-		m.deny("Aus Fieber-Boxen oder für %s Credits (dir fehlen %s)" % [MenuUI.num(p), MenuUI.num(p - Game.credits)])
-		return
-	m.ask("Banner kaufen?", "%s für %s Credits freischalten?" % [Banners.LIST[id]["name"], MenuUI.num(p)], "KAUFEN", func() -> void:
-		if Game.buy_banner(id):
-			_apply({"banner_id": id}))
+	m.deny("Gibt es aus Fieber-Boxen oder im Wochen-Shop")
 
 
 ## Eigenes Profilbild: Dateiauswahl von Windows (PNG, JPG, WEBP)

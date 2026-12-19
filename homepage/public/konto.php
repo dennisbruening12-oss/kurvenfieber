@@ -15,19 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cat = (string)($_POST['category'] ?? '');
         $title = trim((string)($_POST['title'] ?? ''));
         $body = trim((string)($_POST['body'] ?? ''));
-        $recent = (int)q('SELECT COUNT(*) FROM feedback WHERE user_id = ? AND created_at > ?', [$u['id'], gmdate('Y-m-d H:i:s', time() - 3600)])->fetchColumn();
-        if (!isset(FEEDBACK_KATEGORIEN[$cat])) {
-            $errors[] = 'Bitte wähle eine Kategorie.';
-        }
-        if (str_len($title) < 3 || str_len($title) > 120) {
-            $errors[] = 'Der Titel braucht 3 bis 120 Zeichen.';
-        }
-        if (str_len($body) < 10 || str_len($body) > 5000) {
-            $errors[] = 'Die Beschreibung braucht 10 bis 5000 Zeichen.';
-        }
-        if ($recent >= 10) {
-            $errors[] = 'Du hast in der letzten Stunde schon 10 Rückmeldungen geschickt. Danke! Bitte versuch es etwas später wieder.';
-        }
+        $errors = array_merge($errors, fb_check((int)$u['id'], $cat, $title, $body));
         if (!$errors) {
             q('INSERT INTO feedback (user_id, category, title, body, created_at) VALUES (?, ?, ?, ?, ?)', [$u['id'], $cat, $title, $body, now_utc()]);
             flash('ok', 'Danke für dein Feedback! Sobald es geprüft ist, siehst du hier den Status.');

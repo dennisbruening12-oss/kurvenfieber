@@ -216,6 +216,8 @@ func _draw() -> void:
 	draw_style_box(MenuUI.box(Color(0, 0, 0, 0.45), 10, 2, Color(accent, 0.8), 0), field)
 	var fs := int(key_h * 0.62)
 	var shown := ("•".repeat(text.length()) if secret else text)
+	if shown.length() > 48:
+		shown = "…" + shown.right(47)   # lange Texte (Feedback): nur das Ende zeigen
 	draw_string(ft, Vector2(field.position.x + 18, field.get_center().y + fs * 0.36), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, MenuUI.TEXT)
 	var tw := ft.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	if fmod(blink, 1.0) < 0.55:

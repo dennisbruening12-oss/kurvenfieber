@@ -5,11 +5,12 @@ extends Node
 ## Freigeschaltete Banner/Titel kommen immer vom Spiel (die Homepage zeigt nur zur Auswahl an).
 
 signal changed(msg: String, ok: bool)   # für Hinweise im Menü
+signal social_changed                   # Party/Einladungen neu (alle paar Sekunden)
 
 const API_DEFAULT := "https://kurvenfieber.eu/api.php"
 const SITE_DEFAULT := "https://kurvenfieber.eu"
 const PATH := "user://account.cfg"
-const TIMEOUT := 12.0
+const TIMEOUT := 20.0
 
 var token := ""
 var user_name := ""
@@ -19,6 +20,11 @@ var pic_sent := ""        # MD5 des zuletzt abgeglichenen Bildes ("" = keins)
 var pic_url := ""         # zuletzt vom Server geholte Bildadresse
 var busy := false
 var last_error := ""
+## Party und Einladungen vom Server: {"party": {...} oder null, "invites": [{id, from}]}
+var social := {"party": null, "invites": []}
+var _presence_t := 0.0
+var _presence_busy := false
+const PRESENCE_EVERY := 4.0
 
 
 func _ready() -> void:
@@ -51,6 +57,7 @@ func login(login_name: String, password: String) -> void:
 		_fail(str(r.data.get("error", "Anmeldung fehlgeschlagen")) if r.data is Dictionary else "Anmeldung fehlgeschlagen")
 		return
 	token = str(r.data.get("token", ""))
+	last_error = ""
 	var p: Dictionary = r.data.get("profile", {})
 	user_name = str(p.get("name", ""))
 	alpha_status = str(p.get("alpha_status", ""))
@@ -143,6 +150,89 @@ func sync() -> void:
 		_expired()
 
 
+## Eigene Rückmeldungen holen: {"items": [...], "categories": {}} oder {"error"}
+func feedback_list() -> Dictionary:
+	if not logged_in():
+		return {"error": "Nicht angemeldet"}
+	var r := await _req("feedback", HTTPClient.METHOD_GET, "", true)
+	if r.code == 401:
+		_expired()
+	return r.data if r.code == 200 else {"error": str(r.data.get("error", "Keine Verbindung"))}
+
+
+## Neue Rückmeldung senden; {"ok", "items"} oder {"error"}
+func feedback_send(category: String, title: String, body: String) -> Dictionary:
+	if not logged_in():
+		return {"error": "Nicht angemeldet"}
+	var r := await _req("feedback", HTTPClient.METHOD_POST, JSON.stringify({"category": category, "title": title, "body": body}), true)
+	if r.code == 401:
+		_expired()
+	return r.data if r.code == 200 else {"error": str(r.data.get("error", "Senden fehlgeschlagen"))}
+
+
+# ---------------------------------------------------------------- Party und Matchmaking
+func _process(dt: float) -> void:
+	if not logged_in() or Net.dedicated:
+		return
+	_presence_t -= dt
+	if _presence_t <= 0.0 and not _presence_busy:
+		_presence_t = PRESENCE_EVERY
+		_presence()
+
+
+func _presence() -> void:
+	_presence_busy = true
+	var st := "race" if Game.session.size() > 0 else "menu"
+	var r := await _req("presence", HTTPClient.METHOD_POST, JSON.stringify({"state": st}), true)
+	_presence_busy = false
+	if r.code == 200:
+		_set_social(r.data)
+	elif r.code == 401:
+		_expired()
+
+
+func _set_social(d: Dictionary) -> void:
+	var old := JSON.stringify(social)
+	social = {"party": d.get("party", null), "invites": d.get("invites", [])}
+	if JSON.stringify(social) != old:
+		social_changed.emit()
+
+
+func in_party() -> bool:
+	return social.get("party") is Dictionary
+
+
+func party_leader() -> bool:
+	return not in_party() or bool(social["party"].get("leader", false))
+
+
+## Party-Aktion: invite (name), accept/decline (id), leave. Gibt Fehlertext oder "" zurück.
+func party(action: String, arg: Variant = null) -> String:
+	var body := {"do": action}
+	if action == "invite":
+		body["name"] = str(arg)
+	elif action in ["accept", "decline"]:
+		body["id"] = int(arg)
+	var r := await _req("party", HTTPClient.METHOD_POST, JSON.stringify(body), true)
+	if r.code == 200:
+		_set_social(r.data)
+		return ""
+	return str(r.data.get("error", "Fehler"))
+
+
+## Casual-Raum suchen; {"port"} oder {"error"}
+func matchmake(mode: String, exclude: Array = []) -> Dictionary:
+	var r := await _req("matchmake", HTTPClient.METHOD_POST, JSON.stringify({"mode": mode, "exclude": exclude}), true)
+	if r.code == 200:
+		return r.data
+	return {"error": str(r.data.get("error", "Keine Verbindung"))}
+
+
+func push_stats(st: Dictionary) -> void:
+	if logged_in():
+		_req("stats", HTTPClient.METHOD_POST, JSON.stringify({"stats": st}), true)
+
+
 # ---------------------------------------------------------------- intern
 func _apply(p: Dictionary) -> void:
 	if p.is_empty():
@@ -191,6 +281,7 @@ func _local_pic_sig() -> String:
 
 func _expired() -> void:
 	token = ""
+	last_error = "Anmeldung abgelaufen. Bitte neu anmelden."
 	_save()
 	changed.emit("Anmeldung abgelaufen. Bitte unter Einstellungen > Konto neu anmelden.", false)
 
@@ -204,7 +295,7 @@ func _fail(msg: String) -> void:
 func _req(action: String, method: int, body: Variant, auth: bool) -> Dictionary:
 	var bytes: PackedByteArray = body if body is PackedByteArray else str(body).to_utf8_buffer()
 	var r := await _req_raw(api() + "?a=" + action, method, bytes, auth)
-	var data: Variant = {}
+	var data: Variant = null
 	if r.body.size() > 0:
 		data = JSON.parse_string(r.body.get_string_from_utf8())
 	if not data is Dictionary:
@@ -215,15 +306,20 @@ func _req(action: String, method: int, body: Variant, auth: bool) -> Dictionary:
 func _req_raw(url: String, method: int, body: PackedByteArray, auth: bool) -> Dictionary:
 	var h := HTTPRequest.new()
 	h.timeout = TIMEOUT
+	h.use_threads = true   # unabhängig von der Bildrate (Ladeszenen, langsame PCs)
 	add_child(h)
 	var headers := PackedStringArray(["Content-Type: application/json", "User-Agent: Kurvenfieber"])
 	if auth:
 		headers.append("Authorization: Bearer " + token)
 	var err := h.request_raw(url, headers, method, body)
+	if OS.get_environment("KF_NETLOG") == "1":
+		print("ACCOUNT ", url, " err=", err)
 	if err != OK:
 		h.queue_free()
 		return {"code": 0, "body": PackedByteArray()}
 	var res: Array = await h.request_completed
+	if OS.get_environment("KF_NETLOG") == "1":
+		print("ACCOUNT done result=", res[0], " code=", res[1])
 	h.queue_free()
 	var ok: bool = int(res[0]) == HTTPRequest.RESULT_SUCCESS
 	return {"code": int(res[1]) if ok else 0, "body": res[3] if ok else PackedByteArray()}

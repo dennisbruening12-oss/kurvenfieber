@@ -67,6 +67,7 @@ class Kart:
 	var pit_t := 0.0
 	var serviced := false
 	var stops := 0
+	var elim := false
 	var strands := 0
 	var branches := 0     # Story-Bonusziel: so oft eine Abkürzung genommen
 	var hits_dealt := 0   # Story-Bonusziel: Gegner mit Gadgets getroffen
@@ -220,6 +221,9 @@ var loader: Loading
 var count := 3.0
 var t := 0.0
 var fin := 0
+var stops_req := 1        # Pflichtstopps (Turnier-Finale: 2)
+var elim_lap := 0         # Turnier-Finale: nach dieser Runde scheidet der Letzte aus (0 = aus)
+var _elim_done := false
 var res_t := 0.0
 var fr := 1.0
 var laps := 12
@@ -516,6 +520,8 @@ func _ready() -> void:
 		track_id = int(ss["track"])
 		T = Track.new(track_id)
 		laps = int(ss["laps"])
+		stops_req = maxi(1, int(ss.get("stops", 1)))
+		elim_lap = int(ss.get("elim_lap", 0))
 		weather = str(ss["weather"])
 		rng.seed = int(ss["seed"])
 		Game.difficulty = clampi(int(ss.get("diff", 1)), 0, 3)
@@ -716,6 +722,7 @@ func _physics_process(delta: float) -> void:
 			rnet.client_tick(delta)
 			if state == "race" or state == "count":
 				_client_env(delta)
+			_track_overtakes(delta)
 			if rnet.host_silent() and me.msg_t <= 0.0:
 				_on_net_lost("Keine Verbindung zum Host")
 		return
@@ -727,6 +734,8 @@ func _physics_process(delta: float) -> void:
 		step(delta)
 	if net_host and not state in ["loading", "preview"]:
 		rnet.host_tick(delta)
+		if Net.dedicated:
+			rnet.perf_tick(delta)
 		if not _late.is_empty():
 			_late_check()
 
@@ -734,7 +743,41 @@ func _physics_process(delta: float) -> void:
 # =====================================================================
 #  Simulation
 # =====================================================================
+var _ov_t := 0.0
+var _ov_rank := -1
+var overtakes := 0
+var start_place := 0
+
+
+## Statistik: eigene Überholungen (Platzgewinne im Rennen)
+func _track_overtakes(dt: float) -> void:
+	if state != "race" or phase != "race" or me == null or me.done:
+		_ov_rank = -1 if state != "race" else _ov_rank
+		return
+	_ov_t -= dt
+	if _ov_t > 0.0:
+		return
+	_ov_t = 0.5
+	var r := rank_order().find(me) + 1
+	if _ov_rank < 0:
+		start_place = r if start_place == 0 else start_place
+	elif r < _ov_rank:
+		overtakes += _ov_rank - r
+	_ov_rank = r
+
+
+## Statistik nach dem Rennen
+func _record_stats(order: Array, mode_key: String) -> void:
+	if Game.autotest > 0.0 or me == null:
+		return
+	var place: int = order.find(me.i) + 1
+	Game.record_race({"mode": mode_key, "place": place, "field": order.size(), "track": track_id, "veh": Game.vehicle,
+		"overtakes": overtakes, "hits": me.hits_dealt, "stops": me.stops, "falls": me.falls, "credits": Game.last_credits,
+		"laps": mini(me.lap, laps), "km": mini(me.lap, laps) * T.L / 1000.0, "time": me.ftime if me.done else t, "start": start_place})
+
+
 func step(dt: float) -> void:
+	_track_overtakes(dt)
 	if OS.get_environment("DBGK") != "" and fmod(t, 1.0) < dt:
 		for k in karts:
 			if k.nick == OS.get_environment("DBGK") or (OS.get_environment("DBGK") == "*" and k.path.kind == "abkuerzung" and absf(k.sp) < 3.0):
@@ -874,6 +917,7 @@ func step(dt: float) -> void:
 			oils.remove_at(idx)
 	if online:
 		_online_end_step(dt)
+		_elim_step()
 	elif res_t > 0.0:
 		res_t -= dt
 		if res_t <= 0.0:
@@ -892,6 +936,7 @@ func step(dt: float) -> void:
 					Game.add_reward("credits", str(Game.last_credits), "+%d Credits" % Game.last_credits)
 					# Loot-Box fürs Podest, Titel für Erfolge
 					var myp: int = order.find(0) + 1
+					_record_stats(order, Game.mode)
 					if myp <= 3 and order.size() > 1:
 						Game.loot_boxes += 1
 						Game.add_reward("box", "", "Loot-Box für Platz %d" % myp)
@@ -1879,7 +1924,7 @@ func lap_done(k: Kart) -> void:
 		k.done = true
 		fin += 1
 		k.place = fin
-		k.penalty = MISSED_STOP_PENALTY if k.stops == 0 and laps >= 2 else 0.0
+		k.penalty = MISSED_STOP_PENALTY * (stops_req - k.stops) if k.stops < stops_req and laps >= 2 else 0.0
 		k.ftime = t + k.penalty
 		k.item = ""
 		if k.human and not online:
@@ -1900,7 +1945,7 @@ func lap_done(k: Kart) -> void:
 				if record:
 					Game.best_times[track_id] = k.ftime
 					Game.save_settings()
-			say(k, "Ziel!" + (" +15 s: Pflichtstopp fehlt" if k.penalty > 0.0 else ""), 3.0)
+			say(k, "Ziel!" + ((" +%d s: Pflichtstopp fehlt" % int(k.penalty)) if k.penalty > 0.0 else ""), 3.0)
 	elif k.lap == laps:
 		say(k, "Letzte Runde! Box geschlossen", 2.2)
 		if k == me and rank_order()[0] == me:
@@ -2006,6 +2051,8 @@ func rank_order() -> Array[Kart]:
 		return fo
 	var arr: Array[Kart] = karts.duplicate()
 	arr.sort_custom(func(a: Kart, b: Kart) -> bool:
+		if a.elim != b.elim:
+			return b.elim   # Turnier-Finale: Ausgeschiedene immer hinten
 		if a.done and b.done:
 			return a.ftime < b.ftime
 		if a.done != b.done:
@@ -2331,7 +2378,7 @@ func corner_speed(r: float, hand: float) -> float:
 
 func ai_in(k: Kart, dt: float) -> Dictionary:
 	var o := {"st": 0.0, "th": 0.0, "br": 0.0, "use": false, "dr": false}
-	var needs_stop := k.stops == 0 and laps >= 2 and k.lap >= laps - 1
+	var needs_stop := k.stops < stops_req and laps >= 2 and k.lap >= laps - stops_req + (k.stops if stops_req > 1 else 0)
 	# Boxenstopp planen: kurz vor der Einfahrt entscheiden
 	if T.pit != null and not k.path.is_pit and k.mode == "race" and not k.done and k.lap >= 1 and k.lap < laps:
 		var de := fposmod(T.pit.s0 - k.s, T.L)
@@ -2899,6 +2946,8 @@ func make_kart(i: int) -> Kart:
 	k.dev = str(r.get("dev", ""))
 	if k.human and (online or r.get("guest", false) or (i == 0 and k.dev != "")):
 		k.nick = str(r.get("name", "Spieler"))
+	elif online and r.has("name"):
+		k.nick = str(r["name"])   # Turnier: Bots behalten ihren Namen über alle Runden
 	else:
 		k.nick = Story.bot_name(Game.story_ch, i, NAMES[i]) if Game.is_story() else NAMES[i]
 	k.col = r.get("col", COLORS[i % COLORS.size()]) if k.human else COLORS[i % COLORS.size()]
@@ -3682,8 +3731,40 @@ func _online_end_step(dt: float) -> void:
 		Net.send_event({"ev": "results", "order": order})
 
 
+## Host (Turnier-Finale): sobald alle außer einem Runde elim_lap beendet haben, scheidet dieser aus
+func _elim_step() -> void:
+	if elim_lap <= 0 or _elim_done or net_client or state != "race" or phase != "race" or karts.size() < 3:
+		return
+	var behind: Array[Kart] = []
+	for k in karts:
+		if not k.done and k.lap <= elim_lap:
+			behind.append(k)
+	if behind.size() != 1:
+		return
+	_elim_done = true
+	var k: Kart = behind[0]
+	if Net.dedicated:
+		print("SERVER Finale: %s scheidet nach Runde %d aus" % [k.nick, elim_lap])
+	_eliminate(k)
+	if online:
+		Net.send_event({"ev": "elim", "i": k.i})
+
+
+func _eliminate(k: Kart) -> void:
+	k.done = true
+	k.elim = true
+	k.ftime = 1.0e9
+	k.item = ""
+	k.ai = true
+	say(me, "%s scheidet aus!" % (k.nick if k != me else "Du"), 3.0)
+
+
 func _on_race_event(ev: Dictionary) -> void:
 	match str(ev.get("ev", "")):
+		"elim":
+			var ei := int(ev.get("i", -1))
+			if net_client and ei >= 0 and ei < karts.size() and not karts[ei].elim:
+				_eliminate(karts[ei])
 		"quali":
 			if net_client:
 				quali_res = ev["res"]
@@ -3703,7 +3784,7 @@ func _online_finish(order: Array) -> void:
 	final_order = order
 	state = "done"
 	if Net.dedicated:
-		Net.race_finished()   # Server: keine Belohnung, keine Siegerehrung, zurück in die Lobby
+		Net.race_finished(order)   # Server: keine Belohnung, keine Siegerehrung, zurück in die Lobby
 		return
 	Game.rewards.clear()
 	var myp: int = order.find(me.i) + 1
@@ -3713,6 +3794,8 @@ func _online_finish(order: Array) -> void:
 	if myp <= 3 and order.size() > 1:
 		Game.loot_boxes += 1
 		Game.add_reward("box", "", "Loot-Box für Platz %d" % myp)
+	var rk := str(Net.settings.get("_room", ""))
+	_record_stats(order, ("casual_" + str(Net.settings.get("mode", "einzel"))) if rk == "casual" else ("turnier" if rk == "tour" else "freunde"))
 	Game.save_settings()
 	hud.show_results()
 
@@ -3782,8 +3865,8 @@ func _client_env(dt: float) -> void:
 	karts = []
 	if obst != null:
 		obst.step(t, dt)
-	if traffic != null:
-		traffic.step(dt)
+	if traffic != null and not rnet.traffic_synced:
+		traffic.step(dt)   # nur noch für alte Hosts ohne Verkehr im Snapshot
 	karts = saved
 	if state == "race":
 		_flood_upd(dt)
@@ -3801,7 +3884,9 @@ func _net_log() -> void:
 	for k in karts:
 		if k != me and k.human:
 			others += " | %s lap=%d s=%.0f sp=%.1f" % [k.nick, k.lap, k.s, k.sp]
-	print("NET %s state=%s phase=%s t=%.1f me=%s lap=%d s=%.0f sp=%.1f dmg=%.0f item=%s shots=%d oils=%d%s" % ["HOST" if net_host else "CLIENT", state, phase, t, me.nick, me.lap, me.s, me.sp, me.dmg, me.item, shots.size(), oils.size(), others])
+	print("NET %s state=%s phase=%s t=%.1f me=%s lap=%d s=%.0f sp=%.1f dmg=%.0f item=%s shots=%d oils=%d%s" % ["HOST" if net_host else "CLIENT", state, phase, t, me.nick, me.lap, me.s, me.sp, me.dmg, me.item, shots.size(), oils.size(), others + (" | korr=%.2f" % rnet.own_korr if net_client else "") + (" | verkehr0 s=%.1f" % traffic.cars[0].s if traffic != null and not traffic.cars.is_empty() else "")])
+	if net_client:
+		rnet.own_korr = 0.0
 	if state == "done":
 		var ord := []
 		for k in rank_order():

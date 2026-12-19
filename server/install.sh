@@ -6,6 +6,7 @@ set -e
 GODOT_VERSION="4.7.1-stable"
 BASE=/opt/kurvenfieber
 SPIEL=$BASE/spiel
+CASUAL_PORTS="24681 24682 24683"
 
 if [ "$(id -u)" != "0" ]; then echo "Bitte als root ausführen."; exit 1; fi
 if [ ! -f "$SPIEL/project.godot" ]; then echo "Spiel fehlt in $SPIEL (erst klonen)."; exit 1; fi
@@ -37,9 +38,19 @@ systemctl daemon-reload
 systemctl enable kurvenfieber >/dev/null
 systemctl restart kurvenfieber
 
+echo "== Casual-Räume (UDP 24681-24683) und Turnier-Raum (UDP 24690) =="
+install -d -o kurvenfieber -g kurvenfieber -m 0755 /var/lib/kurvenfieber /var/lib/kurvenfieber/rooms
+cp "$SPIEL/server/kurvenfieber-casual@.service" /etc/systemd/system/
+cp "$SPIEL/server/kurvenfieber-turnier.service" /etc/systemd/system/
+systemctl daemon-reload
+for p in $CASUAL_PORTS; do systemctl enable kurvenfieber-casual@$p >/dev/null; systemctl restart kurvenfieber-casual@$p; done
+systemctl enable kurvenfieber-turnier >/dev/null
+systemctl restart kurvenfieber-turnier
+
 echo "== Firewall auf dem Server (falls ufw aktiv ist) =="
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
   ufw allow 24680/udp
+  ufw allow 24681:24690/udp
 else
   echo "ufw ist nicht aktiv, nichts zu tun."
 fi
@@ -47,5 +58,5 @@ fi
 sleep 3
 systemctl --no-pager --lines=8 status kurvenfieber || true
 echo
-echo "Fertig. Der Server läuft auf UDP-Port 24680."
-echo "Nicht vergessen: in der Hetzner-Cloud-Firewall UDP 24680 eingehend erlauben (falls dort eine Firewall aktiv ist)."
+echo "Fertig. Mit Freunden: UDP 24680, Casual-Räume: UDP 24681-24683, Turnier: UDP 24690."
+echo "Nicht vergessen: in der Hetzner-Cloud-Firewall UDP 24680-24690 eingehend erlauben."

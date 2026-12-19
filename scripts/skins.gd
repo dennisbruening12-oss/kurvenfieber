@@ -184,6 +184,9 @@ const LIST := {
 	# Story-Belohnungen (exclusive: nie in Loot-Boxen): Silberlack fürs Story-Fahrzeug, Spur für alle 10 Bonusziele
 	"lack_komet": {"kind": "lack", "name": "Silberner Komet", "rarity": 3, "color": "c9d1da", "finish": "chrom", "exclusive": true},
 	"spur_silberschweif": {"kind": "spur", "name": "Silberschweif", "rarity": 3, "color": "dfe6ee", "color2": "8fd3ff", "exclusive": true},
+	# Testturniere Closed Alpha (27.12.): nur für die Sieger, für alle Fahrzeuge
+	"lack_turniersieger": {"kind": "lack", "name": "Goldfieber (Turniersieger)", "rarity": 3, "color": "b8860b", "color2": "ffe27a", "color3": "fff6d0", "pattern": "plasma", "finish": "chrom", "glow": 1.6, "speed": 1.3, "exclusive": true},
+	"spur_turniersieger": {"kind": "spur", "name": "Goldkomet (Turniersieger)", "rarity": 3, "color": "ffd23f", "color2": "fff6d0", "style": "plasma", "exclusive": true},
 }
 
 const START_OWNED := ["lack_gelb", "lack_rot", "lack_blau", "reifen_standard", "spur_standard"]

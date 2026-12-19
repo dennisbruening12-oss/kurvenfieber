@@ -52,7 +52,7 @@ var cup_best := {}        # Cup-Index -> bester Gesamtplatz
 var weather := "auto"     # auto, tag, abend, nacht, regen
 # ---------- Einstellungen: Steuerung, Audio, Video ----------
 var binds: Dictionary = Controls.defaults()
-var vol := {"master": 0.9, "music": 0.75, "sfx": 0.9, "voice": 1.0}
+var vol := {"master": 0.6, "music": 0.75, "sfx": 0.9, "voice": 1.0}
 const BUSES := {"music": "Musik", "sfx": "Effekte", "voice": "Sprecher"}
 ## Grafik: window (vollbild, fenster, randlos), res [b, h], vsync, fps (0 = frei), quality (Voreinstellung),
 ## shadows 0-3, ssao, ssr, glow, gi (indirektes Licht), fog (Volumennebel), aa (taa, msaa, fxaa, aus), scale (Render-Skalierung), view (Sichtweite-Faktor)
@@ -80,7 +80,8 @@ const BANNER_CHANCE := 0.12   # Fieber-Box: Chance auf ein besonderes Banner sta
 const TITLES := {"neuling": "Neuling", "kurvenkratzer": "Kurvenkratzer", "boxenprofi": "Boxenprofi", "drifter": "Drift-König", "champion": "Champion von Velaria",
 	"kometenjaeger": "Kometenjäger", "fieberroute": "Fieberroute gefahren", "komet": "Der neue Komet",
 	"turnier_0": "Bronze-Turniersieger", "turnier_1": "Silber-Turniersieger", "turnier_2": "Gold-Turniersieger", "turnier_3": "Platin-Turniersieger",
-	"turnier_4": "Diamant-Turniersieger", "turnier_5": "Champion-Turniersieger", "turnier_6": "Fieber-Legende"}
+	"turnier_4": "Diamant-Turniersieger", "turnier_5": "Champion-Turniersieger", "turnier_6": "Fieber-Legende",
+	"testturnier_sieger": "Testturnier-Sieger"}
 ## Online-Ränge (Ranked und Turnier-Stufen). Turniersieg = Titel der Stufe, danach spielt man die nächste Stufe.
 const RANKS := ["Bronze", "Silber", "Gold", "Platin", "Diamant", "Champion", "Fieber-Legende"]
 const RANK_COLS := ["c8814a", "c9d3de", "ffc93c", "4fd6c8", "7fb2ff", "ff5a7a", "ff6a1f"]
@@ -226,6 +227,7 @@ func open_box(rng: RandomNumberGenerator, veh: int = -1) -> Dictionary:
 	if loot_boxes <= 0:
 		return {}
 	loot_boxes -= 1
+	stat_fact("boxes")
 	# kleine Chance auf ein Fahrzeug, solange noch welche fehlen (Story-Fahrzeug nicht)
 	var missing := []
 	for vi in Vehicles.LIST.size():
@@ -279,6 +281,138 @@ func buy_skin(id: String, veh: int = -1) -> bool:
 		return false
 	credits -= p
 	grant_skin(id, veh)
+	save_settings()
+	return true
+
+
+# ---------- Wochen-Shop (Dennis 19.12.): 6 verdeckte Karten je Spieler und Woche ----------
+## Kein Direktkauf: Skins/Banner gibt es nur aus Loot-Boxen oder hier. Karten zeigen die
+## Seltenheit als Farbe, Umdrehen ist kostenlos, danach Kauf mit Credits. Genau eine Karte ist
+## legendär. Wechsel jeden Montag 0 Uhr (Ortszeit).
+const WEEKLY_RARITIES := [0, 0, 1, 1, 2, 3]
+var weekly := {}   # {"week": int (Tag des Montags), "items": [{type, id, veh, rarity, flipped, bought}]}
+
+
+func _local_days() -> int:
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0))
+	return int(floor((Time.get_unix_time_from_system() + bias * 60.0) / 86400.0))
+
+
+func week_start() -> int:
+	var d := _local_days()
+	return d - posmod(d + 3, 7)   # 1.1.1970 war ein Donnerstag
+
+
+## Sekunden bis zum nächsten Wechsel
+func weekly_left() -> int:
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0))
+	var now := Time.get_unix_time_from_system() + bias * 60.0
+	return maxi(0, int((week_start() + 7) * 86400.0 - now))
+
+
+func weekly_items() -> Array:
+	if int(weekly.get("week", -1)) != week_start():
+		_gen_weekly()
+	return weekly["items"]
+
+
+func _gen_weekly() -> void:
+	var r := RandomNumberGenerator.new()
+	var who := str(profile.get("name", "")).to_lower()
+	if has_node("/root/Account") and get_node("/root/Account").user_name != "":
+		who = str(get_node("/root/Account").user_name).to_lower()
+	r.seed = hash("%s|%d|%d" % [who, week_start(), randi() if who == "" else 0])
+	var rars: Array = WEEKLY_RARITIES.duplicate()
+	for i in range(rars.size() - 1, 0, -1):   # mischen
+		var j := r.randi() % (i + 1)
+		var tmp = rars[i]
+		rars[i] = rars[j]
+		rars[j] = tmp
+	var items := []
+	var used := {}
+	for rar in rars:
+		var it := _weekly_pick(int(rar), r, used)
+		if not it.is_empty():
+			used[str(it["id"]) + "/" + str(it.get("veh", -1))] = true
+			items.append(it)
+	weekly = {"week": week_start(), "items": items}
+	save_settings()
+
+
+func _weekly_pick(rar: int, r: RandomNumberGenerator, used: Dictionary) -> Dictionary:
+	# Legendäre Karte: manchmal ein fehlendes Fahrzeug
+	if rar == 3 and r.randf() < 0.3:
+		var miss := []
+		for vi in Vehicles.LIST.size():
+			if not veh_owned.has(vi) and vi != STORY_VEHICLE and not used.has("veh_%d/%d" % [vi, vi]):
+				miss.append(vi)
+		if not miss.is_empty():
+			var vi: int = miss[r.randi() % miss.size()]
+			return {"type": "veh", "id": "veh_%d" % vi, "veh": vi, "rarity": 3, "flipped": false, "bought": false}
+	if r.randf() < 0.25:
+		var bpool := []
+		for id in Banners.LIST:
+			if int(Banners.LIST[id]["rarity"]) == rar and not banners_owned.has(id) and not used.has(id + "/-1") and Banners.price(id) > 0:
+				bpool.append(id)
+		if not bpool.is_empty():
+			bpool.sort()
+			return {"type": "banner", "id": bpool[r.randi() % bpool.size()], "veh": -1, "rarity": rar, "flipped": false, "bought": false}
+	var vehs: Array = veh_owned.duplicate()
+	vehs.sort()
+	var v: int = vehs[r.randi() % vehs.size()]
+	var pool := []
+	for id in Skins.LIST:
+		var sk: Dictionary = Skins.LIST[id]
+		if int(sk["rarity"]) == rar and not sk.get("exclusive", false) and skin_price(id) > 0 and not owns_skin(id, v) and not used.has("%s/%d" % [id, v]):
+			pool.append(id)
+	if pool.is_empty():
+		return {}
+	pool.sort()
+	return {"type": "skin", "id": pool[r.randi() % pool.size()], "veh": v, "rarity": rar, "flipped": false, "bought": false}
+
+
+func weekly_price(it: Dictionary) -> int:
+	match str(it.get("type", "")):
+		"veh":
+			return int(VEH_PRICES[int(it["veh"])])
+		"banner":
+			return Banners.price(str(it["id"]))
+	return skin_price(str(it["id"]))
+
+
+func flip_weekly(i: int) -> void:
+	var items := weekly_items()
+	if i >= 0 and i < items.size():
+		items[i]["flipped"] = true
+		save_settings()
+
+
+func buy_weekly(i: int) -> bool:
+	var items := weekly_items()
+	if i < 0 or i >= items.size():
+		return false
+	var it: Dictionary = items[i]
+	var p := weekly_price(it)
+	if it.get("bought", false) or credits < p:
+		return false
+	match str(it["type"]):
+		"veh":
+			if veh_owned.has(int(it["veh"])):
+				return false
+			credits -= p
+			unlock_vehicle(int(it["veh"]))
+		"banner":
+			if banners_owned.has(str(it["id"])):
+				return false
+			credits -= p
+			banners_owned.append(str(it["id"]))
+		_:
+			if owns_skin(str(it["id"]), int(it["veh"])):
+				return false
+			credits -= p
+			grant_skin(str(it["id"]), int(it["veh"]))
+	it["flipped"] = true
+	it["bought"] = true
 	save_settings()
 	return true
 
@@ -369,6 +503,9 @@ func reset_profile() -> void:
 	upgrades = {}
 	profile = PROFILE_DEFAULT.duplicate()
 	banners_owned = []
+	weekly = {}
+	tour_claimed = []
+	stats = {}
 	if FileAccess.file_exists(AVATAR_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(AVATAR_PATH))
 	inventory = []
@@ -466,6 +603,110 @@ const NAV_OFF := 0.3
 
 func _process(dt: float) -> void:
 	_stick_nav(dt)
+	if not Net.dedicated:
+		stats["playtime"] = float(stats.get("playtime", 0.0)) + dt
+
+
+# ---------- Statistiken (Dennis 19.12.: sehr detailliert im Profil) ----------
+## stats = {playtime, modes: {key: {races, wins, podiums, place_sum, best, field_sum}},
+##          tracks: {id: {races, wins}}, vehicles: {id: races}, facts: {...}}
+const STAT_MODES := {"story": "Story", "single": "Einzelrennen (lokal)", "cup": "Cup (lokal)", "time": "Zeitrennen",
+	"casual_einzel": "Casual · Einzelrennen", "casual_gesamt": "Casual · Gesamtrennen", "casual_chaos": "Casual · Chaos",
+	"casual_cup": "Casual · Cup", "freunde": "Mit Freunden", "turnier": "Rennturniere", "ranked": "Ranked"}
+var stats := {}
+
+
+func _stat_dict(key: String) -> Dictionary:
+	if not stats.get(key) is Dictionary:
+		stats[key] = {}
+	return stats[key]
+
+
+## Nach jedem Rennen (offline und online) aufrufen
+func record_race(info: Dictionary) -> void:
+	var mk := str(info.get("mode", "single"))
+	var place := int(info.get("place", 0))
+	var field := int(info.get("field", 1))
+	var modes := _stat_dict("modes")
+	var m: Dictionary = modes.get(mk, {"races": 0, "wins": 0, "podiums": 0, "place_sum": 0, "best": 0, "field_sum": 0})
+	m["races"] = int(m["races"]) + 1
+	m["place_sum"] = int(m["place_sum"]) + place
+	m["field_sum"] = int(m.get("field_sum", 0)) + field
+	if place == 1 and field > 1:
+		m["wins"] = int(m["wins"]) + 1
+	if place <= 3 and field > 1:
+		m["podiums"] = int(m["podiums"]) + 1
+	if int(m["best"]) == 0 or place < int(m["best"]):
+		m["best"] = place
+	modes[mk] = m
+	var tracks := _stat_dict("tracks")
+	var tk := str(info.get("track", 0))
+	var tr: Dictionary = tracks.get(tk, {"races": 0, "wins": 0})
+	tr["races"] = int(tr["races"]) + 1
+	if place == 1 and field > 1:
+		tr["wins"] = int(tr["wins"]) + 1
+	tracks[tk] = tr
+	var vehs := _stat_dict("vehicles")
+	var vk := str(info.get("veh", vehicle))
+	vehs[vk] = int(vehs.get(vk, 0)) + 1
+	var f := _stat_dict("facts")
+	for k in ["overtakes", "hits", "stops", "falls", "credits", "laps"]:
+		f[k] = int(f.get(k, 0)) + int(info.get(k, 0))
+	f["km"] = float(f.get("km", 0.0)) + float(info.get("km", 0.0))
+	f["race_time"] = float(f.get("race_time", 0.0)) + float(info.get("time", 0.0))
+	if place == 1 and field > 1:
+		f["streak"] = int(f.get("streak", 0)) + 1
+		f["best_streak"] = maxi(int(f.get("best_streak", 0)), int(f["streak"]))
+	else:
+		f["streak"] = 0
+	if place == field and field > 1:
+		f["last_places"] = int(f.get("last_places", 0)) + 1
+	if int(info.get("start", 0)) > 0 and place == 1 and int(info.get("start", 0)) >= field and field > 1:
+		f["from_last_to_first"] = int(f.get("from_last_to_first", 0)) + 1
+	f["max_gain"] = maxi(int(f.get("max_gain", 0)), int(info.get("start", place)) - place)
+	save_settings()
+	if has_node("/root/Account"):
+		get_node("/root/Account").push_stats(stats)
+
+
+## Testturnier-Preise (Client): einmal je Turnier, sobald der Endstand vom Server kommt
+const TOUR_PRIZES := [[3, 5000], [2, 2500], [1, 1000]]
+var tour_claimed: Array = []
+var tour_prize := {}       # zuletzt gewonnener Preis (für die Anzeige im Turnier)
+
+func claim_tour(s: Dictionary) -> void:
+	if str(s.get("_phase", "")) != "done":
+		return
+	var at := int(s.get("_tour_at", 0))
+	if at == 0 or tour_claimed.has(at):
+		return
+	var place := 0
+	for e in s.get("_ents", []):
+		if not bool(e["bot"]) and int(e["peer"]) == Net.my_id:
+			place = int(e["out"])
+	if place == 0:
+		return
+	tour_claimed.append(at)
+	stat_fact("tour_played")
+	tour_prize = {"place": place}
+	if place <= 3:
+		var pz: Array = TOUR_PRIZES[place - 1]
+		loot_boxes += int(pz[0])
+		credits += int(pz[1])
+		stat_fact("tour_podium")
+		if place == 1:
+			stat_fact("tour_wins")
+			unlock_title("testturnier_sieger")
+			grant_skin("lack_turniersieger", -2)
+			grant_skin("spur_turniersieger", -2)
+	save_settings()
+	if Account.logged_in():
+		Account.push_profile()
+
+
+func stat_fact(key: String, plus: int = 1) -> void:
+	var f := _stat_dict("facts")
+	f[key] = int(f.get(key, 0)) + plus
 
 
 func _stick_nav(dt: float) -> void:
@@ -855,7 +1096,10 @@ func save_settings() -> void:
 	c.set_value("profile", "boxes", loot_boxes)
 	c.set_value("profile", "titles", titles_unlocked)
 	c.set_value("profile", "banners", banners_owned)
+	c.set_value("shop", "weekly", weekly)
+	c.set_value("profile", "stats", stats)
 	c.set_value("online", "tour_tier", tour_tier)
+	c.set_value("online", "tour_claimed", tour_claimed)
 	c.set_value("online", "last_ip", last_ip)
 	c.set_value("online", "server_addr", server_addr)
 	c.set_value("race", "quali", quali)
@@ -913,7 +1157,10 @@ func load_settings() -> void:
 		loot_boxes = int(c.get_value("profile", "boxes", loot_boxes))
 		titles_unlocked = c.get_value("profile", "titles", titles_unlocked)
 		banners_owned = c.get_value("profile", "banners", [])
+		weekly = c.get_value("shop", "weekly", {})
+		stats = c.get_value("profile", "stats", {})
 		tour_tier = clampi(int(c.get_value("online", "tour_tier", 0)), 0, RANKS.size() - 1)
+		tour_claimed = c.get_value("online", "tour_claimed", [])
 		last_ip = str(c.get_value("online", "last_ip", ""))
 		server_addr = str(c.get_value("online", "server_addr", ""))
 		quali = bool(c.get_value("race", "quali", true))

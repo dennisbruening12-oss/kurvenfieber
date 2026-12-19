@@ -23,10 +23,15 @@ const PAGES := {
 	"pick": "res://scripts/menu/page_pick.gd",
 	"shop": "res://scripts/menu/page_shop.gd",
 	"settings": "res://scripts/menu/page_settings.gd",
+	"login": "res://scripts/menu/page_login.gd",
+	"casual": "res://scripts/menu/page_casual.gd",
+	"stats": "res://scripts/menu/page_stats.gd",
+	"feedback": "res://scripts/menu/page_feedback.gd",
 }
 const VERSION := "Closed Alpha · 0.8"
 
 var stage: MenuStage
+var _test_mode := false
 var thumbs: Thumbs
 var shade_l: TextureRect
 var shade_b: TextureRect
@@ -69,16 +74,31 @@ func _ready() -> void:
 	add_child(thumbs)
 	_build_frame()
 	Account.changed.connect(_on_account)
+	Account.social_changed.connect(_on_social)
 	var test := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--menupage="):
 			test = a.split("=")[1]
+	_test_mode = test != "" and test != "login"
 	IntroScene.start_menu_music(get_tree())
 	if Game.menu_return == "story":   # zurück aus der Story-Szene: gleich die Kapitel
 		Game.menu_return = ""
 		open("main", null, false)
 		open("local")
 		open("story")
+		_skip_title()
+	elif Game.menu_return == "casual":   # zurück aus einem Casual-Rennen: wieder in den Startraum
+		Game.menu_return = ""
+		open("main", null, false)
+		open("online")
+		open("online_modes", "casual")
+		open("casual", null)
+		_skip_title()
+	elif Game.menu_return == "tournament":   # zurück aus einem Turnier-Rennen: Turnier-Übersicht
+		Game.menu_return = ""
+		open("main", null, false)
+		open("online")
+		open("tournament")
 		_skip_title()
 	elif Game.menu_return == "netlobby" or Game.menu_return == "online":   # zurück aus einem Online-Rennen
 		var to := Game.menu_return
@@ -300,7 +320,23 @@ func back_to(id: String) -> void:
 		_switch(b[0], b[1], -1)
 
 
+## Pflicht-Anmeldung (Dennis 19.12.): ohne Konto nur die Anmeldeseite.
+## Tests (--menupage) und KF_NOLOGIN=1 überspringen das.
+func login_needed() -> bool:
+	return not Account.logged_in() and not _test_mode and OS.get_environment("KF_NOLOGIN") != "1"
+
+
+## nach erfolgreicher Anmeldung ins Hauptmenü
+func enter_home() -> void:
+	stack.clear()
+	_switch("main", null, 1)
+
+
 func _switch(id: String, a, dir: int) -> void:
+	if id != "login" and login_needed():
+		stack.clear()
+		id = "login"
+		a = null
 	var old := cur
 	var p := page(id)
 	if old != null and old != p:
@@ -371,7 +407,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if dialog != null:
 		if e.is_action_pressed("ui_cancel"):
-			_close_dialog()
+			_close_dialog(true)
 			get_viewport().set_input_as_handled()
 		return
 	if cur != null and cur.on_input(e):
@@ -470,9 +506,11 @@ func toast(msg: String, col: Color = MenuUI.ORANGE) -> void:
 
 
 ## Rückfrage mit zwei Knöpfen; ok_cb bei Bestätigung
+var dialog_cancel_cb := Callable()   # optional: bei Abbrechen (nach ask() setzen)
 func ask(head_txt: String, body: String, ok_txt: String, ok_cb: Callable, cancel_txt: String = "ABBRECHEN") -> void:
 	if dialog != null:
 		return
+	dialog_cancel_cb = Callable()
 	dialog = ColorRect.new()
 	(dialog as ColorRect).color = Color(0, 0, 0, 0.6)
 	dialog.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -495,7 +533,7 @@ func ask(head_txt: String, body: String, ok_txt: String, ok_cb: Callable, cancel
 	ok.pressed.connect(func() -> void:
 		_close_dialog()
 		ok_cb.call())
-	no.pressed.connect(_close_dialog)
+	no.pressed.connect(func() -> void: _close_dialog(true))
 	p.reset_size()
 	p.position = Vector2(960, 540) - p.size * 0.5
 	p.pivot_offset = p.size * 0.5
@@ -507,11 +545,14 @@ func ask(head_txt: String, body: String, ok_txt: String, ok_cb: Callable, cancel
 	no.grab_focus.call_deferred()
 
 
-func _close_dialog() -> void:
+func _close_dialog(cancelled: bool = false) -> void:
 	if dialog == null:
 		return
 	dialog.queue_free()
 	dialog = null
+	if cancelled and dialog_cancel_cb.is_valid():
+		dialog_cancel_cb.call()
+	dialog_cancel_cb = Callable()
 	if cur != null:
 		cur.focus_default()
 
@@ -521,8 +562,45 @@ func _on_account(msg: String, ok: bool) -> void:
 	if msg != "":
 		toast(msg, MenuUI.GREEN if ok else MenuUI.RED)
 	refresh_top()
+	if login_needed() and cur != null and cur.pid != "login":
+		stack.clear()
+		_switch("login", null, -1)
+		return
 	if cur != null and cur.has_method("account_changed"):
 		cur.account_changed()
+
+
+## Party: Einladungen anzeigen, dem Party-Leiter in einen Raum folgen
+var _asked_invites := {}
+var _last_go := -1
+func _on_social() -> void:
+	refresh_top()
+	if cur != null and cur.has_method("social_changed"):
+		cur.social_changed()
+	for inv in Account.social.get("invites", []):
+		var iid := int(inv["id"])
+		if _asked_invites.has(iid) or dialog != null or osk_layer != null:
+			continue
+		_asked_invites[iid] = true
+		MenuUI.sfx(self, "buy")
+		ask("Party-Einladung", "%s lädt dich in die Party ein. Ihr fahrt dann zusammen in Casual-Räumen." % inv["from"], "ANNEHMEN", func() -> void:
+			var e: String = await Account.party("accept", iid)
+			toast(e if e != "" else "Du bist jetzt in der Party", MenuUI.RED if e != "" else MenuUI.GREEN), "ABLEHNEN")
+		dialog_cancel_cb = func() -> void: Account.party("decline", iid)
+		break
+	var p = Account.social.get("party")
+	if p is Dictionary and not bool(p.get("leader", false)):
+		var go: Dictionary = p.get("go", {})
+		var ts := int(go.get("ts", 0))
+		if _last_go < 0:
+			_last_go = ts   # alte Suche beim Start nicht nachholen
+		elif ts > _last_go and int(go.get("port", 0)) > 0:
+			_last_go = ts
+			if not (Net.active and str(Net.settings.get("_room", "")) == "casual"):
+				toast("Dein Party-Leiter hat einen Raum gefunden")
+				if Net.active:
+					Net.leave()
+				open("casual", {"mode": str(go.get("mode", "einzel")), "port": int(go["port"])})
 
 
 ## Bildschirmtastatur; cb(text) bei Fertig (nicht bei Abbruch)
@@ -681,6 +759,11 @@ func _test_shot(spec: String) -> void:
 		"pick":
 			open("profile")
 			open("pick", a if a != null else "avatar")
+		"weekly":   # Test: Wochen-Shop mit 3 umgedrehten Karten
+			Game.weekly = {}
+			for i in 3:
+				Game.flip_weekly(i)
+			open("shop", "0")
 		"box":
 			Game.loot_boxes = maxi(Game.loot_boxes, 1)
 			Game.test_banner = a == "banner"

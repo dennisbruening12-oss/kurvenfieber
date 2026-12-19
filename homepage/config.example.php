@@ -19,12 +19,15 @@ return [
     'download_x_accel' => true,
 
     // Adresse der Seite (für Links und Cookies).
-    'base_url' => 'https://kurvenfieber.io',
+    'base_url' => 'https://kurvenfieber.eu',
     // Cookies nur über HTTPS (lokal ohne HTTPS auf false stellen).
     'secure_cookies' => true,
 
     // Einladungslink zum Discord-Server (leer = kein Discord-Link auf der Seite).
     'discord_url' => 'https://discord.gg/pj3VPcMCsT',
+
+    // Ordner, in den die Raum-Server des Spiels ihren Zustand schreiben (Matchmaking für Casual).
+    'rooms_dir' => '/var/lib/kurvenfieber/rooms',
 
     // Registrierung offen?
     'registration_open' => true,
@@ -34,6 +37,6 @@ return [
         'name'    => 'Vorname Nachname',
         'strasse' => 'Straße Hausnummer',
         'ort'     => 'PLZ Ort',
-        'email'   => 'kontakt@kurvenfieber.io',
+        'email'   => 'kontakt@kurvenfieber.eu',
     ],
 ];
