@@ -52,7 +52,7 @@ var cup_best := {}        # Cup-Index -> bester Gesamtplatz
 var weather := "auto"     # auto, tag, abend, nacht, regen
 # ---------- Einstellungen: Steuerung, Audio, Video ----------
 var binds: Dictionary = Controls.defaults()
-var vol := {"master": 0.9, "music": 0.75, "sfx": 0.9, "voice": 1.0}
+var vol := {"master": 0.6, "music": 0.75, "sfx": 0.9, "voice": 1.0}
 const BUSES := {"music": "Musik", "sfx": "Effekte", "voice": "Sprecher"}
 ## Grafik: window (vollbild, fenster, randlos), res [b, h], vsync, fps (0 = frei), quality (Voreinstellung),
 ## shadows 0-3, ssao, ssr, glow, gi (indirektes Licht), fog (Volumennebel), aa (taa, msaa, fxaa, aus), scale (Render-Skalierung), view (Sichtweite-Faktor)
