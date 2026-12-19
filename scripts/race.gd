@@ -646,9 +646,14 @@ func _gift_test() -> void:
 	for k in karts:
 		k.done = true
 	Game.rewards = [{"kind": "credits", "id": "500", "text": "+500 Credits"}, {"kind": "box", "id": "", "text": "Loot-Box für Platz 1"},
-		{"kind": "titel", "id": "drifter", "text": "Titel: Drift-König"}, {"kind": "veh", "id": "1", "text": "Neues Fahrzeug: Sprinter"}]
+		{"kind": "titel", "id": "drifter", "text": "Titel: Drift-König"}, {"kind": "skin", "id": "lack_feuer", "text": "Lack für dein Fahrzeug"}]
 	hud.show_results()
-	await get_tree().create_timer(1.2).timeout
+	var wait := float(OS.get_environment("GIFTWAIT")) if OS.get_environment("GIFTWAIT") != "" else 4.5
+	if OS.get_environment("GIFTCLOSE") != "":
+		await get_tree().create_timer(wait).timeout
+		hud._close_gifts()
+		wait = 2.0
+	await get_tree().create_timer(wait).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(Game.shot_path)
 	get_tree().quit()
