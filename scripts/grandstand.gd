@@ -87,6 +87,8 @@ static func build(parent: Node, xf: Transform3D, length: float, rows: int, rng: 
 				xfs.append(Transform3D(b, Vector3(sx + rng.randf_range(-0.08, 0.08), y + 0.55 * h, r * ROW_D + 0.45)))
 				tints.append(shirts[rng.randi() % shirts.size()].darkened(rng.randf_range(0.0, 0.25)))
 			sx += SEAT
+	if not xfs.is_empty() and _real_crowd(root, xfs, rng, night):
+		xfs.clear()
 	if not xfs.is_empty():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -117,6 +119,94 @@ static func build(parent: Node, xf: Transform3D, length: float, rows: int, rng: 
 	# Tribüne ist fest (race.add_solid)
 	Solids.box(parent, AABB(Vector3(-hl, 0.0, 0.0), Vector3(length, top + 1.0, depth)), xf)
 	return root
+
+
+## 19.12.: echte Zuschauer aus Mixamo-Figuren (assets/crowd, in Posen gebacken: jubeln, klatschen, stehen).
+## Je Tribüne eine Auswahl von Figur/Pose-Paaren, jedes als MultiMesh (wenige Zeichenaufrufe).
+static var _crowd_meshes: Array = []
+static var _crowd_mats := {}
+static var _real_shader: Shader
+static func _crowd_list() -> Array:
+	if _crowd_meshes.is_empty() and DirAccess.dir_exists_absolute("res://assets/crowd"):
+		for f in ResourceLoader.list_directory("res://assets/crowd"):
+			if f.ends_with(".res"):
+				_crowd_meshes.append("res://assets/crowd/" + f)
+		_crowd_meshes.sort()
+	return _crowd_meshes
+
+
+static func _crowd_mat(tex_name: String, night: bool) -> Material:
+	var key := tex_name + ("_n" if night else "")
+	if _crowd_mats.has(key):
+		return _crowd_mats[key]
+	if _real_shader == null:
+		_real_shader = Shader.new()
+		_real_shader.code = """
+shader_type spatial;
+render_mode cull_back;
+uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic;
+uniform float night = 0.0;
+void vertex() {
+	float ph = float(INSTANCE_ID) * 1.73;
+	float cheer = smoothstep(0.8, 1.0, sin(TIME * 0.6 + ph * 0.37));
+	VERTEX.y += sin(TIME * 4.0 + ph) * 0.015 + cheer * abs(sin(TIME * 8.0 + ph)) * 0.18;
+}
+void fragment() {
+	ALBEDO = texture(tex, UV).rgb * mix(1.0, 0.8, night);
+	ROUGHNESS = 0.8;
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = _real_shader
+	var p := "res://assets/crowd/" + tex_name
+	if ResourceLoader.exists(p):
+		m.set_shader_parameter("tex", load(p))
+	m.set_shader_parameter("night", 1.0 if night else 0.0)
+	_crowd_mats[key] = m
+	return m
+
+
+static func _real_crowd(root: Node3D, seats: Array[Transform3D], rng: RandomNumberGenerator, night: bool) -> bool:
+	var all := _crowd_list()
+	if all.is_empty():
+		return false
+	var pick: Array = []
+	for i in mini(12, all.size()):
+		pick.append(all[rng.randi() % all.size()])
+	var buckets := {}
+	for xf: Transform3D in seats:
+		var mp: String = pick[rng.randi() % pick.size()]
+		# Sitzplatz-Transform zeigt auf die Körpermitte einer sitzenden Figur: stehend auf die Stufe stellen, zur Strecke drehen
+		var o := xf.origin
+		o.y -= 0.55 * xf.basis.get_scale().y
+		var b := Basis(Vector3.UP, PI + rng.randf_range(-0.3, 0.3)) * Basis.from_scale(Vector3.ONE * rng.randf_range(0.94, 1.06))
+		if not buckets.has(mp):
+			buckets[mp] = []
+		buckets[mp].append(Transform3D(b, o))
+	for mp: String in buckets:
+		var mesh: Mesh = load(mp)
+		if mesh == null:
+			continue
+		var arr: Array = buckets[mp]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = arr.size()
+		for i in arr.size():
+			mm.set_instance_transform(i, arr[i])
+		var cm := MultiMeshInstance3D.new()
+		cm.multimesh = mm
+		cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cm.visibility_range_end = 220.0
+		root.add_child(cm)
+		# Materialien je Fläche (Flächenname = Texturdatei)
+		if mesh is ArrayMesh:
+			var am: ArrayMesh = mesh
+			for si in am.get_surface_count():
+				var tn := am.surface_get_name(si)
+				if tn != "none" and am.surface_get_material(si) == null:
+					am.surface_set_material(si, _crowd_mat(tn, night))
+	return true
 
 
 ## Figur (19.12. überarbeitet): sitzend mit Oberschenkeln, Schultern, Armen, Hals, Kopf.

@@ -112,3 +112,4 @@ Links zu allen Dateien: tools/audio_links.tsv (Laden mit tools/audio_holen.bat).
 |---|---|---|
 | assets/props/mob_highrise.glb, mob_apartment.glb, mob_shops.glb, mob_hotels.glb (+ Texturen) | Modern City Buildings Mega Bundle (CGTrader, von Dennis gekauft) | CGTrader Royalty Free |
 | shaders/road.gdshader, shaders/sky_clouds.gdshader | selbst geschrieben | Projekt |
+| assets/crowd/*.res, crowd_*.png | Mixamo-Figuren (Adobe, von Dennis geladen), in Posen gebacken und vereinfacht (tools: Bake-Skript im Container) | Mixamo: lizenzfrei, kommerzielle Nutzung in Spielen erlaubt |
