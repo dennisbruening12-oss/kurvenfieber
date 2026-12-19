@@ -13,13 +13,31 @@ const CARS := {
 ## Gekaufte markenlose Autos (CGTrader, denniswoo1993): je ein Rumpf "body" und vier drehbare Räder "wheel_fl/fr/rl/rr".
 ## Schlüssel "shc_a01".."shc_a10" und "shc_b01".."shc_b05"; Modell-Front zeigt nach +Z (per Foto geprüft 07.12.).
 const SHC_SCALE := 0.8
+## Karosserie-Formen für unterschiedliche Fahrzeugtypen aus denselben Modellen: Schlüssel "shc_b01@suv".
+##   s     Streckung im Modell-Raum (x = Breite, y = Höhe, z = Länge)
+##   wheel Radgröße (Räder bleiben rund, stehen immer auf dem Boden)
+##   lift  zusätzliche Bodenfreiheit in m
+const SHAPES := {
+	"suv": {"s": Vector3(1.08, 1.22, 1.0), "wheel": 1.16, "lift": 0.07},
+	"kompakt": {"s": Vector3(1.0, 1.06, 0.8), "wheel": 1.0, "lift": 0.0},
+	"mini": {"s": Vector3(0.94, 1.12, 0.7), "wheel": 0.92, "lift": 0.0},
+	"flach": {"s": Vector3(1.05, 0.9, 1.04), "wheel": 1.04, "lift": 0.0},
+}
 static func car_def(car_id: String) -> Dictionary:
+	var shape := ""
+	if car_id.contains("@"):
+		shape = car_id.get_slice("@", 1)
+		car_id = car_id.get_slice("@", 0)
+	var d: Dictionary = CARS[DEFAULT_CAR]
 	if CARS.has(car_id):
-		return CARS[car_id]
-	if car_id.begins_with("shc_"):
+		d = CARS[car_id]
+	elif car_id.begins_with("shc_"):
 		var file := "car_" + car_id.substr(4) + ".glb"
-		return {"path": "res://assets/cars/shc/" + file, "rot": PI / 2.0, "scale": SHC_SCALE, "offset": Vector3.ZERO, "paint": "shc"}
-	return CARS[DEFAULT_CAR]
+		d = {"path": "res://assets/cars/shc/" + file, "rot": PI / 2.0, "scale": SHC_SCALE, "offset": Vector3.ZERO, "paint": "shc"}
+	if SHAPES.has(shape):
+		d = d.duplicate()
+		d["shape"] = SHAPES[shape]
+	return d
 const DEFAULT_CAR := "arena"
 const PAINT_SHADER := "res://shaders/car_paint.gdshader"
 const SND_ENGINE := "res://assets/audio/engine.ogg"
@@ -316,6 +334,8 @@ static func grass_mat(base: Color = Color("3f8f3c")) -> StandardMaterial3D:
 ## skin: {lack, reifen, spur} mit Skin-IDs aus Skins.LIST (z. B. Game.equipped); leer = einfacher Lack in col.
 static func make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR, skin: Dictionary = {}) -> bool:
 	var ok := _make_car(body, col, car_id, skin)
+	if ok and _last_car != null and car_def(car_id).has("shape"):
+		_detach_wheels(_last_car)
 	_hold_mats(body)
 	return ok
 
@@ -352,6 +372,11 @@ static func _make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR, sk
 	susp.name = "Susp"
 	body.add_child(susp)
 	susp.add_child(car)
+	_last_car = car
+	if def.paint == "materials":
+		_wheel_pivots(car)
+	if def.has("shape"):
+		_reshape(car, susp, def.shape, def.scale)
 	# Volle Detailstufe: die automatischen LODs machen die Karosserie aus Verfolgerkamera-Distanz eckig
 	for mi: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
 		mi.lod_bias = 8.0
@@ -377,7 +402,12 @@ static func _make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR, sk
 			if m == null:
 				continue
 			var nm := m.resource_name
-			if nm.begins_with("Paint"):
+			if nm.begins_with("Paint 1"):
+				mi.set_surface_override_material(s, skin_paint(col, mi, susp))
+			elif nm.begins_with("Tire") or nm.begins_with("Rim"):
+				var lib := _shc_lib("tire" if nm.begins_with("Tire") else "wheel")
+				mi.set_surface_override_material(s, _tire_skin("tire" if nm.begins_with("Tire") else "wheel", lib))
+			elif nm.begins_with("Paint"):
 				if not paints.has(nm):
 					var p: StandardMaterial3D = (m as StandardMaterial3D).duplicate()
 					p.albedo_texture = null
@@ -406,6 +436,73 @@ static func _make_car(body: Node3D, col: Color, car_id: String = DEFAULT_CAR, sk
 				e.emission_energy_multiplier = 2.5
 				mi.set_surface_override_material(s, e)
 	return true
+
+
+## Fahrzeugtyp aus vorhandenem Modell formen: Karosserie strecken, Räder rund halten und auf den Boden stellen
+static var _last_car: Node3D = null
+
+static func _reshape(car: Node3D, top: Node3D, shape: Dictionary, base: float) -> void:
+	var st: Vector3 = shape.s
+	var ws: Array = car.find_children("wheel_*", "Node3D", true, false)
+	var low0 := _wheel_bottom(ws, top)
+	car.scale = base * st
+	var f: float = shape.get("wheel", 1.0)
+	for w: Node3D in ws:
+		w.scale = Vector3(f / st.x, f / st.y, f / st.z)
+	var low1 := _wheel_bottom(ws, top)
+	if is_inf(low0) or is_inf(low1):
+		return
+	var dy := low0 - low1
+	var lift := float(shape.get("lift", 0.0))
+	car.position.y += dy + lift
+	for w: Node3D in ws:   # Räder bleiben auf dem Boden, nur die Karosserie hebt sich
+		var par := w.get_parent() as Node3D
+		w.position += _rel(par, top).basis.inverse() * Vector3(0, -lift, 0)
+
+
+## Nach dem Lackieren: Räder aus der gestreckten Karosserie in einen ungestreckten Knoten umhängen,
+## sonst eiern sie beim Drehen (Drehung in ungleich skaliertem Elternknoten).
+static func _detach_wheels(car: Node3D) -> void:
+	var top := car.get_parent() as Node3D
+	var wr := Node3D.new()
+	wr.name = "WheelRoot"
+	top.add_child(wr)
+	wr.transform = Transform3D(car.basis.orthonormalized(), car.position)
+	for w: Node3D in car.find_children("wheel_*", "Node3D", true, false):
+		var t := _rel(w, top)
+		var sc := t.basis.get_scale().x
+		w.get_parent().remove_child(w)
+		wr.add_child(w)
+		w.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * sc), wr.transform.affine_inverse() * t.origin)
+
+
+static func _wheel_bottom(ws: Array, top: Node3D) -> float:
+	var low := INF
+	for w: Node3D in ws:
+		var mis: Array = w.find_children("*", "MeshInstance3D", true, false)
+		if w is MeshInstance3D:
+			mis.append(w)
+		for mi: MeshInstance3D in mis:
+			var b := _rel(mi, top) * mi.mesh.get_aabb()
+			low = minf(low, b.position.y)
+	return low
+
+
+## Konzeptauto: Räder hängen in gedrehten Knoten. Für Drehen/Lenken je einen geraden Drehpunkt "wheel_fl" usw. einziehen.
+static func _wheel_pivots(car: Node3D) -> void:
+	var names := {"WheelFrontL": "wheel_fl", "WheelFrontR": "wheel_fr", "WheelRearL": "wheel_rl", "WheelRearR": "wheel_rr"}
+	for src in names:
+		var w := car.find_child(src, true, false) as Node3D
+		if w == null:
+			continue
+		var t := _rel(w, car)
+		var piv := Node3D.new()
+		piv.name = names[src]
+		piv.position = t.origin
+		w.get_parent().remove_child(w)
+		car.add_child(piv)
+		piv.add_child(w)
+		w.transform = Transform3D(t.basis, Vector3.ZERO)
 
 
 ## Motorrad (CGTrader Sport Bike): Lackteile (SB_Paint*) in Kart-Farbe, Rest bleibt
@@ -962,7 +1059,7 @@ func _collect_wheels() -> void:
 			fr.append(String(w.name).begins_with("wheel_f") or String(w.name).begins_with("SB_Wheel_F"))
 			var mi := w as MeshInstance3D
 			if mi and mi.mesh:
-				r = mi.mesh.get_aabb().size.y * 0.5 * Visuals.SHC_SCALE
+				r = (_rel(mi, k.node) * mi.mesh.get_aabb()).size.y * 0.5
 		# Motorrad: Modell-Knoten (direktes Kind des Karts) neigt sich in die Kurve
 		var lean: Node3D = null
 		var bikes: Array = k.node.find_children("SB_LOD1_Root", "Node3D", true, false)
