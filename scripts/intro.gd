@@ -357,7 +357,7 @@ func _ui() -> void:
 	sub.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	sub.offset_top = 270
+	sub.offset_top = 420
 	sub.modulate.a = 0.0
 	root.add_child(sub)
 	var hint := Game.label("Beliebige Taste: Überspringen", 20, Color(1, 1, 1, 0.4), 0)
@@ -450,5 +450,5 @@ func _update_ui() -> void:
 		var bw := clampf((lt - 0.2) / 0.7, 0.0, 1.0) * vw.x * 0.3
 		bar.size = Vector2(bw, 6)
 		bar.color = MenuUI.ORANGE
-		bar.position = Vector2(vw.x * 0.5 - bw * 0.5, vw.y * 0.5 + 118)
+		bar.position = Vector2(vw.x * 0.5 - bw * 0.5, vw.y * 0.5 + 168)
 		sub.modulate.a = clampf((lt - 0.8) / 0.6, 0.0, 1.0)
