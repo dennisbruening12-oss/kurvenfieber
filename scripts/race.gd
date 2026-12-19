@@ -3438,9 +3438,11 @@ func cam_underwater() -> bool:
 static func weather_layout(base: Dictionary, w: String) -> Dictionary:
 	var L := base.duplicate()
 	L["weather"] = "regen" if w == "regen" else "klar"
-	L["time_of_day"] = {"abend": "abend", "nacht": "nacht"}.get(w, "tag")
+	L["time_of_day"] = {"abend": "abend", "nacht": "nacht", "nass": "abend"}.get(w, "tag")
+	if w == "nass":
+		L["wet"] = 0.8   # 19.12.: Abendsonne nach dem Regen, nasse spiegelnde Straße ohne Tropfen
 	match w:
-		"abend":
+		"abend", "nass":
 			L["sky"] = "3a4f8a"
 			L["horizon"] = "f0a86a"
 			L["sun"] = -9.0

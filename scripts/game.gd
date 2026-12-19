@@ -879,9 +879,15 @@ func apply_video() -> void:
 	var aa: String = gfx["aa"]
 	vp.msaa_3d = Viewport.MSAA_4X if aa == "msaa" else Viewport.MSAA_DISABLED
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == "fxaa" else Viewport.SCREEN_SPACE_AA_DISABLED
-	vp.use_taa = aa == "taa"
 	var sc: float = gfx["scale"]
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if sc < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	# 19.12.: "taa" läuft über FSR 2 (auch bei 100 %): schärfer als Godots TAA, ruhige Kanten ohne Flimmern
+	var fsr2 := aa == "taa" and OS.get_environment("KF_NOFSR2") == ""
+	vp.use_taa = aa == "taa" and not fsr2
+	if fsr2:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+		vp.fsr_sharpness = 0.35
+	else:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if sc < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = sc
 	var sh: int = gfx["shadows"]
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096, 8192][clampi(sh, 0, 3)], true)
