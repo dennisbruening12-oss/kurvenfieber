@@ -26,7 +26,7 @@ func build() -> void:
 	info = pnl.get_meta("ui")
 	for i in Vehicles.LIST.size():
 		var v: Dictionary = Vehicles.LIST[i]
-		var t := MenuTile.make(Vector2(236, 164), str(v["name"]).to_upper(), "Motorrad" if v.get("type", "") == "motorrad" else "", MenuUI.ORANGE)
+		var t := MenuTile.make(Vector2(236, 164), str(v["name"]).to_upper(), str(v.get("klasse", "")), MenuUI.ORANGE)
 		t.title_l.add_theme_font_size_override("font_size", 22)
 		t.set_bg(Color("10161f"))
 		t.lift = 1.08
@@ -128,7 +128,7 @@ static func fill_stats(ui: Dictionary, i: int) -> void:
 	var up := Game.veh_upgrades(i)
 	var base := Vehicles.stats(i)
 	var full := Vehicles.stats(i, up)
-	(ui["type"] as Label).text = ("MOTORRAD" if v.get("type", "") == "motorrad" else "RENNWAGEN") + " · %d/%d" % [i + 1, Vehicles.LIST.size()]
+	(ui["type"] as Label).text = str(v.get("klasse", "Rennwagen")).to_upper() + " · %d/%d" % [i + 1, Vehicles.LIST.size()]
 	var nl: Label = ui["name"]
 	nl.text = str(v["name"]).to_upper()
 	(nl.material as ShaderMaterial).set_shader_parameter("width", 58 * 0.6 * maxf(4.0, nl.text.length()))

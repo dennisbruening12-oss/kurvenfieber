@@ -8,6 +8,7 @@ extends RefCounted
 
 const CAR_HX := 2.3      # halbe Länge
 const CAR_HY := 1.0      # halbe Breite
+const TRAFFIC_MODELS := ["shc_a02", "shc_a06", "shc_a07", "shc_a09", "shc_b03", "shc_b04"]
 const COLORS := ["9aa0a6", "c9ccd1", "2b3550", "3a3d42", "6b7178", "1f2a3a", "8a8f96"]
 
 class Car:
@@ -258,8 +259,8 @@ func _make_node(c: Car, q: int) -> void:
 		body.add_child((load(path) as PackedScene).instantiate())
 		ok = true
 	if not ok:
-		# SHC-B-Modelle nutzt kein Spielerfahrzeug: klar als Verkehr erkennbar (Grafik-Thread)
-		ok = Visuals.make_car(body, col, "shc_b0%d" % (q % 5 + 1), {})
+		# Modelle, die kein Spielerfahrzeug nutzt: klar als Verkehr erkennbar
+		ok = Visuals.make_car(body, col, TRAFFIC_MODELS[q % TRAFFIC_MODELS.size()], {})
 	if not ok:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = col
