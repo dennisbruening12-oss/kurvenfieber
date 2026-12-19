@@ -24,7 +24,7 @@ const PAGES := {
 	"shop": "res://scripts/menu/page_shop.gd",
 	"settings": "res://scripts/menu/page_settings.gd",
 }
-const VERSION := "0.7 · Menü-Vorschau"
+const VERSION := "Closed Alpha · 0.8"
 
 var stage: MenuStage
 var thumbs: Thumbs
@@ -658,6 +658,7 @@ func _test_shot(spec: String) -> void:
 			open("pick", a if a != null else "avatar")
 		"box":
 			Game.loot_boxes = maxi(Game.loot_boxes, 1)
+			Game.test_banner = a == "banner"
 			open("shop", "1")
 			await get_tree().create_timer(0.5).timeout
 			cur.open_box()

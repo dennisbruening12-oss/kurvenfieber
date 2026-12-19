@@ -235,7 +235,7 @@ func open_box(rng: RandomNumberGenerator, veh: int = -1) -> Dictionary:
 		var vi: int = missing[rng.randi() % missing.size()]
 		unlock_vehicle(vi)
 		return {"id": "veh_%d" % vi, "veh": vi, "rarity": 3, "neu": true, "credits": 0}
-	if rng.randf() < BANNER_CHANCE:
+	if test_banner or rng.randf() < BANNER_CHANCE:
 		var r := rng.randf() * 100.0
 		var rar := 0
 		for i in Skins.RARITY_WEIGHTS.size():
@@ -295,6 +295,7 @@ func buy_banner(id: String) -> bool:
 
 ## Eigenes Profilbild: Bild laden, mittig quadratisch zuschneiden, 256 px speichern
 const AVATAR_PATH := "user://avatar.png"
+var test_banner := false   # Test: Box liefert ein Banner (--menupage=box:banner)
 var _pic_cache: Texture2D
 func set_custom_pic(path: String) -> String:
 	var img := Image.new()

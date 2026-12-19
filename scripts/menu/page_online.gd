@@ -1,5 +1,8 @@
 extends MenuPage
-## Online-Hub (nur Oberfläche, Server folgt): Party-Leiste, Spielerkarte, drei große Karten.
+## Online-Hub im Closed-Alpha-Zustand: "Mit Freunden" (Kurvenfieber-Server oder Direktverbindung) ist spielbar,
+## Casual, Ranked und Turniere sind sichtbar, starten aber erst nach der Closed Alpha (Dennis 19.12.).
+
+const ALPHA_TXT := "STARTET NACH DER CLOSED ALPHA"
 
 var tiles: Array[MenuTile] = []
 var tour_badge: Label
@@ -35,9 +38,9 @@ func build() -> void:
 		var g := MenuGlyph.make("plus", 26, MenuUI.MUTED)
 		g.position = Vector2(10, 10)
 		b.add_child(g)
-		b.pressed.connect(func() -> void: m.toast("Freunde einladen kommt mit Steam", MenuUI.BLUE))
+		b.pressed.connect(func() -> void: m.toast("Freunde einladen kommt nach der Closed Alpha. Bis dahin: Mit Freunden > Kurvenfieber-Server", MenuUI.BLUE))
 		party.add_child(b)
-	party.add_child(MenuUI.lbl("Freunde über Steam einladen (bis 4)", 18, MenuUI.FAINT, "s"))
+	party.add_child(MenuUI.lbl("Party und Einladungen folgen nach der Closed Alpha", 18, MenuUI.FAINT, "s"))
 	# Spielerkarte rechts
 	var card := MenuUI.panel(22, 18)
 	card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -48,7 +51,7 @@ func build() -> void:
 	var cv := MenuUI.vbox(6)
 	card.add_child(cv)
 	cv.add_child(MenuUI.lbl("DEINE RÄNGE", 18, MenuUI.MUTED, "b"))
-	for r in [["Ranked 1 gegen 1", "Platzierung 0/5"], ["Ranked Standard", "Platzierung 0/5"], ["Turnier-Stufe", Game.RANKS[Game.tour_tier]]]:
+	for r in [["Ranked 1 gegen 1", "nach der Alpha"], ["Ranked Standard", "nach der Alpha"], ["Turnier-Stufe", Game.RANKS[Game.tour_tier]]]:
 		var h := MenuUI.hbox(14)
 		var l := MenuUI.lbl(r[0], 19, MenuUI.TEXT, "s")
 		l.custom_minimum_size.x = 210
@@ -60,7 +63,7 @@ func build() -> void:
 	row.position = Vector2(92, 326)
 	add_child(row)
 	var defs := [
-		["MIT FREUNDEN", "Private Lobby · jeder an seinem PC", "tracks/2", MenuUI.GREEN, "friends"],
+		["MIT FREUNDEN", "Kurvenfieber-Server oder eigene Lobby", "tracks/2", MenuUI.GREEN, "friends"],
 		["CASUAL", "Einzelrennen · Gesamtrennen · Chaos · Cup", "tracks/4", MenuUI.BLUE, "casual"],
 		["RANKED", "1 gegen 1 · Standard · nur allein", "tracks/7", MenuUI.ORANGE, "ranked"],
 		["RENNTURNIERE", "Alle 2 Stunden · 10 Fahrer · K.-o.", "tracks/9", MenuUI.GOLD, "tour"],
@@ -75,7 +78,10 @@ func build() -> void:
 		if d[4] == "ranked":
 			t.add_badge("SOLO", MenuUI.ORANGE)
 		if d[4] == "friends":
-			t.add_badge("SPIELBAR", MenuUI.GREEN)
+			t.add_badge("JETZT SPIELBAR", MenuUI.GREEN)
+			t.add_badge("CLOSED ALPHA", MenuUI.ORANGE)
+		else:
+			t.set_soon(ALPHA_TXT)
 		if d[4] == "tour":
 			t.add_badge(Game.RANKS[Game.tour_tier].to_upper() + "-TURNIER", Color(Game.RANK_COLS[Game.tour_tier]))
 			tour_badge = MenuUI.lbl("", 22, MenuUI.TEXT, "b")
@@ -86,6 +92,9 @@ func build() -> void:
 		var key: String = d[4]
 		t.pressed.connect(func() -> void:
 			MenuUI.sfx(t, "ok")
+			if key != "friends":
+				_alpha_note(key)
+				return
 			if key == "tour":
 				m.open("tournament")
 			elif key == "friends":
@@ -102,14 +111,17 @@ func build() -> void:
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dot.add_theme_stylebox_override("panel", MenuUI.box(MenuUI.ORANGE_HI, 6, 0, Color.TRANSPARENT, 0))
 	st.add_child(dot)
-	st.add_child(MenuUI.lbl("Mit Freunden: echtes Online-Spiel per Direktverbindung. Casual, Ranked und Turniere sind noch Vorschau (Server kommen mit Steam).", 19, MenuUI.MUTED, "s"))
+	st.add_child(MenuUI.lbl("Closed Alpha: Online fährst du über \"Mit Freunden\" auf dem Kurvenfieber-Server. Casual, Ranked und Turniere starten danach.", 19, MenuUI.MUTED, "s"))
 	add_child(st)
 
 
-func _process(_dt: float) -> void:
-	if visible and tour_badge != null:
-		var t := PageTournament.next_info()
-		tour_badge.text = "%s UHR · IN %s" % [t["start"], t["left"]]
+func _alpha_note(key: String) -> void:
+	var what: String = {"casual": "Casual-Matchmaking", "ranked": "Ranked", "tour": "Rennturniere"}.get(key, "Dieser Modus")
+	m.ask(what + " startet nach der Closed Alpha", "In der Closed Alpha fährst du online über \"Mit Freunden\": Lobby auf dem Kurvenfieber-Server öffnen oder beitreten. Ranked-Punkte, Turniere und Matchmaking schalten wir danach frei.", "ZU MIT FREUNDEN", func() -> void:
+		m.open("netlobby"), "OK")
+
+
+## Turnierzeiten zeigt die Kachel erst nach der Closed Alpha wieder (PageTournament.next_info)
 
 
 func first_focus() -> Control:

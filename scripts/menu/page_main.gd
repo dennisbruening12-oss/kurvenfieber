@@ -1,6 +1,6 @@
 extends MenuPage
 ## Hauptmenü: sieben große Einträge links, rechts das eigene Fahrzeug auf dem Podest,
-## oben rechts eine Karte zum nächsten Online-Turnier.
+## oben rechts die Closed-Alpha-Karte.
 
 var entries: Array[MenuEntry] = []
 var veh_card: PanelContainer
@@ -16,7 +16,7 @@ func build() -> void:
 	add_child(col)
 	var items := [
 		["LOKALES SPIEL", "Story · Rennen · Cup", "flag", func() -> void: m.open("local")],
-		["ONLINE", "Casual · Ranked · Turniere", "globe", func() -> void: m.open("online")],
+		["ONLINE", "Mit Freunden · Server-Lobby", "globe", func() -> void: m.open("online")],
 		["GARAGE", "Fahrzeuge · Upgrades · Skins", "wrench", func() -> void: m.open("garage")],
 		["PROFIL", "Bild · Banner · Titel", "person", func() -> void: m.open("profile")],
 		["SHOP", "Skins · Loot-Boxen", "cart", func() -> void: m.open("shop")],
@@ -55,22 +55,26 @@ func build() -> void:
 	hint.add_child(MenuGlyph.make("rstick", 26))
 	hint.add_child(MenuUI.lbl("Drehen", 18, MenuUI.MUTED, "s"))
 	v.add_child(hint)
-	# Turnier-Karte oben rechts
+	# Closed-Alpha-Karte oben rechts (statt Turnierzeit, Turniere starten erst danach)
 	var news := MenuUI.panel(20, 16)
 	news.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	news.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	news.offset_right = -64
 	news.offset_top = 124
+	news.add_theme_stylebox_override("panel", MenuUI.box(Color(0.06, 0.07, 0.11, 0.86), 16, 2, Color(MenuUI.ORANGE, 0.7), 20))
 	add_child(news)
 	var nh := MenuUI.hbox(16)
 	news.add_child(nh)
-	nh.add_child(MenuGlyph.make("trophy", 52, MenuUI.GOLD))
+	nh.add_child(MenuGlyph.make("flag", 52, MenuUI.ORANGE_HI))
 	var nv := MenuUI.vbox(-2)
-	nv.add_child(MenuUI.lbl("NÄCHSTES RENNTURNIER", 18, MenuUI.MUTED, "b"))
-	news_time = MenuUI.lbl("", 30, MenuUI.TEXT, "t")
+	nv.add_child(MenuUI.lbl("WILLKOMMEN ZUR", 18, MenuUI.MUTED, "b"))
+	news_time = MenuUI.title("CLOSED ALPHA", 40)
 	nv.add_child(news_time)
-	nv.add_child(MenuUI.lbl("10 Fahrer · 5 Strecken · Finale in der Hauptstadt", 17, MenuUI.FAINT, "s"))
+	nv.add_child(MenuUI.lbl("Online: Mit Freunden > Kurvenfieber-Server", 17, MenuUI.TEXT, "s"))
+	nv.add_child(MenuUI.lbl("Feedback auf kurvenfieber.eu · Ranked und Turniere folgen", 17, MenuUI.FAINT, "s"))
 	nh.add_child(nv)
+	news.modulate.a = 0.0
+	news.create_tween().tween_property(news, "modulate:a", 1.0, 0.5).set_delay(0.5)
 
 
 func enter(_a) -> void:
@@ -84,8 +88,6 @@ func enter(_a) -> void:
 func _process(_dt: float) -> void:
 	if not visible:
 		return
-	var t := PageTournament.next_info()
-	news_time.text = "%s Uhr · in %s" % [t["start"], t["left"]]
 	# rechter Stick dreht das Auto
 	var rx := 0.0
 	for d in Input.get_connected_joypads():

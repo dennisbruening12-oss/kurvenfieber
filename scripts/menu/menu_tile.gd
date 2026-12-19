@@ -169,6 +169,26 @@ func set_locked(v: bool) -> MenuTile:
 	return self
 
 
+## Schräges Band über der Kachel, z. B. "STARTET NACH DER CLOSED ALPHA"
+func set_soon(txt: String, col: Color = MenuUI.GOLD) -> MenuTile:
+	img.modulate = Color(0.42, 0.42, 0.48)
+	if glyph != null:
+		glyph.modulate.a = 0.45
+	var band := PanelContainer.new()
+	band.add_theme_stylebox_override("panel", MenuUI.box(Color(0.04, 0.05, 0.08, 0.88), 0, 2, Color(col, 0.9), 0))
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := MenuUI.lbl(txt, 22, col, "b")
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	band.add_child(l)
+	band.custom_minimum_size = Vector2(size.x * 1.5, 50)
+	band.size = band.custom_minimum_size
+	band.position = Vector2(-size.x * 0.25, size.y * 0.6)
+	band.pivot_offset = band.size * 0.5
+	band.rotation = deg_to_rad(-8)
+	clip.add_child(band)
+	return self
+
+
 func set_accent(c: Color) -> void:
 	accent = c
 	fx_mat.set_shader_parameter("accent", c)

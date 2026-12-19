@@ -516,7 +516,12 @@ func _show_reveal() -> void:
 	reveal.add_child(v)
 	var name_txt := ""
 	var sub := ""
-	if won.has("veh"):
+	if won.get("banner", false):
+		name_txt = str(Banners.get_def(str(won["id"])).get("name", won["id"]))
+		sub = str(Skins.RARITY_NAMES[rar]).to_upper() + " · PROFILBANNER" + (" · BEWEGT" if Banners.is_animated(str(won["id"])) else "")
+		v.add_child(_banner_card(str(won["id"])))
+		v.add_child(MenuUI.spacer(16))
+	elif won.has("veh"):
 		name_txt = str(Vehicles.LIST[int(won["veh"])]["name"])
 		sub = "NEUES FAHRZEUG"
 	else:
@@ -534,7 +539,9 @@ func _show_reveal() -> void:
 		info = "NEU IN DEINER SAMMLUNG"
 	else:
 		info = "SCHON VORHANDEN · +%s CREDITS" % MenuUI.num(int(won.get("credits", 0)))
-	if not won.has("veh") and won.get("neu", false):
+	if won.get("banner", false) and won.get("neu", false):
+		info = "NEUES BANNER FÜR DEIN PROFIL"
+	elif not won.has("veh") and won.get("neu", false):
 		info = "NEU FÜR " + str(Vehicles.LIST[int(won.get("for_veh", Game.vehicle))]["name"]).to_upper()
 	var b := MenuUI.badge(info, MenuUI.GREEN if won.get("neu", false) else MenuUI.GOLD)
 	var bc := CenterContainer.new()
@@ -548,7 +555,7 @@ func _show_reveal() -> void:
 		var h := MenuUI.hbox(18)
 		hc.add_child(h)
 		v.add_child(hc)
-		var eq_txt := "JETZT FAHREN" if won.has("veh") else "INVENTAR + ANLEGEN"
+		var eq_txt := "JETZT FAHREN" if won.has("veh") else ("BANNER ANLEGEN" if won.get("banner", false) else "INVENTAR + ANLEGEN")
 		var inv_txt := "IN DIE GARAGE" if won.has("veh") else "NUR INS INVENTAR"
 		choice = MenuEntry.make(1, eq_txt, "", "", 400, 70)
 		choice.idx = 0
@@ -576,11 +583,48 @@ func _show_reveal() -> void:
 	can_close = true
 
 
+## Vorschau eines gewonnenen Banners mit eigenem Bild und Namen
+func _banner_card(id: String) -> Control:
+	var c := CenterContainer.new()
+	var card := Control.new()
+	card.custom_minimum_size = Vector2(860, 180)
+	c.add_child(card)
+	var p := Game.profile.duplicate()
+	p["banner_id"] = id
+	var bg := ColorRect.new()
+	bg.size = card.custom_minimum_size
+	bg.material = Banners.mat_for(p, bg.size)
+	card.add_child(bg)
+	var pic := TextureRect.new()
+	pic.texture = ProfilePages.my_avatar()
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.position = Vector2(30, 25)
+	pic.size = Vector2(130, 130)
+	card.add_child(pic)
+	var nm := MenuUI.lbl(Game.player_name(), 54, Color.WHITE, "t")
+	nm.position = Vector2(190, 52)
+	card.add_child(nm)
+	var tt := MenuUI.lbl(str(Game.TITLES.get(Game.profile.get("title", "neuling"), "")).to_upper(), 22, MenuUI.GOLD, "b")
+	tt.position = Vector2(192, 30)
+	card.add_child(tt)
+	card.pivot_offset = card.custom_minimum_size * 0.5
+	card.scale = Vector2(0.6, 0.6)
+	card.create_tween().tween_property(card, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	return c
+
+
 func _reveal_pick(equip: bool) -> void:
 	if not opening:
 		return
 	if equip:
-		if won.has("veh"):
+		if won.get("banner", false):
+			Game.profile["banner_id"] = str(won["id"])
+			Game.save_settings()
+			Account.push_profile()
+			m.refresh_top()
+			m.toast("Banner angelegt", MenuUI.GREEN)
+		elif won.has("veh"):
 			Game.set_vehicle(int(won["veh"]))
 			Game.save_settings()
 			m.toast("%s ist jetzt dein Fahrzeug" % Vehicles.LIST[int(won["veh"])]["name"], MenuUI.GREEN)
