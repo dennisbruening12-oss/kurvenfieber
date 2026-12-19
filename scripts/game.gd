@@ -681,9 +681,9 @@ func claim_tour(s: Dictionary) -> void:
 	if at == 0 or tour_claimed.has(at):
 		return
 	var place := 0
-	for e in s.get("_tour_res", []):
-		if not bool(e[2]) and (int(e[3]) == Net.my_id):
-			place = int(e[1])
+	for e in s.get("_ents", []):
+		if not bool(e["bot"]) and int(e["peer"]) == Net.my_id:
+			place = int(e["out"])
 	if place == 0:
 		return
 	tour_claimed.append(at)

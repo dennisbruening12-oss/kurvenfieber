@@ -2049,6 +2049,8 @@ func rank_order() -> Array[Kart]:
 		return fo
 	var arr: Array[Kart] = karts.duplicate()
 	arr.sort_custom(func(a: Kart, b: Kart) -> bool:
+		if a.elim != b.elim:
+			return b.elim   # Turnier-Finale: Ausgeschiedene immer hinten
 		if a.done and b.done:
 			return a.ftime < b.ftime
 		if a.done != b.done:
@@ -3739,6 +3741,8 @@ func _elim_step() -> void:
 		return
 	_elim_done = true
 	var k: Kart = behind[0]
+	if Net.dedicated:
+		print("SERVER Finale: %s scheidet nach Runde %d aus" % [k.nick, elim_lap])
 	_eliminate(k)
 	if online:
 		Net.send_event({"ev": "elim", "i": k.i})

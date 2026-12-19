@@ -730,7 +730,7 @@ const TOUR_STAGES := [10, 8, 6, 5, 3]
 const TOUR_FINAL_TRACK := 9          # Hauptstadt-Finale
 const TOUR_CHECKIN := 15 * 60
 const TOUR_BREAK := 25.0             # Pause zwischen den Stufen (Ergebnis ansehen)
-const TOUR_DONE_TIME := 20 * 60      # Endstand bleibt so lange sichtbar
+const TOUR_DONE_TIME := 10 * 60      # Endstand bleibt so lange sichtbar
 ## Termine (UTC): So. 27.12.2026 18:00 und 20:00 Uhr deutscher Zeit
 const TOUR_TIMES := [1798390800, 1798398000]
 const TOUR_BOT_NAMES := ["Rosa Rakete", "Kurt Kurbel", "Mia Motor", "Ole Ölfleck", "Bea Bremse", "Tim Turbo",
@@ -752,10 +752,10 @@ func tour_checkin() -> int:
 	return int(OS.get_environment("TOUR_CHECKIN")) if OS.get_environment("TOUR_CHECKIN") != "" else TOUR_CHECKIN
 
 
-## Nächstes Turnier (bis 10 Minuten nach dem Start noch dasselbe): Startzeit oder 0
+## Nächstes Turnier, das noch nicht begonnen hat: Startzeit oder 0
 func tour_next(now: int) -> int:
 	for t in tour_times():
-		if now < int(t) + 600:
+		if now < int(t):
 			return int(t)
 	return 0
 
@@ -796,12 +796,12 @@ func _tour_tick() -> void:
 	var ph := str(settings.get("_phase", "closed"))
 	match ph:
 		"closed":
-			if at > 0 and now >= at - tour_checkin() and now < at + 600:
+			if at > 0 and now >= at - tour_checkin() and now < at:
 				settings["_phase"] = "checkin"
 				_room_end_srv = _now() + float(at - now)
 				print("SERVER Turnier: Anmeldung offen (Start in %d s)" % (at - now))
 				_sync_all()
-			elif at == 0 or now >= at + 600:
+			elif at == 0 or now >= at:
 				var nx := tour_next(now)
 				if nx != at:
 					settings["_tour_at"] = nx
@@ -811,7 +811,7 @@ func _tour_tick() -> void:
 				if players.is_empty():
 					print("SERVER Turnier: niemand angemeldet")
 					settings["_phase"] = "closed"
-					settings["_tour_at"] = tour_next(now + 601)
+					settings["_tour_at"] = tour_next(now)
 				else:
 					_tour_begin()
 		"break":
@@ -842,6 +842,11 @@ func _tour_begin() -> void:
 	pool.shuffle()
 	settings["_tracks"] = [pool[0], pool[1], pool[2], pool[3], TOUR_FINAL_TRACK]
 	settings["_stage"] = 0
+	if OS.get_environment("TOUR_SKIP") != "":   # nur Tests: gleich bei einer späteren Stufe anfangen
+		var sk := clampi(int(OS.get_environment("TOUR_SKIP")), 0, TOUR_STAGES.size() - 1)
+		settings["_stage"] = sk
+		for i in range(TOUR_STAGES[sk], ents.size()):
+			ents[i]["out"] = i + 1
 	print("SERVER Turnier startet: %d Menschen, Strecken %s" % [players.size(), str(settings["_tracks"])])
 	_tour_stage()
 

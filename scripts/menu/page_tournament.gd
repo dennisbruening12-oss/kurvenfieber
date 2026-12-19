@@ -352,6 +352,10 @@ func _process(_dt: float) -> void:
 					_state("Podium! Dein Preis ist gutgeschrieben.", MenuUI.GOLD)
 				else:
 					_state("Danke fürs Mitfahren!", MenuUI.MUTED)
+			"closed":
+				head_l.text = "TURNIER-RAUM"
+				count_l.text = fmt_left(int(cur.get("left", 0))) if not cur.is_empty() else "DANKE!"
+				_state("Du bist im Raum und automatisch dabei, sobald die nächste Anmeldung öffnet." if not cur.is_empty() else "Die Testturniere sind vorbei.", MenuUI.MUTED)
 			_:
 				head_l.text = "VERBINDUNG …"
 				count_l.text = ""
