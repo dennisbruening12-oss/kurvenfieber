@@ -11,6 +11,7 @@ var f := 0.0
 var accent := MenuUI.ORANGE
 var t := 0.0        # Zeit für Glanz und Puls im Fokus
 var punch := 0.0    # kurzer Lichtschlag beim Drücken
+var show_sub := false   # Untertitel auch ohne Fokus zeigen (Formulare)
 
 
 static func make(i: int, title: String, subtitle: String = "", icon: String = "", w: float = 560.0, h: float = 74.0) -> MenuEntry:
@@ -83,4 +84,4 @@ func _draw() -> void:
 	if sub != "":
 		var fb := MenuUI.font("s")
 		var sw := fb.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		draw_string(fb, Vector2(w + off - sk - sw - 24, h * 0.5 + 7), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.75 * e))
+		draw_string(fb, Vector2(w + off - sk - sw - 24, h * 0.5 + 7), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, maxf(0.75 * e, 0.5 if show_sub else 0.0)))

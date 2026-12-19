@@ -12,7 +12,7 @@ var news_time: Label
 func build() -> void:
 	shot = "main"
 	var col := MenuUI.vbox(10)
-	col.position = Vector2(80, 268)
+	col.position = Vector2(80, 250)
 	add_child(col)
 	var items := [
 		["LOKALES SPIEL", "Story · Rennen · Cup", "flag", func() -> void: m.open("local")],
@@ -20,7 +20,8 @@ func build() -> void:
 		["GARAGE", "Fahrzeuge · Upgrades · Skins", "wrench", func() -> void: m.open("garage")],
 		["PROFIL", "Bild · Banner · Titel", "person", func() -> void: m.open("profile")],
 		["SHOP", "Skins · Loot-Boxen", "cart", func() -> void: m.open("shop")],
-		["EINSTELLUNGEN", "Video · Audio · Steuerung", "gear", func() -> void: m.open("settings")],
+		["FEEDBACK", "Fehler melden · Ideen · Status", "flag", func() -> void: m.open("feedback")],
+		["EINSTELLUNGEN", "Video · Audio · Steuerung · Konto", "gear", func() -> void: m.open("settings")],
 		["BEENDEN", "", "exit", func() -> void: m.ask("Spiel beenden?", "Kurvenfieber wird geschlossen. Dein Fortschritt ist gespeichert.", "BEENDEN", func() -> void: get_tree().quit())],
 	]
 	for i in items.size():

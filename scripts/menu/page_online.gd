@@ -40,7 +40,7 @@ func build() -> void:
 		b.add_child(g)
 		b.pressed.connect(func() -> void: m.toast("Freunde einladen kommt nach der Closed Alpha. Bis dahin: Mit Freunden > Kurvenfieber-Server", MenuUI.BLUE))
 		party.add_child(b)
-	party.add_child(MenuUI.lbl("Party und Einladungen folgen nach der Closed Alpha", 18, MenuUI.FAINT, "s"))
+	party.add_child(MenuUI.lbl("Freunde per Name einladen (bis 4)", 18, MenuUI.FAINT, "s"))
 	# Spielerkarte rechts
 	var card := MenuUI.panel(22, 18)
 	card.set_anchors_preset(Control.PRESET_TOP_RIGHT)

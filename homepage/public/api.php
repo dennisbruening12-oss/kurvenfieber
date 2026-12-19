@@ -5,6 +5,8 @@ declare(strict_types=1);
 //   GET  api.php?a=profile   (Authorization: Bearer TOKEN)                   -> {"profile"}
 //   POST api.php?a=profile   {name?, avatar?, banner?, banner_style?, banner_id?, title?, banners_owned?, titles_owned?, updated_at?}
 //   POST api.php?a=avatar    Rohdaten des Bildes (PNG/JPG/WEBP), leer = Bild entfernen
+//   GET  api.php?a=feedback  -> {"items": [...], "categories": {key: name}}
+//   POST api.php?a=feedback  {category, title, body} -> {"ok"} oder {"errors"}
 //   POST api.php?a=logout
 require __DIR__ . '/../app/bootstrap.php';
 require __DIR__ . '/../app/game_profile.php';
@@ -73,6 +75,24 @@ if ($a === 'avatar' && $method === 'POST') {
         }
     }
     out(200, ['profile' => gp_json($u)]);
+}
+if ($a === 'feedback' && $method === 'GET') {
+    out(200, ['items' => fb_list_json($uid), 'categories' => FEEDBACK_KATEGORIEN]);
+}
+if ($a === 'feedback' && $method === 'POST') {
+    $in = json_decode((string)file_get_contents('php://input'), true);
+    if (!is_array($in)) {
+        out(400, ['error' => 'Ungültige Daten.']);
+    }
+    $cat = (string)($in['category'] ?? '');
+    $title = trim((string)($in['title'] ?? ''));
+    $body = trim((string)($in['body'] ?? ''));
+    $errs = fb_check($uid, $cat, $title, $body);
+    if ($errs) {
+        out(400, ['error' => $errs[0], 'errors' => $errs]);
+    }
+    q('INSERT INTO feedback (user_id, category, title, body, created_at) VALUES (?, ?, ?, ?, ?)', [$uid, $cat, $title, $body, now_utc()]);
+    out(200, ['ok' => true, 'items' => fb_list_json($uid)]);
 }
 if ($a === 'logout' && $method === 'POST') {
     $h = $_SERVER['HTTP_AUTHORIZATION'] ?? '';

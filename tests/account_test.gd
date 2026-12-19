@@ -21,4 +21,6 @@ func _ready() -> void:
 	Game.profile["title"] = "neuling"
 	await Account.sync()
 	print("ACC after sync title=", Game.profile["title"], " banner_id=", Game.profile["banner_id"])
+	var fb: Dictionary = await Account.feedback_list()
+	print("ACC feedback=", fb.get("items", fb).size() if fb.has("items") else fb)
 	get_tree().quit()

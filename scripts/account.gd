@@ -9,7 +9,7 @@ signal changed(msg: String, ok: bool)   # für Hinweise im Menü
 const API_DEFAULT := "https://kurvenfieber.eu/api.php"
 const SITE_DEFAULT := "https://kurvenfieber.eu"
 const PATH := "user://account.cfg"
-const TIMEOUT := 12.0
+const TIMEOUT := 20.0
 
 var token := ""
 var user_name := ""
@@ -51,6 +51,7 @@ func login(login_name: String, password: String) -> void:
 		_fail(str(r.data.get("error", "Anmeldung fehlgeschlagen")) if r.data is Dictionary else "Anmeldung fehlgeschlagen")
 		return
 	token = str(r.data.get("token", ""))
+	last_error = ""
 	var p: Dictionary = r.data.get("profile", {})
 	user_name = str(p.get("name", ""))
 	alpha_status = str(p.get("alpha_status", ""))
@@ -143,6 +144,26 @@ func sync() -> void:
 		_expired()
 
 
+## Eigene Rückmeldungen holen: {"items": [...], "categories": {}} oder {"error"}
+func feedback_list() -> Dictionary:
+	if not logged_in():
+		return {"error": "Nicht angemeldet"}
+	var r := await _req("feedback", HTTPClient.METHOD_GET, "", true)
+	if r.code == 401:
+		_expired()
+	return r.data if r.code == 200 else {"error": str(r.data.get("error", "Keine Verbindung"))}
+
+
+## Neue Rückmeldung senden; {"ok", "items"} oder {"error"}
+func feedback_send(category: String, title: String, body: String) -> Dictionary:
+	if not logged_in():
+		return {"error": "Nicht angemeldet"}
+	var r := await _req("feedback", HTTPClient.METHOD_POST, JSON.stringify({"category": category, "title": title, "body": body}), true)
+	if r.code == 401:
+		_expired()
+	return r.data if r.code == 200 else {"error": str(r.data.get("error", "Senden fehlgeschlagen"))}
+
+
 # ---------------------------------------------------------------- intern
 func _apply(p: Dictionary) -> void:
 	if p.is_empty():
@@ -191,6 +212,7 @@ func _local_pic_sig() -> String:
 
 func _expired() -> void:
 	token = ""
+	last_error = "Anmeldung abgelaufen. Bitte neu anmelden."
 	_save()
 	changed.emit("Anmeldung abgelaufen. Bitte unter Einstellungen > Konto neu anmelden.", false)
 
@@ -204,7 +226,7 @@ func _fail(msg: String) -> void:
 func _req(action: String, method: int, body: Variant, auth: bool) -> Dictionary:
 	var bytes: PackedByteArray = body if body is PackedByteArray else str(body).to_utf8_buffer()
 	var r := await _req_raw(api() + "?a=" + action, method, bytes, auth)
-	var data: Variant = {}
+	var data: Variant = null
 	if r.body.size() > 0:
 		data = JSON.parse_string(r.body.get_string_from_utf8())
 	if not data is Dictionary:
@@ -215,15 +237,20 @@ func _req(action: String, method: int, body: Variant, auth: bool) -> Dictionary:
 func _req_raw(url: String, method: int, body: PackedByteArray, auth: bool) -> Dictionary:
 	var h := HTTPRequest.new()
 	h.timeout = TIMEOUT
+	h.use_threads = true   # unabhängig von der Bildrate (Ladeszenen, langsame PCs)
 	add_child(h)
 	var headers := PackedStringArray(["Content-Type: application/json", "User-Agent: Kurvenfieber"])
 	if auth:
 		headers.append("Authorization: Bearer " + token)
 	var err := h.request_raw(url, headers, method, body)
+	if OS.get_environment("KF_NETLOG") == "1":
+		print("ACCOUNT ", url, " err=", err)
 	if err != OK:
 		h.queue_free()
 		return {"code": 0, "body": PackedByteArray()}
 	var res: Array = await h.request_completed
+	if OS.get_environment("KF_NETLOG") == "1":
+		print("ACCOUNT done result=", res[0], " code=", res[1])
 	h.queue_free()
 	var ok: bool = int(res[0]) == HTTPRequest.RESULT_SUCCESS
 	return {"code": int(res[1]) if ok else 0, "body": res[3] if ok else PackedByteArray()}

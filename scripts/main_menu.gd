@@ -23,10 +23,13 @@ const PAGES := {
 	"pick": "res://scripts/menu/page_pick.gd",
 	"shop": "res://scripts/menu/page_shop.gd",
 	"settings": "res://scripts/menu/page_settings.gd",
+	"login": "res://scripts/menu/page_login.gd",
+	"feedback": "res://scripts/menu/page_feedback.gd",
 }
 const VERSION := "Closed Alpha · 0.8"
 
 var stage: MenuStage
+var _test_mode := false
 var thumbs: Thumbs
 var shade_l: TextureRect
 var shade_b: TextureRect
@@ -73,6 +76,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--menupage="):
 			test = a.split("=")[1]
+	_test_mode = test != "" and test != "login"
 	IntroScene.start_menu_music(get_tree())
 	if Game.menu_return == "story":   # zurück aus der Story-Szene: gleich die Kapitel
 		Game.menu_return = ""
@@ -300,7 +304,23 @@ func back_to(id: String) -> void:
 		_switch(b[0], b[1], -1)
 
 
+## Pflicht-Anmeldung (Dennis 19.12.): ohne Konto nur die Anmeldeseite.
+## Tests (--menupage) und KF_NOLOGIN=1 überspringen das.
+func login_needed() -> bool:
+	return not Account.logged_in() and not _test_mode and OS.get_environment("KF_NOLOGIN") != "1"
+
+
+## nach erfolgreicher Anmeldung ins Hauptmenü
+func enter_home() -> void:
+	stack.clear()
+	_switch("main", null, 1)
+
+
 func _switch(id: String, a, dir: int) -> void:
+	if id != "login" and login_needed():
+		stack.clear()
+		id = "login"
+		a = null
 	var old := cur
 	var p := page(id)
 	if old != null and old != p:
@@ -521,6 +541,10 @@ func _on_account(msg: String, ok: bool) -> void:
 	if msg != "":
 		toast(msg, MenuUI.GREEN if ok else MenuUI.RED)
 	refresh_top()
+	if login_needed() and cur != null and cur.pid != "login":
+		stack.clear()
+		_switch("login", null, -1)
+		return
 	if cur != null and cur.has_method("account_changed"):
 		cur.account_changed()
 
