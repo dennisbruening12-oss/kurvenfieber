@@ -30,6 +30,18 @@ func _ready() -> void:
 	e.ambient_light_color = Color(0.55, 0.6, 0.7)
 	e.ambient_light_energy = 0.7
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
+	# Spiegelungen aus einem Himmel (sonst sind Chrom-Lacke im Bild schwarz), Hintergrund bleibt durchsichtig
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color("6f8fb8")
+	sm.sky_horizon_color = Color("e8d8c8")
+	sm.ground_bottom_color = Color("2a2d33")
+	sm.ground_horizon_color = Color("8a8f96")
+	sky.sky_material = sm
+	e.sky = sky
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	e.glow_enabled = true
+	e.glow_intensity = 0.6
 	env.environment = e
 	w.add_child(env)
 	var key := DirectionalLight3D.new()
