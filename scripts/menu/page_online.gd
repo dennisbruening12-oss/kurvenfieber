@@ -6,6 +6,7 @@ const ALPHA_TXT := "STARTET NACH DER CLOSED ALPHA"
 
 var tiles: Array[MenuTile] = []
 var tour_badge: Label
+var party: HBoxContainer
 
 
 func build() -> void:
@@ -14,33 +15,11 @@ func build() -> void:
 	shot = "wide"
 	blur = true
 	show_car = false
-	# Party-Leiste
-	var party := MenuUI.hbox(12)
+	# Party-Leiste (Freunde per Fahrername einladen, bis 4)
+	party = MenuUI.hbox(12)
 	party.position = Vector2(96, 232)
 	add_child(party)
-	party.add_child(MenuUI.lbl("PARTY", 20, MenuUI.MUTED, "b"))
-	var me := PanelContainer.new()
-	me.add_theme_stylebox_override("panel", MenuUI.box(Color(MenuUI.ORANGE, 0.22), 24, 2, MenuUI.ORANGE, 6))
-	var mh := MenuUI.hbox(8)
-	me.add_child(mh)
-	var av := MenuUI.tex_rect(ProfilePages.my_avatar(), false)
-	av.custom_minimum_size = Vector2(34, 34)
-	mh.add_child(av)
-	mh.add_child(MenuUI.lbl(Game.player_name(), 20, MenuUI.TEXT, "b"))
-	mh.add_child(MenuUI.spacer(0, 6))
-	party.add_child(me)
-	for i in 3:
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(46, 46)
-		b.focus_mode = Control.FOCUS_NONE
-		MenuUI.flat_button(b)
-		b.add_theme_stylebox_override("normal", MenuUI.box(Color(1, 1, 1, 0.05), 23, 2, Color(1, 1, 1, 0.15), 0))
-		var g := MenuGlyph.make("plus", 26, MenuUI.MUTED)
-		g.position = Vector2(10, 10)
-		b.add_child(g)
-		b.pressed.connect(func() -> void: m.toast("Freunde einladen kommt nach der Closed Alpha. Bis dahin: Mit Freunden > Kurvenfieber-Server", MenuUI.BLUE))
-		party.add_child(b)
-	party.add_child(MenuUI.lbl("Freunde per Name einladen (bis 4)", 18, MenuUI.FAINT, "s"))
+	_party_bar()
 	# Spielerkarte rechts
 	var card := MenuUI.panel(22, 18)
 	card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -77,10 +56,9 @@ func build() -> void:
 		t.set_glyph(icon, Color(1, 1, 1, 0.92), 0.26)
 		if d[4] == "ranked":
 			t.add_badge("SOLO", MenuUI.ORANGE)
-		if d[4] == "friends":
+		if d[4] == "friends" or d[4] == "casual":
 			t.add_badge("JETZT SPIELBAR", MenuUI.GREEN)
-			t.add_badge("CLOSED ALPHA", MenuUI.ORANGE)
-		else:
+		elif d[4] == "ranked":
 			t.set_soon(ALPHA_TXT)
 		if d[4] == "tour":
 			t.add_badge(Game.RANKS[Game.tour_tier].to_upper() + "-TURNIER", Color(Game.RANK_COLS[Game.tour_tier]))
@@ -92,7 +70,7 @@ func build() -> void:
 		var key: String = d[4]
 		t.pressed.connect(func() -> void:
 			MenuUI.sfx(t, "ok")
-			if key != "friends":
+			if key == "ranked":
 				_alpha_note(key)
 				return
 			if key == "tour":
@@ -111,14 +89,97 @@ func build() -> void:
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dot.add_theme_stylebox_override("panel", MenuUI.box(MenuUI.ORANGE_HI, 6, 0, Color.TRANSPARENT, 0))
 	st.add_child(dot)
-	st.add_child(MenuUI.lbl("Closed Alpha: Online fährst du über \"Mit Freunden\" auf dem Kurvenfieber-Server. Casual, Ranked und Turniere starten danach.", 19, MenuUI.MUTED, "s"))
+	st.add_child(MenuUI.lbl("Closed Alpha: Casual und Mit Freunden laufen auf dem Kurvenfieber-Server. Testturniere am 27.12. um 18 und 20 Uhr. Ranked startet danach.", 19, MenuUI.MUTED, "s"))
 	add_child(st)
+
+
+func enter(_a) -> void:
+	_party_bar()
+
+
+func social_changed() -> void:
+	_party_bar()
+
+
+func _party_bar() -> void:
+	if party == null:
+		return
+	for c in party.get_children():
+		c.queue_free()
+	party.add_child(MenuUI.lbl("PARTY", 20, MenuUI.MUTED, "b"))
+	var members: Array = []
+	var p = Account.social.get("party")
+	if p is Dictionary:
+		members = p.get("members", [])
+	if members.is_empty():
+		members = [{"name": Game.player_name(), "online": true, "leader": true}]
+	for mem in members:
+		var me_chip := str(mem.get("name", "")) == Game.player_name()
+		var chip := PanelContainer.new()
+		var col := MenuUI.ORANGE if me_chip else (MenuUI.GREEN if bool(mem.get("online", false)) else Color(1, 1, 1, 0.25))
+		chip.add_theme_stylebox_override("panel", MenuUI.box(Color(col, 0.2), 24, 2, col, 6))
+		var mh := MenuUI.hbox(8)
+		chip.add_child(mh)
+		if me_chip:
+			var av := MenuUI.tex_rect(ProfilePages.my_avatar(), false)
+			av.custom_minimum_size = Vector2(34, 34)
+			mh.add_child(av)
+		mh.add_child(MenuUI.lbl(("★ " if bool(mem.get("leader", false)) and members.size() > 1 else "") + str(mem.get("name", "")), 20, MenuUI.TEXT, "b"))
+		mh.add_child(MenuUI.spacer(0, 6))
+		party.add_child(chip)
+	for i in maxi(0, 4 - members.size()):
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(46, 46)
+		b.focus_mode = Control.FOCUS_NONE
+		MenuUI.flat_button(b)
+		b.add_theme_stylebox_override("normal", MenuUI.box(Color(1, 1, 1, 0.05), 23, 2, Color(1, 1, 1, 0.15), 0))
+		var g := MenuGlyph.make("plus", 26, MenuUI.MUTED)
+		g.position = Vector2(10, 10)
+		b.add_child(g)
+		b.pressed.connect(_invite)
+		party.add_child(b)
+	if members.size() > 1:
+		party.add_child(MenuUI.lbl("Party: zusammen in Casual-Räume", 18, MenuUI.FAINT, "s"))
+	else:
+		party.add_child(MenuUI.lbl("Freunde per Fahrername einladen (bis 4)", 18, MenuUI.FAINT, "s"))
+
+
+func _invite() -> void:
+	MenuUI.sfx(self, "ok")
+	m.keyboard("", "FAHRERNAME DEINES FREUNDES", func(n: String) -> void:
+		if n == "":
+			return
+		var e: String = await Account.party("invite", n)
+		if e != "":
+			m.deny(e)
+		else:
+			m.toast("Einladung an %s geschickt" % n, MenuUI.GREEN), 20)
+
+
+func on_input(e: InputEvent) -> bool:
+	if is_alt(e):
+		_invite()
+		return true
+	if is_extra(e) and Account.in_party():
+		m.ask("Party verlassen?", "Du fährst dann wieder allein.", "VERLASSEN", func() -> void:
+			await Account.party("leave")
+			m.toast("Party verlassen"))
+		return true
+	return false
+
+
+func prompts() -> Array:
+	var p := [["ok", "Auswählen"], ["alt", "Einladen"]]
+	if Account.in_party():
+		p.append(["extra", "Party verlassen"])
+	p.append(["back", "Zurück"])
+	return p
 
 
 func _alpha_note(key: String) -> void:
 	var what: String = {"casual": "Casual-Matchmaking", "ranked": "Ranked", "tour": "Rennturniere"}.get(key, "Dieser Modus")
-	m.ask(what + " startet nach der Closed Alpha", "In der Closed Alpha fährst du online über \"Mit Freunden\": Lobby auf dem Kurvenfieber-Server öffnen oder beitreten. Ranked-Punkte, Turniere und Matchmaking schalten wir danach frei.", "ZU MIT FREUNDEN", func() -> void:
-		m.open("netlobby"), "OK")
+	m.ask(what + " startet nach der Closed Alpha", "In der Closed Alpha fährst du Casual (alle Modi) oder mit Freunden. Ranked-Punkte schalten wir danach frei.", "ZU CASUAL", func() -> void:
+		m.open("online_modes", "casual"), "OK")
 
 
 ## Turnierzeiten zeigt die Kachel erst nach der Closed Alpha wieder (PageTournament.next_info)

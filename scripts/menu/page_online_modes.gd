@@ -65,7 +65,13 @@ func enter(a) -> void:
 		var dd: Dictionary = d
 		t.pressed.connect(func() -> void:
 			MenuUI.sfx(t, "ok")
-			m.open("lobby", {"kind": kind, "mode": dd}))
+			if kind == "casual":
+				if not Account.party_leader():
+					m.deny("In der Party sucht der Party-Leiter das Rennen aus")
+					return
+				m.open("casual", {"mode": str(dd["id"])})
+			else:
+				m.open("lobby", {"kind": kind, "mode": dd}))
 		track_focus(t)
 		row.add_child(t)
 		tiles.append(t)
@@ -76,7 +82,7 @@ func enter(a) -> void:
 			ladder.add_child(MenuUI.badge(str(Game.RANKS[i]).to_upper(), Color(Game.RANK_COLS[i])))
 		info.text = "Ranked spielst du allein. Die ersten 5 Rennen sind Platzierungsrennen. Wer besser abschneidet als erwartet, gewinnt Punkte, sonst verliert er welche. Keine Bots: Die Suche wird nach und nach weiter."
 	else:
-		info.text = "Im Startraum läuft ein Timer. Danach füllen Bots die freien Plätze auf. Alle stimmen über die Strecke ab: zwei Karten oder eine zufällige andere. Bei Gleichstand entscheidet der Zufall."
+		info.text = "Läuft auf dem Kurvenfieber-Server, auch in der Closed Alpha. Im Startraum läuft ein Timer. Danach füllen Bots die freien Plätze auf. Alle stimmen über die Strecke ab: zwei Karten oder eine zufällige andere. Bei Gleichstand entscheidet der Zufall."
 
 
 func first_focus() -> Control:

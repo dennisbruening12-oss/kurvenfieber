@@ -226,6 +226,7 @@ func open_box(rng: RandomNumberGenerator, veh: int = -1) -> Dictionary:
 	if loot_boxes <= 0:
 		return {}
 	loot_boxes -= 1
+	stat_fact("boxes")
 	# kleine Chance auf ein Fahrzeug, solange noch welche fehlen (Story-Fahrzeug nicht)
 	var missing := []
 	for vi in Vehicles.LIST.size():
@@ -502,6 +503,7 @@ func reset_profile() -> void:
 	profile = PROFILE_DEFAULT.duplicate()
 	banners_owned = []
 	weekly = {}
+	stats = {}
 	if FileAccess.file_exists(AVATAR_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(AVATAR_PATH))
 	inventory = []
@@ -599,6 +601,75 @@ const NAV_OFF := 0.3
 
 func _process(dt: float) -> void:
 	_stick_nav(dt)
+	if not Net.dedicated:
+		stats["playtime"] = float(stats.get("playtime", 0.0)) + dt
+
+
+# ---------- Statistiken (Dennis 19.12.: sehr detailliert im Profil) ----------
+## stats = {playtime, modes: {key: {races, wins, podiums, place_sum, best, field_sum}},
+##          tracks: {id: {races, wins}}, vehicles: {id: races}, facts: {...}}
+const STAT_MODES := {"story": "Story", "single": "Einzelrennen (lokal)", "cup": "Cup (lokal)", "time": "Zeitrennen",
+	"casual_einzel": "Casual · Einzelrennen", "casual_gesamt": "Casual · Gesamtrennen", "casual_chaos": "Casual · Chaos",
+	"casual_cup": "Casual · Cup", "freunde": "Mit Freunden", "turnier": "Rennturniere", "ranked": "Ranked"}
+var stats := {}
+
+
+func _stat_dict(key: String) -> Dictionary:
+	if not stats.get(key) is Dictionary:
+		stats[key] = {}
+	return stats[key]
+
+
+## Nach jedem Rennen (offline und online) aufrufen
+func record_race(info: Dictionary) -> void:
+	var mk := str(info.get("mode", "single"))
+	var place := int(info.get("place", 0))
+	var field := int(info.get("field", 1))
+	var modes := _stat_dict("modes")
+	var m: Dictionary = modes.get(mk, {"races": 0, "wins": 0, "podiums": 0, "place_sum": 0, "best": 0, "field_sum": 0})
+	m["races"] = int(m["races"]) + 1
+	m["place_sum"] = int(m["place_sum"]) + place
+	m["field_sum"] = int(m.get("field_sum", 0)) + field
+	if place == 1 and field > 1:
+		m["wins"] = int(m["wins"]) + 1
+	if place <= 3 and field > 1:
+		m["podiums"] = int(m["podiums"]) + 1
+	if int(m["best"]) == 0 or place < int(m["best"]):
+		m["best"] = place
+	modes[mk] = m
+	var tracks := _stat_dict("tracks")
+	var tk := str(info.get("track", 0))
+	var tr: Dictionary = tracks.get(tk, {"races": 0, "wins": 0})
+	tr["races"] = int(tr["races"]) + 1
+	if place == 1 and field > 1:
+		tr["wins"] = int(tr["wins"]) + 1
+	tracks[tk] = tr
+	var vehs := _stat_dict("vehicles")
+	var vk := str(info.get("veh", vehicle))
+	vehs[vk] = int(vehs.get(vk, 0)) + 1
+	var f := _stat_dict("facts")
+	for k in ["overtakes", "hits", "stops", "falls", "credits", "laps"]:
+		f[k] = int(f.get(k, 0)) + int(info.get(k, 0))
+	f["km"] = float(f.get("km", 0.0)) + float(info.get("km", 0.0))
+	f["race_time"] = float(f.get("race_time", 0.0)) + float(info.get("time", 0.0))
+	if place == 1 and field > 1:
+		f["streak"] = int(f.get("streak", 0)) + 1
+		f["best_streak"] = maxi(int(f.get("best_streak", 0)), int(f["streak"]))
+	else:
+		f["streak"] = 0
+	if place == field and field > 1:
+		f["last_places"] = int(f.get("last_places", 0)) + 1
+	if int(info.get("start", 0)) > 0 and place == 1 and int(info.get("start", 0)) >= field and field > 1:
+		f["from_last_to_first"] = int(f.get("from_last_to_first", 0)) + 1
+	f["max_gain"] = maxi(int(f.get("max_gain", 0)), int(info.get("start", place)) - place)
+	save_settings()
+	if has_node("/root/Account"):
+		get_node("/root/Account").push_stats(stats)
+
+
+func stat_fact(key: String, plus: int = 1) -> void:
+	var f := _stat_dict("facts")
+	f[key] = int(f.get(key, 0)) + plus
 
 
 func _stick_nav(dt: float) -> void:
@@ -989,6 +1060,7 @@ func save_settings() -> void:
 	c.set_value("profile", "titles", titles_unlocked)
 	c.set_value("profile", "banners", banners_owned)
 	c.set_value("shop", "weekly", weekly)
+	c.set_value("profile", "stats", stats)
 	c.set_value("online", "tour_tier", tour_tier)
 	c.set_value("online", "last_ip", last_ip)
 	c.set_value("online", "server_addr", server_addr)
@@ -1048,6 +1120,7 @@ func load_settings() -> void:
 		titles_unlocked = c.get_value("profile", "titles", titles_unlocked)
 		banners_owned = c.get_value("profile", "banners", [])
 		weekly = c.get_value("shop", "weekly", {})
+		stats = c.get_value("profile", "stats", {})
 		tour_tier = clampi(int(c.get_value("online", "tour_tier", 0)), 0, RANKS.size() - 1)
 		last_ip = str(c.get_value("online", "last_ip", ""))
 		server_addr = str(c.get_value("online", "server_addr", ""))

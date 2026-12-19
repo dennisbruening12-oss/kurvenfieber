@@ -5,6 +5,7 @@ extends Node
 ## Freigeschaltete Banner/Titel kommen immer vom Spiel (die Homepage zeigt nur zur Auswahl an).
 
 signal changed(msg: String, ok: bool)   # für Hinweise im Menü
+signal social_changed                   # Party/Einladungen neu (alle paar Sekunden)
 
 const API_DEFAULT := "https://kurvenfieber.eu/api.php"
 const SITE_DEFAULT := "https://kurvenfieber.eu"
@@ -19,6 +20,11 @@ var pic_sent := ""        # MD5 des zuletzt abgeglichenen Bildes ("" = keins)
 var pic_url := ""         # zuletzt vom Server geholte Bildadresse
 var busy := false
 var last_error := ""
+## Party und Einladungen vom Server: {"party": {...} oder null, "invites": [{id, from}]}
+var social := {"party": null, "invites": []}
+var _presence_t := 0.0
+var _presence_busy := false
+const PRESENCE_EVERY := 4.0
 
 
 func _ready() -> void:
@@ -162,6 +168,69 @@ func feedback_send(category: String, title: String, body: String) -> Dictionary:
 	if r.code == 401:
 		_expired()
 	return r.data if r.code == 200 else {"error": str(r.data.get("error", "Senden fehlgeschlagen"))}
+
+
+# ---------------------------------------------------------------- Party und Matchmaking
+func _process(dt: float) -> void:
+	if not logged_in() or Net.dedicated:
+		return
+	_presence_t -= dt
+	if _presence_t <= 0.0 and not _presence_busy:
+		_presence_t = PRESENCE_EVERY
+		_presence()
+
+
+func _presence() -> void:
+	_presence_busy = true
+	var st := "race" if Game.session.size() > 0 else "menu"
+	var r := await _req("presence", HTTPClient.METHOD_POST, JSON.stringify({"state": st}), true)
+	_presence_busy = false
+	if r.code == 200:
+		_set_social(r.data)
+	elif r.code == 401:
+		_expired()
+
+
+func _set_social(d: Dictionary) -> void:
+	var old := JSON.stringify(social)
+	social = {"party": d.get("party", null), "invites": d.get("invites", [])}
+	if JSON.stringify(social) != old:
+		social_changed.emit()
+
+
+func in_party() -> bool:
+	return social.get("party") is Dictionary
+
+
+func party_leader() -> bool:
+	return not in_party() or bool(social["party"].get("leader", false))
+
+
+## Party-Aktion: invite (name), accept/decline (id), leave. Gibt Fehlertext oder "" zurück.
+func party(action: String, arg: Variant = null) -> String:
+	var body := {"do": action}
+	if action == "invite":
+		body["name"] = str(arg)
+	elif action in ["accept", "decline"]:
+		body["id"] = int(arg)
+	var r := await _req("party", HTTPClient.METHOD_POST, JSON.stringify(body), true)
+	if r.code == 200:
+		_set_social(r.data)
+		return ""
+	return str(r.data.get("error", "Fehler"))
+
+
+## Casual-Raum suchen; {"port"} oder {"error"}
+func matchmake(mode: String, exclude: Array = []) -> Dictionary:
+	var r := await _req("matchmake", HTTPClient.METHOD_POST, JSON.stringify({"mode": mode, "exclude": exclude}), true)
+	if r.code == 200:
+		return r.data
+	return {"error": str(r.data.get("error", "Keine Verbindung"))}
+
+
+func push_stats(st: Dictionary) -> void:
+	if logged_in():
+		_req("stats", HTTPClient.METHOD_POST, JSON.stringify({"stats": st}), true)
 
 
 # ---------------------------------------------------------------- intern

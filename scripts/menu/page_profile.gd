@@ -68,11 +68,11 @@ func build() -> void:
 	row.position = Vector2(92, 546)
 	add_child(row)
 	for d in [["avatar", "BILD", "Symbol oder eigenes Bild", "person"], ["banner", "BANNER", "%d besondere Banner" % Banners.LIST.size(), "flag"],
-			["title", "TITEL", "Freigespielte Titel", "trophy"], ["name", "NAME", "Spielername ändern", "keyboard"]]:
-		var t := MenuTile.make(Vector2(246, 200), d[1], d[2], MenuUI.ORANGE)
+			["title", "TITEL", "Freigespielte Titel", "trophy"], ["name", "NAME", "Spielername ändern", "keyboard"], ["stats", "STATISTIK", "Alles über deine Rennen", "ranked"]]:
+		var t := MenuTile.make(Vector2(200, 200), d[1], d[2], MenuUI.ORANGE if d[0] != "stats" else MenuUI.BLUE)
 		t.set_bg(Color("101721"))
 		t.set_glyph(d[3], Color(1, 1, 1, 0.16), 0.55)
-		t.title_l.add_theme_font_size_override("font_size", 34)
+		t.title_l.add_theme_font_size_override("font_size", 30)
 		var key: String = d[0]
 		t.pressed.connect(func() -> void: _pick(key))
 		track_focus(t)
@@ -152,6 +152,9 @@ func _stats() -> void:
 
 func _pick(key: String) -> void:
 	MenuUI.sfx(self, "ok")
+	if key == "stats":
+		m.open("stats")
+		return
 	if key == "name":
 		m.keyboard(str(Game.profile.get("name", "")), "DEIN NAME" + (" (GILT AUCH AUF KURVENFIEBER.EU)" if Account.logged_in() else ""), func(t: String) -> void:
 			Game.profile["name"] = t.strip_edges().left(20)

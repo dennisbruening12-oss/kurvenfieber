@@ -716,6 +716,7 @@ func _physics_process(delta: float) -> void:
 			rnet.client_tick(delta)
 			if state == "race" or state == "count":
 				_client_env(delta)
+			_track_overtakes(delta)
 			if rnet.host_silent() and me.msg_t <= 0.0:
 				_on_net_lost("Keine Verbindung zum Host")
 		return
@@ -734,7 +735,41 @@ func _physics_process(delta: float) -> void:
 # =====================================================================
 #  Simulation
 # =====================================================================
+var _ov_t := 0.0
+var _ov_rank := -1
+var overtakes := 0
+var start_place := 0
+
+
+## Statistik: eigene Überholungen (Platzgewinne im Rennen)
+func _track_overtakes(dt: float) -> void:
+	if state != "race" or phase != "race" or me == null or me.done:
+		_ov_rank = -1 if state != "race" else _ov_rank
+		return
+	_ov_t -= dt
+	if _ov_t > 0.0:
+		return
+	_ov_t = 0.5
+	var r := rank_order().find(me) + 1
+	if _ov_rank < 0:
+		start_place = r if start_place == 0 else start_place
+	elif r < _ov_rank:
+		overtakes += _ov_rank - r
+	_ov_rank = r
+
+
+## Statistik nach dem Rennen
+func _record_stats(order: Array, mode_key: String) -> void:
+	if Game.autotest > 0.0 or me == null:
+		return
+	var place: int = order.find(me.i) + 1
+	Game.record_race({"mode": mode_key, "place": place, "field": order.size(), "track": track_id, "veh": Game.vehicle,
+		"overtakes": overtakes, "hits": me.hits_dealt, "stops": me.stops, "falls": me.falls, "credits": Game.last_credits,
+		"laps": mini(me.lap, laps), "km": mini(me.lap, laps) * T.L / 1000.0, "time": me.ftime if me.done else t, "start": start_place})
+
+
 func step(dt: float) -> void:
+	_track_overtakes(dt)
 	if OS.get_environment("DBGK") != "" and fmod(t, 1.0) < dt:
 		for k in karts:
 			if k.nick == OS.get_environment("DBGK") or (OS.get_environment("DBGK") == "*" and k.path.kind == "abkuerzung" and absf(k.sp) < 3.0):
@@ -892,6 +927,7 @@ func step(dt: float) -> void:
 					Game.add_reward("credits", str(Game.last_credits), "+%d Credits" % Game.last_credits)
 					# Loot-Box fürs Podest, Titel für Erfolge
 					var myp: int = order.find(0) + 1
+					_record_stats(order, Game.mode)
 					if myp <= 3 and order.size() > 1:
 						Game.loot_boxes += 1
 						Game.add_reward("box", "", "Loot-Box für Platz %d" % myp)
@@ -3703,7 +3739,7 @@ func _online_finish(order: Array) -> void:
 	final_order = order
 	state = "done"
 	if Net.dedicated:
-		Net.race_finished()   # Server: keine Belohnung, keine Siegerehrung, zurück in die Lobby
+		Net.race_finished(order)   # Server: keine Belohnung, keine Siegerehrung, zurück in die Lobby
 		return
 	Game.rewards.clear()
 	var myp: int = order.find(me.i) + 1
@@ -3713,6 +3749,8 @@ func _online_finish(order: Array) -> void:
 	if myp <= 3 and order.size() > 1:
 		Game.loot_boxes += 1
 		Game.add_reward("box", "", "Loot-Box für Platz %d" % myp)
+	var rk := str(Net.settings.get("_room", ""))
+	_record_stats(order, ("casual_" + str(Net.settings.get("mode", "einzel"))) if rk == "casual" else ("turnier" if rk == "tour" else "freunde"))
 	Game.save_settings()
 	hud.show_results()
 

@@ -497,7 +497,7 @@ func leave_online() -> void:
 ## Online: zurück in die Lobby (Verbindung bleibt)
 func to_lobby() -> void:
 	Game.session = {}
-	Game.menu_return = "netlobby"
+	Game.menu_return = "casual" if str(Net.settings.get("_room", "")) == "casual" else "netlobby"
 	Net.update_me({"ready": false})
 	to_menu()
 

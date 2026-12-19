@@ -95,6 +95,46 @@ if ($cmd === 'tabellen') {
             updated_at DATETIME NOT NULL,
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )$tail",
+        "CREATE TABLE IF NOT EXISTS presence (
+            user_id $fk NOT NULL PRIMARY KEY,
+            last_seen DATETIME NOT NULL,
+            state VARCHAR(16) NOT NULL DEFAULT '',
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )$tail",
+        "CREATE TABLE IF NOT EXISTS parties (
+            id $id,
+            leader_id $fk NOT NULL,
+            created_at DATETIME NOT NULL,
+            go_port INT NOT NULL DEFAULT 0,
+            go_mode VARCHAR(16) NOT NULL DEFAULT '',
+            go_ts INT NOT NULL DEFAULT 0
+        )$tail",
+        "CREATE TABLE IF NOT EXISTS party_members (
+            party_id $fk NOT NULL,
+            user_id $fk NOT NULL PRIMARY KEY,
+            joined_at DATETIME NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )$tail",
+        "CREATE TABLE IF NOT EXISTS party_invites (
+            id $id,
+            party_id $fk NOT NULL,
+            from_id $fk NOT NULL,
+            to_id $fk NOT NULL,
+            created_at DATETIME NOT NULL
+        )$tail",
+        "CREATE TABLE IF NOT EXISTS room_reservations (
+            id $id,
+            port INT NOT NULL,
+            mode VARCHAR(16) NOT NULL,
+            size INT NOT NULL,
+            until_ts INT NOT NULL
+        )$tail",
+        "CREATE TABLE IF NOT EXISTS game_stats (
+            user_id $fk NOT NULL PRIMARY KEY,
+            data TEXT,
+            updated_at DATETIME NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )$tail",
         "CREATE TABLE IF NOT EXISTS attempts (
             id $id,
             ip VARCHAR(45) NOT NULL,

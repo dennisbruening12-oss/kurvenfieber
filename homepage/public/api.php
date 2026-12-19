@@ -7,9 +7,14 @@ declare(strict_types=1);
 //   POST api.php?a=avatar    Rohdaten des Bildes (PNG/JPG/WEBP), leer = Bild entfernen
 //   GET  api.php?a=feedback  -> {"items": [...], "categories": {key: name}}
 //   POST api.php?a=feedback  {category, title, body} -> {"ok"} oder {"errors"}
+//   POST api.php?a=presence  {state}            -> {"party", "invites"} (alle paar Sekunden)
+//   POST api.php?a=party     {do: invite|accept|decline|leave, name?, id?} -> {"party", "invites"} oder {"error"}
+//   POST api.php?a=matchmake {mode, exclude: [ports]} -> {"port"} (Party-Leiter: alle folgen)
+//   GET/POST api.php?a=stats  {stats}            -> Statistiken speichern/holen
 //   POST api.php?a=logout
 require __DIR__ . '/../app/bootstrap.php';
 require __DIR__ . '/../app/game_profile.php';
+require __DIR__ . '/../app/social.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -93,6 +98,74 @@ if ($a === 'feedback' && $method === 'POST') {
     }
     q('INSERT INTO feedback (user_id, category, title, body, created_at) VALUES (?, ?, ?, ?, ?)', [$uid, $cat, $title, $body, now_utc()]);
     out(200, ['ok' => true, 'items' => fb_list_json($uid)]);
+}
+if ($a === 'presence' && $method === 'POST') {
+    $in = json_decode((string)file_get_contents('php://input'), true) ?: [];
+    presence_touch($uid, (string)($in['state'] ?? 'menu'));
+    out(200, social_json($uid));
+}
+if ($a === 'party' && $method === 'POST') {
+    $in = json_decode((string)file_get_contents('php://input'), true) ?: [];
+    $do = (string)($in['do'] ?? '');
+    $err = null;
+    if ($do === 'invite') {
+        $err = party_invite($uid, (string)($in['name'] ?? ''));
+    } elseif ($do === 'accept' || $do === 'decline') {
+        $err = party_answer($uid, (int)($in['id'] ?? 0), $do === 'accept');
+    } elseif ($do === 'leave') {
+        party_leave($uid);
+    } else {
+        $err = 'Unbekannt.';
+    }
+    if ($err) {
+        out(400, ['error' => $err]);
+    }
+    out(200, social_json($uid));
+}
+if ($a === 'matchmake' && $method === 'POST') {
+    $in = json_decode((string)file_get_contents('php://input'), true) ?: [];
+    $mode = (string)($in['mode'] ?? '');
+    if (!in_array($mode, ['einzel', 'gesamt', 'chaos', 'cup'], true)) {
+        out(400, ['error' => 'Unbekannter Modus.']);
+    }
+    $p = party_of($uid);
+    $size = 1;
+    if ($p) {
+        if ((int)$p['leader_id'] !== $uid) {
+            out(400, ['error' => 'Nur der Party-Leiter sucht ein Rennen.']);
+        }
+        foreach (party_members((int)$p['id']) as $m) {
+            if ((int)$m['id'] !== $uid && is_online((int)$m['id'])) {
+                $size++;
+            }
+        }
+    }
+    $ex = array_values(array_filter(array_map('intval', (array)($in['exclude'] ?? []))));
+    $port = matchmake($mode, $size, $ex);
+    if ($port === null) {
+        out(503, ['error' => 'Gerade sind alle Räume belegt. Bitte gleich nochmal versuchen.']);
+    }
+    if ($p) {
+        q('UPDATE parties SET go_port = ?, go_mode = ?, go_ts = ? WHERE id = ?', [$port, $mode, time(), $p['id']]);
+    }
+    out(200, ['port' => $port]);
+}
+if ($a === 'stats') {
+    if ($method === 'POST') {
+        $in = json_decode((string)file_get_contents('php://input'), true) ?: [];
+        $data = json_encode($in['stats'] ?? [], JSON_UNESCAPED_UNICODE);
+        if (strlen((string)$data) > 60000) {
+            out(400, ['error' => 'Zu groß.']);
+        }
+        if (q('SELECT 1 FROM game_stats WHERE user_id = ?', [$uid])->fetch()) {
+            q('UPDATE game_stats SET data = ?, updated_at = ? WHERE user_id = ?', [$data, now_utc(), $uid]);
+        } else {
+            q('INSERT INTO game_stats (user_id, data, updated_at) VALUES (?, ?, ?)', [$uid, $data, now_utc()]);
+        }
+        out(200, ['ok' => true]);
+    }
+    $r = q('SELECT data FROM game_stats WHERE user_id = ?', [$uid])->fetch();
+    out(200, ['stats' => $r ? json_decode((string)$r['data'], true) : new stdClass()]);
 }
 if ($a === 'logout' && $method === 'POST') {
     $h = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
