@@ -83,7 +83,9 @@ var tour_tier := 0       # Stufe des nächsten Turniers (0 = Bronze)
 const BANNERS := ["f5c518", "e5482f", "2fbf71", "3d8bfd", "a35bff", "ff6fae", "1fd1c1", "f08a24"]
 
 
-var inventory: Array = Skins.START_OWNED.duplicate()
+## Skin-Sammlung pro Fahrzeug (19.12.): Einträge "<Fahrzeug>/<Skin-ID>", "*/<ID>" gilt für alle Fahrzeuge.
+## Die Start-Skins (Skins.START_OWNED) hat jedes Fahrzeug immer.
+var inventory: Array = []
 var equipped: Dictionary = Skins.START_EQUIPPED.duplicate()
 var loot_boxes := 1
 var titles_unlocked: Array = ["neuling"]
@@ -146,14 +148,45 @@ func skins_for(i: int) -> Dictionary:
 	if not equipped_by.has(key):
 		var d: Dictionary = Skins.START_EQUIPPED.duplicate()
 		var want: String = {1: "lack_rot", 2: "lack_blau"}.get(i, "lack_gelb")
-		if inventory.has(want):
+		if owns_skin(want, i):
 			d["lack"] = want
 		equipped_by[key] = d
 	var e: Dictionary = equipped_by[key]
 	for kk in Skins.START_EQUIPPED:
-		if not inventory.has(str(e.get(kk, ""))):
+		if not owns_skin(str(e.get(kk, "")), i):
 			e[kk] = Skins.START_EQUIPPED[kk]
 	return e
+
+
+func skin_key(id: String, veh: int) -> String:
+	return "%d/%s" % [veh, id]
+
+
+## Besitzt man den Skin für dieses Fahrzeug? (veh < 0 = aktives Fahrzeug)
+func owns_skin(id: String, veh: int = -1) -> bool:
+	if veh < 0:
+		veh = vehicle
+	return Skins.START_OWNED.has(id) or inventory.has(skin_key(id, veh)) or inventory.has("*/" + id)
+
+
+## Skin für ein Fahrzeug freischalten (veh = -2: für alle Fahrzeuge)
+func grant_skin(id: String, veh: int = -1) -> bool:
+	if veh == -1:
+		veh = vehicle
+	var key := "*/" + id if veh == -2 else skin_key(id, veh)
+	if Skins.get_skin(id).is_empty() or inventory.has(key) or (veh >= 0 and owns_skin(id, veh)):
+		return false
+	inventory.append(key)
+	return true
+
+
+## Skin-IDs, die ein Fahrzeug besitzt
+func owned_ids(veh: int = -1) -> Array:
+	var out := []
+	for id in Skins.LIST:
+		if owns_skin(id, veh):
+			out.append(id)
+	return out
 
 
 func set_vehicle(i: int) -> void:
@@ -166,11 +199,13 @@ func sync_equipped() -> void:
 	paint = Skins.color_of(equipped["lack"])   # Farbe hängt am Lack-Skin
 
 
-func equip(id: String) -> void:
+func equip(id: String, veh: int = -1) -> void:
+	if veh < 0:
+		veh = vehicle
 	var sk := Skins.get_skin(id)
-	if sk.is_empty() or not inventory.has(id):
+	if sk.is_empty() or not owns_skin(id, veh):
 		return
-	skins_for(vehicle)[sk["kind"]] = id
+	skins_for(veh)[sk["kind"]] = id
 	sync_equipped()
 	save_settings()
 
@@ -179,8 +214,10 @@ func add_reward(kind: String, id: String, text: String) -> void:
 	rewards.append({"kind": kind, "id": id, "text": text})
 
 
-## Loot-Box öffnen: Ergebnis {id, rarity, neu, credits}
-func open_box(rng: RandomNumberGenerator) -> Dictionary:
+## Loot-Box öffnen (Skin für das Fahrzeug veh, Standard: aktives): Ergebnis {id, rarity, neu, credits, for_veh}
+func open_box(rng: RandomNumberGenerator, veh: int = -1) -> Dictionary:
+	if veh < 0:
+		veh = vehicle
 	if loot_boxes <= 0:
 		return {}
 	loot_boxes -= 1
@@ -193,10 +230,11 @@ func open_box(rng: RandomNumberGenerator) -> Dictionary:
 		var vi: int = missing[rng.randi() % missing.size()]
 		unlock_vehicle(vi)
 		return {"id": "veh_%d" % vi, "veh": vi, "rarity": 3, "neu": true, "credits": 0}
-	var res := Skins.roll(inventory, rng)
+	var res := Skins.roll(owned_ids(veh), rng)
 	res["credits"] = 0
+	res["for_veh"] = veh
 	if res["neu"]:
-		inventory.append(res["id"])
+		grant_skin(res["id"], veh)
 	else:
 		res["credits"] = Skins.DUPLICATE_CREDITS[res["rarity"]]
 		credits += res["credits"]
@@ -211,12 +249,12 @@ func skin_price(id: String) -> int:
 	return SKIN_PRICES[clampi(int(sk.get("rarity", 0)), 0, 3)]
 
 
-func buy_skin(id: String) -> bool:
+func buy_skin(id: String, veh: int = -1) -> bool:
 	var p := skin_price(id)
-	if p <= 0 or inventory.has(id) or credits < p:
+	if p <= 0 or owns_skin(id, veh) or credits < p:
 		return false
 	credits -= p
-	inventory.append(id)
+	grant_skin(id, veh)
 	save_settings()
 	return true
 
@@ -245,6 +283,31 @@ func unlock_title(key: String) -> bool:
 	titles_unlocked.append(key)
 	save_settings()
 	return true
+
+
+## Spielstand zurücksetzen wie bei einem neuen Spieler (Einstellungen, Steuerung, Grafik bleiben)
+func reset_profile() -> void:
+	vehicle = 0
+	best_times = {}
+	story_done = 0
+	story_ch = 0
+	story_open = 0
+	story_best = {}
+	story_bonus = []
+	story_won = false
+	story_prolog = false
+	cup_best = {}
+	credits = START_CREDITS
+	upgrades = {}
+	profile = {"name": "", "avatar": 0, "title": "neuling", "banner": "f5c518", "banner_style": 0}
+	inventory = []
+	equipped_by = {}
+	veh_owned = [0]
+	loot_boxes = 1
+	titles_unlocked = ["neuling"]
+	tour_tier = 0
+	sync_equipped()
+	save_settings()
 
 
 func player_name() -> String:
@@ -715,7 +778,7 @@ func save_settings() -> void:
 	c.set_value("settings", "gfx", gfx)
 	c.set_value("garage", "upgrades", upgrades)
 	c.set_value("profile", "data", profile)
-	c.set_value("profile", "inventory", inventory)
+	c.set_value("profile", "inventory_v2", inventory)
 	c.set_value("profile", "equipped_by", equipped_by)
 	c.set_value("garage", "owned", veh_owned)
 	c.set_value("profile", "boxes", loot_boxes)
@@ -766,7 +829,7 @@ func load_settings() -> void:
 		for k in profile:
 			if pr.has(k):
 				profile[k] = pr[k]
-		inventory = c.get_value("profile", "inventory", inventory)
+		inventory = c.get_value("profile", "inventory_v2", [])   # alte Sammlung (für alle Fahrzeuge) verfällt (Dennis 19.12.)
 		equipped_by = c.get_value("profile", "equipped_by", {})
 		if equipped_by.is_empty() and c.has_section_key("profile", "equipped"):
 			equipped_by[str(vehicle)] = c.get_value("profile", "equipped")   # alter Speicherstand: ein Satz für alle
@@ -781,9 +844,10 @@ func load_settings() -> void:
 		last_ip = str(c.get_value("online", "last_ip", ""))
 		server_addr = str(c.get_value("online", "server_addr", ""))
 		quali = bool(c.get_value("race", "quali", true))
-		for id in inventory.duplicate():
-			if Skins.get_skin(id).is_empty():
-				inventory.erase(id)
+		for key in inventory.duplicate():
+			var parts := str(key).split("/")
+			if parts.size() != 2 or Skins.get_skin(parts[1]).is_empty():
+				inventory.erase(key)
 		sync_equipped()
 		var w: String = c.get_value("race", "weather", "auto")
 		if w in ["auto", "tag", "abend", "nacht", "regen"]:

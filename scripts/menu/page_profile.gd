@@ -131,9 +131,12 @@ func _stats() -> void:
 	_stat("Loot-Boxen", str(Game.loot_boxes), MenuUI.ORANGE_HI)
 	_stat("Fahrzeuge", "%d / %d" % [Game.veh_owned.size(), Vehicles.LIST.size()])
 	var total := 0
-	for k in Skins.KINDS:
-		total += Skins.of_kind(k[0]).size()
-	_stat("Skins", "%d / %d" % [Game.inventory.size(), total])
+	var have := 0
+	for vi in Game.veh_owned:
+		for k in Skins.KINDS:
+			total += Skins.of_kind(k[0]).size()
+		have += Game.owned_ids(int(vi)).size()
+	_stat("Skins", "%d / %d" % [have, total])
 	_stat("Titel", "%d / %d" % [Game.titles_unlocked.size(), Game.TITLES.size()])
 	stats_box.add_child(MenuUI.spacer(6))
 	stats_box.add_child(section("Fortschritt"))

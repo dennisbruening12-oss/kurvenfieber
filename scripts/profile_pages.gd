@@ -212,7 +212,7 @@ func fill_skins(focus_id: String = "") -> void:
 		var all2 := Skins.of_kind(kv2[0])
 		var have2 := 0
 		for id2 in all2:
-			if Game.inventory.has(id2):
+			if Game.owns_skin(id2):
 				have2 += 1
 		var tb := Button.new()
 		tb.text = "%s %d/%d" % [str(kv2[1]).to_upper(), have2, all2.size()]
@@ -232,7 +232,7 @@ func fill_skins(focus_id: String = "") -> void:
 	var focus_b: Button = null
 	var kind: String = Skins.KINDS[skin_tab][0]
 	for id in Skins.of_kind(kind):
-		var owned: bool = Game.inventory.has(id)
+		var owned: bool = Game.owns_skin(id)
 		var sk: Dictionary = Skins.get_skin(id)
 		var eq: bool = Game.equipped.get(kind, "") == id
 		var tag := "AUSGERÜSTET" if eq else ("" if owned else "GESPERRT")
@@ -283,7 +283,7 @@ func _preview_skin(id: String) -> void:
 
 
 func _equip(id: String) -> void:
-	if not Game.inventory.has(id):
+	if not Game.owns_skin(id):
 		m._toast("Noch nicht freigeschaltet: aus Loot-Boxen ziehen")
 		return
 	Game.equip(id)

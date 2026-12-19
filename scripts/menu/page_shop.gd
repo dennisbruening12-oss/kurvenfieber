@@ -53,6 +53,8 @@ func on_input(e: InputEvent) -> bool:
 	if opening:
 		if can_close and (e.is_action_pressed("ui_accept") or e.is_action_pressed("ui_cancel")):
 			_close_reveal()
+		elif not can_close and reveal != null and won.get("neu", false) and e.is_action_pressed("ui_cancel"):
+			_reveal_pick(false)
 		return true
 	if is_lb(e) or is_rb(e):
 		tabs.set_idx(tabs.idx + (-1 if is_lb(e) else 1))
@@ -175,8 +177,8 @@ func _skins(focus_id: String) -> MenuTile:
 		if Game.skin_price(id) > 0:
 			ids.append(id)
 	ids.sort_custom(func(x, y) -> bool:
-		var ox: bool = Game.inventory.has(x)
-		var oy: bool = Game.inventory.has(y)
+		var ox: bool = Game.owns_skin(x)
+		var oy: bool = Game.owns_skin(y)
 		if ox != oy:
 			return oy
 		if Skins.rarity_of(x) != Skins.rarity_of(y):
@@ -202,7 +204,7 @@ func _vehicles(focus_id: String) -> MenuTile:
 func _skin_tile(id: String, sz: Vector2) -> MenuTile:
 	var sk := Skins.get_skin(id)
 	var rar := int(sk.get("rarity", 0))
-	var has: bool = Game.inventory.has(id)
+	var has: bool = Game.owns_skin(id)
 	var kind: String = sk.get("kind", "lack")
 	var t := MenuTile.make(sz, sk.get("name", id), str(Skins.RARITY_NAMES[rar]) + " · " + {"lack": "Lackierung", "reifen": "Reifen", "spur": "Boost-Spur"}.get(kind, ""), Skins.RARITY_COLS[rar])
 	t.set_bg(Color("0e141d"))
@@ -304,12 +306,11 @@ func _side_skin(id: String) -> void:
 	var kind: String = sk.get("kind", "lack")
 	side_box.add_child(MenuUI.lbl({"lack": "Lackierung", "reifen": "Reifen", "spur": "Boost-Spur"}.get(kind, ""), 21, MenuUI.MUTED, "s"))
 	side_box.add_child(MenuUI.spacer(6))
-	if Game.inventory.has(id):
+	if Game.owns_skin(id):
 		side_box.add_child(MenuUI.lbl("In deiner Sammlung. Anlegen in Garage → Skins.", 20, MenuUI.GREEN, "s"))
 	else:
 		side_box.add_child(MenuUI.credits_chip(Game.skin_price(id), 30))
-	if kind != "spur":
-		m.stage.show_vehicle(Game.vehicle, {kind: id})
+	m.stage.show_vehicle(Game.vehicle, {kind: id})
 
 
 func _side_veh(i: int) -> void:
@@ -345,7 +346,7 @@ func _buy_bundle() -> void:
 
 
 func _buy_skin(id: String) -> void:
-	if Game.inventory.has(id):
+	if Game.owns_skin(id):
 		m.deny("Hast du schon")
 		return
 	var p := Game.skin_price(id)
@@ -460,10 +461,30 @@ func _show_reveal() -> void:
 		info = "NEU IN DEINER SAMMLUNG"
 	else:
 		info = "SCHON VORHANDEN · +%s CREDITS" % MenuUI.num(int(won.get("credits", 0)))
+	if not won.has("veh") and won.get("neu", false):
+		info = "NEU FÜR " + str(Vehicles.LIST[int(won.get("for_veh", Game.vehicle))]["name"]).to_upper()
 	var b := MenuUI.badge(info, MenuUI.GREEN if won.get("neu", false) else MenuUI.GOLD)
 	var bc := CenterContainer.new()
 	bc.add_child(b)
 	v.add_child(bc)
+	# Neu gewonnen: wählen, ob nur ins Inventar oder gleich anlegen (Dennis 19.12.)
+	var choice: MenuEntry = null
+	if won.get("neu", false):
+		v.add_child(MenuUI.spacer(18))
+		var hc := CenterContainer.new()
+		var h := MenuUI.hbox(18)
+		hc.add_child(h)
+		v.add_child(hc)
+		var eq_txt := "JETZT FAHREN" if won.has("veh") else "INVENTAR + ANLEGEN"
+		var inv_txt := "IN DIE GARAGE" if won.has("veh") else "NUR INS INVENTAR"
+		choice = MenuEntry.make(1, eq_txt, "", "", 400, 70)
+		choice.idx = 0
+		var only := MenuEntry.make(2, inv_txt, "", "", 400, 70)
+		only.idx = 0
+		h.add_child(choice)
+		h.add_child(only)
+		choice.pressed.connect(func() -> void: _reveal_pick(true))
+		only.pressed.connect(func() -> void: _reveal_pick(false))
 	reveal.modulate.a = 0.0
 	v.scale = Vector2(0.9, 0.9)
 	v.pivot_offset = Vector2(600, 120)
@@ -471,9 +492,31 @@ func _show_reveal() -> void:
 	tw.tween_property(reveal, "modulate:a", 1.0, 0.3)
 	tw.tween_property(v, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	MenuUI.sweep(nl, 1.0)
+	if choice != null:
+		m.set_prompts([["ok", "Auswählen"], ["back", "Nur Inventar"]])
+		await get_tree().create_timer(0.5).timeout
+		if is_instance_valid(choice):
+			choice.grab_focus()
+		return
 	m.set_prompts([["ok", "Weiter"]])
 	await get_tree().create_timer(0.6).timeout
 	can_close = true
+
+
+func _reveal_pick(equip: bool) -> void:
+	if not opening:
+		return
+	if equip:
+		if won.has("veh"):
+			Game.set_vehicle(int(won["veh"]))
+			Game.save_settings()
+			m.toast("%s ist jetzt dein Fahrzeug" % Vehicles.LIST[int(won["veh"])]["name"], MenuUI.GREEN)
+		else:
+			Game.equip(str(won["id"]), int(won.get("for_veh", Game.vehicle)))
+			m.toast("Angelegt", MenuUI.GREEN)
+	else:
+		m.toast("Ins Inventar gelegt")
+	_close_reveal()
 
 
 func _close_reveal() -> void:
@@ -498,5 +541,7 @@ func back() -> bool:
 	if opening:
 		if can_close:
 			_close_reveal()
+		elif reveal != null and won.get("neu", false):
+			_reveal_pick(false)
 		return true
 	return false

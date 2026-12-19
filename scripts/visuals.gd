@@ -521,12 +521,10 @@ static func style_flame(flame: MeshInstance3D, spur_id: String) -> void:
 		return
 	var c := Color(str(sp.get("color", "ffb347")))
 	var c2 := Color(str(sp.get("color2", sp.get("color", "ffb347"))))
-	var fm := StandardMaterial3D.new()
-	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.albedo_color = c.lightened(0.25)
-	fm.emission_enabled = true
-	fm.emission = c
-	fm.emission_energy_multiplier = 3.0
+	var fm := ShaderMaterial.new()
+	fm.shader = load("res://shaders/boost_flame.gdshader")
+	fm.set_shader_parameter("c1", c)
+	fm.set_shader_parameter("c2", c2.lerp(Color.WHITE, 0.55))
 	flame.material_override = fm
 	var trail := CPUParticles3D.new()
 	trail.name = "BoostSpur"

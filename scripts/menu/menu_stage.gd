@@ -14,6 +14,7 @@ const SHOTS := {
 	"skins": {"pos": Vector3(1.0, 1.4, 6.1), "look": Vector3(-1.9, 0.5, 0.0), "fov": 38.0},
 	"wide": {"pos": Vector3(0.0, 2.9, 10.5), "look": Vector3(0.0, 2.8, -10.0), "fov": 48.0},
 	"select": {"pos": Vector3(-2.0, 2.2, 9.5), "look": Vector3(1.0, 1.4, -6.0), "fov": 46.0},
+	"spur": {"pos": Vector3(4.2, 1.8, 7.8), "look": Vector3(-2.6, 0.8, 0.9), "fov": 40.0},
 	"box": {"pos": Vector3(2.4, 1.7, 4.4), "look": Vector3(-0.2, 0.75, 0.0), "fov": 40.0},
 	"wall": {"pos": Vector3(-6.5, 2.2, 3.5), "look": Vector3(-15.0, 1.6, -5.0), "fov": 60.0},
 	"wall2": {"pos": Vector3(2.0, 3.0, 10.0), "look": Vector3(-6.0, 1.8, -8.0), "fov": 60.0},
@@ -39,6 +40,7 @@ var blur_to := 0.0
 var t := 0.0
 var shown_veh := -1
 var shown_key := ""
+var boost_flame: MeshInstance3D   # Boost-Flamme in der Vorschau (nur wenn eine Spur gezeigt wird)
 var accent := MenuUI.ORANGE
 var lift_h := 0.0
 var lift_to := 0.0
@@ -615,7 +617,7 @@ func _dust() -> void:
 func show_vehicle(i: int, preview: Dictionary = {}, force: bool = false) -> void:
 	var skin: Dictionary = Game.skins_for(i).duplicate()
 	skin.merge(preview, true)
-	var key := "%d|%s|%s|%s" % [i, skin.get("lack", ""), skin.get("reifen", ""), skin.get("spur", "")]
+	var key := "%d|%s|%s|%s|%s" % [i, skin.get("lack", ""), skin.get("reifen", ""), skin.get("spur", ""), preview.has("spur")]
 	if key == shown_key and not force:
 		return
 	shown_key = key
@@ -634,10 +636,36 @@ func show_vehicle(i: int, preview: Dictionary = {}, force: bool = false) -> void
 	car_body.position.y = 0.25
 	var tw := create_tween()
 	tw.tween_property(car_body, "position:y", 0.0, 0.35).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	if preview.has("spur"):
+		_add_boost(str(skin.get("spur", "spur_standard")))
 	var rc := Skins.rarity_col(str(skin.get("lack", "lack_gelb")))
 	if Skins.rarity_of(str(skin.get("lack", ""))) == 0:
 		rc = MenuUI.ORANGE
 	set_accent(rc)
+
+
+## Boost-Flamme mit Spur am Heck (Vorschau der Boost-Spur, Dennis 19.12.)
+func _add_boost(spur_id: String) -> void:
+	var lo := 0.0
+	var hy := 0.45
+	var first := true
+	for n in car_body.find_children("*", "VisualInstance3D", true, false):
+		var vi := n as VisualInstance3D
+		var bb: AABB = car_body.global_transform.affine_inverse() * vi.global_transform * vi.get_aabb()
+		if first or bb.position.x < lo:
+			lo = bb.position.x
+			hy = bb.position.y + bb.size.y * 0.3
+		first = false
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.0
+	cyl.bottom_radius = 0.32
+	cyl.height = 1.2
+	boost_flame = MeshInstance3D.new()
+	boost_flame.mesh = cyl
+	boost_flame.rotation.z = PI / 2.0
+	boost_flame.position = Vector3((lo if not first else -2.0) - 0.5, clampf(hy, 0.3, 0.7), 0.0)
+	car_body.add_child(boost_flame)
+	Visuals.style_flame(boost_flame, spur_id)
 
 
 # =====================================================================
@@ -710,7 +738,8 @@ func go(name: String, blur_on: bool = false) -> void:
 ## sofort springen (Tests)
 func snap(name: String) -> void:
 	go(name)
-	var s: Dictionary = SHOTS[shot]
+	var boosting := is_instance_valid(boost_flame) and boost_flame.is_inside_tree()
+	var s: Dictionary = SHOTS["spur" if boosting and shot in ["skins", "side", "garage"] else shot]
 	cur_pos = s["pos"]
 	cur_look = s["look"]
 	cur_fov = s["fov"]
@@ -732,7 +761,13 @@ func flash() -> void:
 func _process(dt: float) -> void:
 	t += dt
 	# Drehteller
-	plate.rotation.y += (spin + manual) * dt
+	if is_instance_valid(boost_flame) and boost_flame.is_inside_tree() and absf(manual) < 0.01:
+		# Boost-Spur-Vorschau: Heck schräg zur Kamera drehen und dort halten
+		var d := cur_pos - plate.global_position
+		var want := atan2(d.z, -d.x) - car_pivot.rotation.y + 0.55
+		plate.rotation.y = lerp_angle(plate.rotation.y, want, 1.0 - exp(-3.0 * dt))
+	else:
+		plate.rotation.y += (spin + manual) * dt
 	# LED-Ring folgt der Akzentfarbe, pulsiert leicht
 	var ac := ring_mat.emission.lerp(accent, 1.0 - exp(-3.0 * dt))
 	ring_mat.emission = ac
@@ -740,8 +775,11 @@ func _process(dt: float) -> void:
 	for i in led_mats.size():
 		led_mats[i].emission_energy_multiplier = 0.6 + 2.4 * pow(0.5 + 0.5 * sin(t * 2.2 - i * 0.52), 4.0)
 	ring2_mat.emission_energy_multiplier = 1.8 + 0.8 * sin(t * 1.3)
+	if is_instance_valid(boost_flame) and boost_flame.is_inside_tree():
+		boost_flame.scale = Vector3.ONE * (0.85 + 0.25 * sin(t * 37.0) + 0.15 * sin(t * 23.0))
 	# Kamera weich zum Ziel
-	var s: Dictionary = SHOTS[shot]
+	var boosting := is_instance_valid(boost_flame) and boost_flame.is_inside_tree()
+	var s: Dictionary = SHOTS["spur" if boosting and shot in ["skins", "side", "garage"] else shot]
 	var k := 1.0 - exp(-2.6 * dt)
 	var sway := Vector3(sin(t * 0.21) * 0.18, sin(t * 0.33) * 0.06, cos(t * 0.17) * 0.12)
 	cur_pos = cur_pos.lerp(s["pos"] + sway, k)

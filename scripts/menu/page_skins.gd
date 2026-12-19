@@ -63,8 +63,8 @@ func _fill(focus_id: String = "") -> void:
 	var ids: Array = Skins.of_kind(kind)
 	# besitzt zuerst, dann nach Seltenheit
 	ids.sort_custom(func(x, y) -> bool:
-		var ox := Game.inventory.has(x)
-		var oy := Game.inventory.has(y)
+		var ox := Game.owns_skin(x, veh)
+		var oy := Game.owns_skin(y, veh)
 		if ox != oy:
 			return ox
 		return Skins.rarity_of(x) > Skins.rarity_of(y) if Skins.rarity_of(x) != Skins.rarity_of(y) else str(x) < str(y))
@@ -74,7 +74,7 @@ func _fill(focus_id: String = "") -> void:
 	for id in ids:
 		var sk := Skins.get_skin(id)
 		var rar := int(sk.get("rarity", 0))
-		var has: bool = Game.inventory.has(id)
+		var has: bool = Game.owns_skin(id, veh)
 		if has:
 			owned += 1
 		var t := MenuTile.make(Vector2(206, 206), sk.get("name", id), "", Skins.RARITY_COLS[rar])
@@ -130,20 +130,20 @@ func _focus(id: String) -> void:
 	var sk := Skins.get_skin(id)
 	var rar := int(sk.get("rarity", 0))
 	name_l.text = sk.get("name", id)
-	rar_l.text = str(Skins.RARITY_NAMES[rar]).to_upper() + ("" if Game.inventory.has(id) else " · NICHT IN DEINER SAMMLUNG")
+	rar_l.text = str(Skins.RARITY_NAMES[rar]).to_upper() + ("" if Game.owns_skin(id, veh) else " · NICHT IN DEINER SAMMLUNG")
 	rar_l.add_theme_color_override("font_color", Skins.RARITY_COLS[rar])
 	m.stage.show_vehicle(veh, {sk["kind"]: id})
 
 
 func _equip(id: String) -> void:
-	if not Game.inventory.has(id):
+	if not Game.owns_skin(id, veh):
 		var p := Game.skin_price(id)
 		if p > 0:
 			m.deny("Gibt es aus Loot-Boxen oder im Shop für %s Credits" % MenuUI.num(p))
 		else:
 			m.deny("Belohnung aus dem Story-Modus")
 		return
-	Game.equip(id)
+	Game.equip(id, veh)
 	MenuUI.sfx(self, "buy")
 	m.stage.flash()
 	m.thumbs.request(veh, Game.skins_for(veh), func(_t: Texture2D) -> void: pass)

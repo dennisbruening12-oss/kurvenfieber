@@ -22,7 +22,7 @@ func build() -> void:
 	shot = "side"
 	blur = true
 	show_car = true
-	tabs = MenuPage.Tabs.new().setup(["Video", "Audio", "Steuerung"])
+	tabs = MenuPage.Tabs.new().setup(["Video", "Audio", "Steuerung", "Konto"])
 	tabs.position = Vector2(96, 226)
 	add_child(tabs)
 	sc = ScrollContainer.new()
@@ -102,6 +102,8 @@ func _fill(focus_key: String = "") -> void:
 			_audio()
 		2:
 			_controls(focus_key)
+		3:
+			_account()
 	m.set_prompts(prompts())
 	if focus_key == "":
 		var first: Control = null
@@ -207,6 +209,25 @@ func _audio() -> void:
 		_row_hint(r, kv[1], kv[2] + " Links/rechts ändert den Wert in 5er-Schritten.")
 		list.add_child(r)
 		track_focus(r)
+
+
+# ---------------------------------------------------------------- Konto
+func _account() -> void:
+	_head("Spielstand")
+	var rs := MenuEntry.make(0, "PROFIL ZURÜCKSETZEN", "Neu starten wie ein neuer Spieler", "gear", ROW_W, 70)
+	rs.pressed.connect(_reset_profile)
+	_row_hint(rs, "Profil zurücksetzen", "Löscht Credits, Fahrzeuge, Skins, Upgrades, Titel, Story-Fortschritt und Bestzeiten. Grafik, Ton und Steuerung bleiben.")
+	list.add_child(rs)
+	track_focus(rs)
+
+
+func _reset_profile() -> void:
+	m.ask("Profil zurücksetzen?", "Credits, Fahrzeuge, Skins, Upgrades, Titel, Story-Fortschritt und Bestzeiten werden gelöscht. Das lässt sich nicht rückgängig machen.", "ZURÜCKSETZEN", func() -> void:
+		Game.reset_profile()
+		m.refresh_top()
+		m.stage.show_vehicle(Game.vehicle, {}, true)
+		m.toast("Profil zurückgesetzt. Willkommen, neuer Fahrer!")
+		_fill())
 
 
 # ---------------------------------------------------------------- Steuerung

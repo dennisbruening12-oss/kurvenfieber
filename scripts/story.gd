@@ -194,8 +194,7 @@ static func finish(race, order: Array) -> void:
 		var cr := int(b.get("credits", 0))
 		Game.credits += cr
 		Game.add_reward("credits", str(cr), "Bonusziel geschafft: +%d Credits" % cr)
-		if Game.story_bonus.size() >= count() and not Game.inventory.has(SKIN_BONUS):
-			Game.inventory.append(SKIN_BONUS)
+		if Game.story_bonus.size() >= count() and Game.grant_skin(SKIN_BONUS, -2):
 			Game.add_reward("skin", SKIN_BONUS, "Alle Bonusziele! Boost-Spur: " + str(Skins.get_skin(SKIN_BONUS).get("name", "")))
 	# Titel
 	if chapter(c).get("track", "") == "gipfelsturm" and Game.unlock_title("kometenjaeger"):
@@ -213,8 +212,7 @@ static func finish(race, order: Array) -> void:
 static func _final_win() -> void:
 	var v: int = Game.STORY_VEHICLE
 	var fresh := Game.unlock_vehicle(v)
-	if not Game.inventory.has(SKIN_FINAL):
-		Game.inventory.append(SKIN_FINAL)
+	if Game.grant_skin(SKIN_FINAL, v):
 		Game.skins_for(v)["lack"] = SKIN_FINAL   # Silberlack gleich auf das Story-Fahrzeug
 		if v == Game.vehicle:
 			Game.sync_equipped()
