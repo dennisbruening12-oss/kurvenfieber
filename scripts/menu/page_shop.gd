@@ -255,7 +255,7 @@ func _skin_tile(id: String, sz: Vector2) -> MenuTile:
 func _veh_tile(i: int, sz: Vector2) -> MenuTile:
 	var v: Dictionary = Vehicles.LIST[i]
 	var has := Game.owns_vehicle(i)
-	var t := MenuTile.make(sz, str(v["name"]).to_upper(), "Motorrad" if v.get("type", "") == "motorrad" else "Fahrzeug", MenuUI.ORANGE)
+	var t := MenuTile.make(sz, str(v["name"]).to_upper(), str(v.get("klasse", "Fahrzeug")), MenuUI.ORANGE)
 	t.set_bg(Color("10161f"))
 	t.set_image(MenuUI.grad_tex(Color(str(v.get("color", "444444"))).darkened(0.5), Color("0e141d")))
 	m.thumbs.request(i, Game.skins_for(i), func(tex: Texture2D) -> void:
