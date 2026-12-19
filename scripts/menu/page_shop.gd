@@ -450,7 +450,7 @@ func open_box() -> void:
 	if not opening:
 		return
 	# Gewinn am Auto zeigen
-	if won.has("veh") or Skins.get_skin(str(won.get("id", ""))).get("kind", "") in ["lack", "reifen"]:
+	if won.has("veh") or Skins.get_skin(str(won.get("id", ""))).get("kind", "") in ["lack", "reifen", "spur"]:
 		m.stage.go("garage", false)
 		m.stage.spin = 0.32
 	if won.has("veh"):
@@ -458,7 +458,7 @@ func open_box() -> void:
 		m.stage.show_vehicle(int(won["veh"]), {}, true)
 	else:
 		var sk := Skins.get_skin(str(won.get("id", "")))
-		if sk.get("kind", "") in ["lack", "reifen"]:
+		if sk.get("kind", "") in ["lack", "reifen", "spur"]:
 			m.stage.show_crate(false)
 			m.stage.show_vehicle(Game.vehicle, {sk["kind"]: won["id"]}, true)
 	_show_reveal()

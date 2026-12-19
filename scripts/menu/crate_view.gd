@@ -73,9 +73,8 @@ func _build(sz: Vector2, kind: String) -> void:
 	vp.add_child(light)
 	var cam := Camera3D.new()
 	cam.fov = 30.0
-	cam.position = Vector3(0, 1.5, 5.4)
+	cam.transform = Transform3D(Basis(), Vector3(0, 1.9, 5.4)).looking_at(Vector3(0, 0.8, 0), Vector3.UP)
 	vp.add_child(cam)
-	cam.look_at(Vector3(0, 0.45, 0))
 	cam.current = true
 	# leuchtender Boden-Ring
 	var disc := MeshInstance3D.new()
@@ -188,4 +187,4 @@ func _process(dt: float) -> void:
 		pivot.rotation.y += sp * dt
 	pivot.position.y = 0.6 + sin(t * 1.6) * 0.05 + (0.08 if focused else 0.0)
 	light.light_energy = (2.0 if not focused else 4.5) + sin(t * 3.0) * 0.6
-	sparks.amount_ratio = 1.0 if focused else 0.45
+	sparks.speed_scale = 1.6 if focused else 0.8

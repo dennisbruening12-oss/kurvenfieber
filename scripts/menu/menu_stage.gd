@@ -740,7 +740,7 @@ func show_crate(on: bool) -> void:
 	crate_swirl.gravity = Vector3.ZERO
 	crate_swirl.emitting = false
 	var q := QuadMesh.new()
-	q.size = Vector2(0.12, 0.12)
+	q.size = Vector2(0.07, 0.07)
 	var qm := StandardMaterial3D.new()
 	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
