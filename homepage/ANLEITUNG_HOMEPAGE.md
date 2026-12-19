@@ -12,6 +12,8 @@ Technik: einfaches PHP + MariaDB, keine Fremddienste, keine Tracking-Cookies, ke
 | `/registrieren.php` | Fahrername, E-Mail, Passwort, Controller, Discord (freiwillig), „Warum willst du testen?“ (freiwillig), Datenschutz-Haken. Danach automatisch angemeldet, Status „In Prüfung“ |
 | `/login.php` | Anmelden mit E-Mail oder Fahrername. Nach 8 Fehlversuchen 15 Minuten Sperre pro IP |
 | `/konto.php` | Status der Anmeldung (In Prüfung / Bestätigt / Abgelehnt) mit deiner Nachricht, Download-Knopf (nur bestätigt + ab Start), Feedback senden, eigene Rückmeldungen mit Status, Belohnungen, Profil, Passwort ändern, Konto löschen |
+| Spielprofil (auf `/konto.php`) | Fahrername, Profilbild (PNG/JPG/WEBP, max. 2 MB), Banner und Titel. Gilt im Spiel genauso: dort unter Einstellungen > Konto mit demselben Konto anmelden. Banner/Titel, die im Spiel freigeschaltet sind, stehen hier zur Auswahl |
+| `/api.php` | Schnittstelle fürs Spiel (Anmelden mit Token, Profil holen/speichern, Profilbild). Bilder liegen in `storage/avatars/` |
 | `/admin.php` | Nur für dich: Zahlen, Anfragen bestätigen/ablehnen (einzeln mit Nachricht oder mehrere markiert), Passwort eines Nutzers zurücksetzen, Feedback freigeben mit Belohnungstext oder ablehnen, Tester-Liste als CSV |
 | `/download.php` | Liefert die Spieldatei nur an bestätigte Tester ab Startzeit. Du als Admin kannst schon vorher testen |
 | Impressum / Datenschutz | Vorlagen, Angaben kommen aus `config.php` |
@@ -33,7 +35,7 @@ sudo -u kurvenfieber git -C /opt/kurvenfieber/spiel pull
 
 **2. Seite einrichten** (Pakete, Dateien nach `/var/www/kurvenfieber`, Datenbank, Nginx, HTTPS-Zertifikat):
 ```bash
-bash /opt/kurvenfieber/spiel/homepage/server/install_homepage.sh kurvenfieber.io
+bash /opt/kurvenfieber/spiel/homepage/server/install_homepage.sh kurvenfieber.eu
 ```
 Die WordPress-Seiten werden dabei nicht verändert. Das Datenbank-Passwort wird zufällig erzeugt und steht nur in `config.php`.
 
@@ -60,9 +62,9 @@ Als Admin kannst du den Download in deinem Konto sofort testen.
 
 ```bash
 sudo -u kurvenfieber git -C /opt/kurvenfieber/spiel pull
-bash /opt/kurvenfieber/spiel/homepage/server/install_homepage.sh kurvenfieber.io
+bash /opt/kurvenfieber/spiel/homepage/server/install_homepage.sh kurvenfieber.eu
 ```
-`config.php`, Datenbank und Spieldatei bleiben dabei erhalten.
+`config.php`, Datenbank und Spieldatei bleiben dabei erhalten. Das Skript legt neue Tabellen an (z. B. Spielprofil, 19.12.), installiert fehlende PHP-Module (php-gd fürs Profilbild) und startet PHP neu.
 
 ## Alltag
 

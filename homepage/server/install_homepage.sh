@@ -66,6 +66,7 @@ if ! nginx -t; then
   exit 1
 fi
 systemctl reload nginx
+systemctl restart "php${PHPV}-fpm"   # lädt neue PHP-Module (z. B. php-gd fürs Profilbild)
 
 echo "== 5/6 HTTPS-Zertifikat"
 if ! grep -q "ssl_certificate" /etc/nginx/sites-available/kurvenfieber; then

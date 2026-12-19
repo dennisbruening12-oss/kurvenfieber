@@ -215,12 +215,37 @@ func _build_frame() -> void:
 	refresh_top()
 
 
+var _shown_credits := -1
+var _shown_boxes := -1
 func refresh_top() -> void:
-	credits_l.text = MenuUI.num(Game.credits)
+	# Credits zählen sichtbar hoch/runter, Zahl springt kurz (Spielgefühl)
+	if _shown_credits < 0:
+		_shown_credits = Game.credits
+		credits_l.text = MenuUI.num(Game.credits)
+	elif _shown_credits != Game.credits:
+		var from := _shown_credits
+		_shown_credits = Game.credits
+		var up := Game.credits > from
+		credits_l.add_theme_color_override("font_color", MenuUI.GREEN if up else MenuUI.RED)
+		var tw := credits_l.create_tween()
+		tw.tween_method(func(v: float) -> void: credits_l.text = MenuUI.num(int(v)), float(from), float(Game.credits), 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_callback(func() -> void: credits_l.add_theme_color_override("font_color", MenuUI.GOLD))
+		_pop(credits_l)
+	if _shown_boxes != Game.loot_boxes:
+		if _shown_boxes >= 0:
+			_pop(boxes_l)
+		_shown_boxes = Game.loot_boxes
 	boxes_l.text = str(Game.loot_boxes)
 	prof_name.text = Game.player_name()
 	prof_title.text = str(Game.TITLES.get(Game.profile.get("title", "neuling"), "")).to_upper()
 	prof_pic.texture = ProfilePages.my_avatar()
+
+
+func _pop(c: Control) -> void:
+	c.pivot_offset = c.size * 0.5
+	var tw := c.create_tween()
+	tw.tween_property(c, "scale", Vector2(1.3, 1.3), 0.08)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func set_prompts(list: Array) -> void:

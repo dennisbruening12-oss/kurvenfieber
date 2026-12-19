@@ -45,7 +45,7 @@ Nur im privaten Repo verwenden, nicht weitergeben (Lizenz: https://www.cgtrader.
 | assets/cars/sport_bike.glb (+ sport_bike_*.webp) | Sport Bike, LOD1, Texturen auf 1024 px | CGTrader-Abo |
 | assets/menu/kit/SM_*/ | Garage Asset Pack (Spinde, Werkzeugschränke, Regale, Schreibtisch, Fässer, Lüftung, Lampen, Schilder) für die 3D-Garage im Menü, Texturen auf 1K verkleinert | CGTrader-Abo, gekauft 13.12.2026 |
 | assets/menu/loot/crate_scifi.glb | Crate SciFi Game Ready (Kiste mit Deckel-Animation) für das Öffnen der Loot-Boxen | CGTrader-Abo, 13.12.2026 |
-| assets/menu/loot/crate_mk4.glb, lootbox_01-03.glb | weitere Loot-Kisten (vorbereitet, noch nicht im Menü) | CGTrader-Abo, 13.12.2026 |
+| assets/menu/loot/crate_mk4.glb, lootbox_01-03.glb | Loot-Kisten im Shop (Fieber-Box, 3er-Paket, Öffnen-Show) | CGTrader-Abo, 13.12.2026 |
 | assets/menu/loot/pokal_gold.glb | Pokal (für Siegerehrung/Turnier vorbereitet) | CGTrader-Abo, 13.12.2026 |
 
 Vor dem Release: zu jeder Zeile oben die genaue CGTrader-URL und den Autor aus der Einkaufsliste eintragen.
