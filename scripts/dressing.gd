@@ -43,6 +43,8 @@ func _run() -> void:
 		_back_rows()
 	if bname in ["stadt_nacht", "hauptstadt"]:
 		_city_fill()
+	if bname in ["stadt_nacht", "hauptstadt", "altstadt"]:
+		_plazas()
 	if bname in ["autobahn"]:
 		_gantries()
 	if bname in ["stadt_nacht", "hauptstadt", "autobahn", "hafen", "altstadt", "kueste"]:
@@ -134,7 +136,7 @@ func _flush() -> void:
 		if m != null:
 			_register_solids(parts[0], parts[1], m.get_aabb(), batches[key])
 		var mmi := Props.multi(race, m, batches[key], true, "dressing")
-		if mmi != null and night and parts[0] in ["city", "euro", "towers"]:
+		if mmi != null and night and parts[0] in ["city", "euro", "towers", "mob_highrise", "mob_apartment", "mob_shops", "mob_hotels"]:
 			mmi.material_override = null
 			_night_windows(m)
 		elif mmi != null and dusk and parts[0] == "towers":
@@ -524,6 +526,13 @@ func _house_pool() -> Array:
 				continue
 			if sz.y > 6.0 and sz.y < 18.0 and sz.x > 7.0 and sz.z > 7.0:
 				out.append(["city", n, 1.0])
+	elif false and bname in ["stadt_nacht", "hauptstadt"] and Props.has_kit("mob_apartment"):
+		# 19.12.: moderne Großstadt aus dem Mega-Bundle (2K-PBR statt 512-px-Fototexturen)
+		for k: String in ["mob_apartment", "mob_shops", "mob_hotels"]:
+			for n in Props.names(k):
+				var sz := Props.size(k, n)
+				if sz.y >= (14.0 if bname == "hauptstadt" else 9.0) and minf(sz.x, sz.z) > 8.0 and minf(sz.x, sz.z) > maxf(sz.x, sz.z) * 0.25:
+					out.append([k, n, 1.0])
 	else:
 		for n in city:
 			var sz := Props.size("city", n)
@@ -706,7 +715,7 @@ func _back_rows() -> void:
 	if bname == "hafen":
 		rows = []
 	var pool := _house_pool()
-	var towers := Props.names("towers", "SM_TrimBuilding")
+	var towers := _tower_list()
 	if pool.is_empty():
 		return
 	for pth: Track in [T]:
@@ -723,7 +732,8 @@ func _back_rows() -> void:
 						s += 15.0
 						continue
 					var use_tower := bname in ["hauptstadt", "stadt_nacht"] and ri >= 1 and not towers.is_empty() and rng.randf() < 0.55
-					var pick: Array = ["towers", towers[rng.randi() % towers.size()], 0.8 if bname == "stadt_nacht" else 1.0] if use_tower else pool[rng.randi() % pool.size()]
+					var tw: Array = towers[rng.randi() % towers.size()] if not towers.is_empty() else []
+					var pick: Array = [tw[0], tw[1], 0.8 if bname == "stadt_nacht" else 1.0] if use_tower else pool[rng.randi() % pool.size()]
 					var sz: Vector3 = Props.size(pick[0], pick[1]) * float(pick[2])
 					var n := pth.normal_at(i) * side
 					var c := pth.P[i] + n * (w + off + maxf(sz.x, sz.z) * 0.5)
@@ -744,10 +754,18 @@ func _city_fill() -> void:
 	if S == null:
 		return
 	_tag = "fill"
-	var towers := Props.names("towers", "SM_TrimBuilding")
+	var towers := _tower_list()
 	var pool := _house_pool()
 	if towers.is_empty() and pool.is_empty():
 		return
+	# Füllung in zweiter Reihe: moderne Blöcke aus dem Mega-Bundle (vorn an der Strecke bleiben die detailreicheren Häuser)
+	var blocks: Array = []
+	for k: String in ["mob_apartment", "mob_shops", "mob_hotels"]:
+		if Props.has_kit(k):
+			for n in Props.names(k):
+				var bs := Props.size(k, n)
+				if bs.y >= 12.0 and minf(bs.x, bs.z) > 8.0:
+					blocks.append([k, n, 1.0])
 	var bb := T.bounds().grow(260.0)
 	var cell := 28.0
 	var n_ok := 0
@@ -759,15 +777,22 @@ func _city_fill() -> void:
 			x += cell
 			var rd := road_dist(c)
 			var far := minf(S.dist_at(c.x, c.y), rd)
-			if far < 22.0 or far > 300.0 or not S.ni_ok(c.x, c.y):
+			if far < 12.0 or far > 300.0 or not S.ni_ok(c.x, c.y):
 				continue
 			var use_tower := not towers.is_empty() and (far > 70.0 or pool.is_empty() or rng.randf() < 0.35)
-			var pick: Array = ["towers", towers[rng.randi() % towers.size()], rng.randf_range(0.85, 1.25)] if use_tower else pool[rng.randi() % pool.size()]
-			var sz: Vector3 = Props.size(pick[0], pick[1]) * float(pick[2])
-			var r := maxf(sz.x, sz.z) * 0.5
-			if r > cell * 0.9 or road_clear(c) < r + 4.0:
-				continue
-			if not _free(c, r * 0.8, 0.0):
+			var tw: Array = towers[rng.randi() % towers.size()] if not towers.is_empty() else []
+			var pick: Array = [tw[0], tw[1], rng.randf_range(0.9, 1.2)] if use_tower else (blocks[rng.randi() % blocks.size()] if not blocks.is_empty() else pool[rng.randi() % pool.size()])
+			var sz0: Vector3 = Props.size(pick[0], pick[1]) * float(pick[2])
+			# passt es nicht, Grundfläche verkleinern (Höhe bleibt): Lücken an Abzweigen/Hinterhöfen schließen
+			var fp := 0.0
+			var r := 0.0
+			for k: float in [1.0, 0.7, 0.5]:
+				var rk := maxf(sz0.x, sz0.z) * 0.5 * k
+				if rk <= cell * 0.9 and road_clear(c) >= rk + 3.0 and _free(c, rk * 0.8, 0.0):
+					fp = k
+					r = rk
+					break
+			if fp == 0.0:
 				continue
 			var h0 := S.height(c.x, c.y)
 			var hs := [S.height(c.x + r, c.y), S.height(c.x - r, c.y), S.height(c.x, c.y + r), S.height(c.x, c.y - r)]
@@ -777,11 +802,68 @@ func _city_fill() -> void:
 			# zur nächsten Straße ausgerichtet, leicht versetzt wie echte Blöcke
 			var yaw := snappedf(rng.randf() * TAU, PI * 0.5) + rng.randf_range(-0.04, 0.04)
 			placed.append([c, r * 0.8])
-			_add_batch(pick[0], pick[1], _xf(c, minf(lo, h0) - 0.5, yaw, Vector3.ONE * float(pick[2])))
+			_add_batch(pick[0], pick[1], _xf(c, minf(lo, h0) - 0.5, yaw, Vector3(fp, 1.0, fp) * float(pick[2])))
 			n_ok += 1
 		y += cell
 	if OS.get_environment("DBG") != "":
 		print("Stadt aufgefüllt: ", n_ok, " Gebäude")
+
+
+## Hochhäuser: [Bausatz, Name]; Mega-Bundle-Wohntürme bevorzugt, dazu die Glas-Hochhäuser
+func _tower_list() -> Array:
+	var out: Array = []
+	for n in Props.names("towers", "SM_TrimBuilding"):
+		out.append(["towers", n])
+	if Props.has_kit("mob_highrise"):
+		for n in Props.names("mob_highrise"):
+			out.append(["mob_highrise", n])
+			out.append(["mob_highrise", n])
+	return out
+
+
+## 19.12.: Offene Plätze zwischen Strecke und Häusern beleben: Straßenbäume, Bänke, Mülleimer,
+## Verteilerkästen, Hydranten. Nur wo frei ist (keine Fahrbahn, kein Haus), mit Abstand zur Fahrbahn.
+func _plazas() -> void:
+	if S == null:
+		return
+	_tag = "plaza"
+	var trees := Props.names("maple", "SM_Maple")
+	var small: Array[String] = []
+	for nm: String in ["bench", "trash_bin", "street_electric_box", "red_water_pump"]:
+		if Props.mesh("street", nm) != null:
+			small.append(nm)
+	if trees.is_empty() and small.is_empty():
+		return
+	var bb := T.bounds().grow(80.0)
+	var cell := 9.0
+	var n_ok := 0
+	var y := bb.position.y
+	while y < bb.end.y:
+		var x := bb.position.x
+		while x < bb.end.x:
+			var c := Vector2(x, y) + Vector2(rng.randf_range(-3.0, 3.0), rng.randf_range(-3.0, 3.0))
+			x += cell
+			var rc := road_clear(c)
+			if rc < 2.5 or rc > 40.0 or not S.ni_ok(c.x, c.y) or not _free(c, 2.0, 0.0):
+				continue
+			var gy := S.height(c.x, c.y)
+			if absf(S.height(c.x + 2.0, c.y) - gy) > 0.6:
+				continue
+			var tree := not trees.is_empty() and (rc > 4.0) and rng.randf() < 0.55
+			if tree:
+				var tn: String = trees[rng.randi() % trees.size()]
+				_add_batch("maple", tn, _xf(c, gy - 0.1, rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.7, 1.0)))
+				placed.append([c, 2.5])
+			elif not small.is_empty() and rng.randf() < 0.5:
+				var sn: String = small[rng.randi() % small.size()]
+				_add_batch("street", sn, _xf(c, gy, snappedf(rng.randf() * TAU, PI * 0.5)))
+				placed.append([c, 1.2])
+			else:
+				continue
+			n_ok += 1
+		y += cell
+	if OS.get_environment("DBG") != "":
+		print("Plätze belebt: ", n_ok)
 
 
 # ---------- Straßenlaternen ----------

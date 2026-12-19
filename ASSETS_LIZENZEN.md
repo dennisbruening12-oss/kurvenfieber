@@ -105,3 +105,10 @@ Links zu allen Dateien: tools/audio_links.tsv (Laden mit tools/audio_holen.bat).
 | Datei | Inhalt | Herkunft |
 |---|---|---|
 | assets/ui/logo.png, logo_hoch.png, icon_k.png, keyart.jpg, icon.png | Logo "KURVENFIEBER", Hochformat, App-Icon "K", Keyart ohne Text | von Dennis mit Google Gemini erzeugt und freigegeben (13.12.2026), Originale in grafik/logo/final/. Für die Steam-Angabe: KI-generiertes Bild. |
+
+## 19.12.2026: Grafik-Upgrade Maps
+
+| Datei | Quelle | Lizenz |
+|---|---|---|
+| assets/props/mob_highrise.glb, mob_apartment.glb, mob_shops.glb, mob_hotels.glb (+ Texturen) | Modern City Buildings Mega Bundle (CGTrader, von Dennis gekauft) | CGTrader Royalty Free |
+| shaders/road.gdshader, shaders/sky_clouds.gdshader | selbst geschrieben | Projekt |
