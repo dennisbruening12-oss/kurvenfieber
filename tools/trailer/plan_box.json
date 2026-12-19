@@ -1,0 +1,6 @@
+{"box_sfx": 3.45, "segments": [
+ {"shot": "s10b_nacht", "start": 45, "n": 55, "text": "DEIN TANK|IST FAST LEER ...", "size": 104, "col": [255,80,60], "hud": "drain", "flash": false},
+ {"shot": "s22_boxfront", "start": 40, "n": 145, "text": "AB IN DIE BOX!", "size": 120, "col": [255,210,60], "sub": "Tanken + Reparieren in Sekunden", "hud": "refill", "fill0": 1.6, "filld": 2.4},
+ {"shot": "s05b_boxboost", "start": 14, "n": 45, "text": "... UND MIT BOOST|ZURÜCK INS RENNEN!", "size": 92, "col": [120,200,255]},
+ {"shot": "s14b_sprung", "start": 14, "n": 60, "text": "VOLLE KURVE.|LEERER TANK.|AB IN DIE BOX!", "size": 104, "col": [255,190,60], "ty": 300, "mute": true}
+]}

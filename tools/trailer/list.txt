@@ -1,0 +1,10 @@
+s01_start 115 --track=9 --weather=tag --tr_t=0 --tr_follow=7 --tr_cam=chase
+s02_rakete 100 --track=9 --weather=tag --tr_at=behind:40 --tr_item=rakete --tr_use=0.4 --tr_t=15
+s04_box 250 --track=9 --weather=tag --tr_at=prepit:160 --tr_fuel=8 --tr_skip=13 --tr_cam=box
+s06_looping 130 --track=9 --weather=tag --tr_at=s:2190 --tr_t=10
+s07_kanone 130 --track=9 --weather=tag --tr_at=s:1395 --tr_t=10
+s09_unterwasser 100 --track=3 --weather=tag --tr_at=wet --tr_t=150
+s10_nacht 100 --track=7 --tr_t=20 --tr_follow=3 --tr_cam=front
+s03_schaden 100 --track=9 --weather=tag --tr_t=40 --tr_follow=5 --tr_dmg=70 --tr_cam=side
+s05_boxboost 100 --track=9 --weather=tag --tr_at=prepit:160 --tr_fuel=8 --tr_skip=19.5 --tr_cam=low
+s14_sprung 100 --track=9 --weather=tag --tr_at=s:1800 --tr_t=10 --tr_follow=4 --tr_slow=0.4 --tr_cam=side
