@@ -71,7 +71,12 @@ const RACE_CREDITS := [500, 400, 330, 270, 220, 180, 150, 120]   # pro Platz im 
 const UPGRADE_KEYS := [["acc", "Beschleunigung"], ["top", "Höchsttempo"], ["handling", "Handling"], ["weight", "Robustheit"], ["fuel", "Sparsamkeit"]]
 var credits := START_CREDITS
 ## Profil (statt Garage): Name, Bild, Titel, Bannerfarbe
-var profile := {"name": "", "avatar": 0, "title": "neuling", "banner": "f5c518", "banner_style": 0}
+## pic = eigenes Profilbild (user://avatar.png) statt avatar; banner_id = besonderes Banner (Banners.LIST), sonst Farbe + Stil
+const PROFILE_DEFAULT := {"name": "", "avatar": 0, "pic": "", "title": "neuling", "banner": "f5c518", "banner_style": 0, "banner_id": ""}
+var profile := PROFILE_DEFAULT.duplicate()
+## besondere Banner im Besitz (Banners.LIST-IDs)
+var banners_owned: Array = []
+const BANNER_CHANCE := 0.12   # Fieber-Box: Chance auf ein besonderes Banner statt eines Skins
 const TITLES := {"neuling": "Neuling", "kurvenkratzer": "Kurvenkratzer", "boxenprofi": "Boxenprofi", "drifter": "Drift-König", "champion": "Champion von Velaria",
 	"kometenjaeger": "Kometenjäger", "fieberroute": "Fieberroute gefahren", "komet": "Der neue Komet",
 	"turnier_0": "Bronze-Turniersieger", "turnier_1": "Silber-Turniersieger", "turnier_2": "Gold-Turniersieger", "turnier_3": "Platin-Turniersieger",
@@ -230,6 +235,25 @@ func open_box(rng: RandomNumberGenerator, veh: int = -1) -> Dictionary:
 		var vi: int = missing[rng.randi() % missing.size()]
 		unlock_vehicle(vi)
 		return {"id": "veh_%d" % vi, "veh": vi, "rarity": 3, "neu": true, "credits": 0}
+	if rng.randf() < BANNER_CHANCE:
+		var r := rng.randf() * 100.0
+		var rar := 0
+		for i in Skins.RARITY_WEIGHTS.size():
+			r -= Skins.RARITY_WEIGHTS[i]
+			if r <= 0.0:
+				rar = i
+				break
+		var bid := Banners.roll(banners_owned, rar, rng)
+		if bid != "":
+			var fresh_b := not banners_owned.has(bid)
+			var cr := 0
+			if fresh_b:
+				banners_owned.append(bid)
+			else:
+				cr = Skins.DUPLICATE_CREDITS[rar]
+				credits += cr
+			save_settings()
+			return {"id": bid, "banner": true, "rarity": rar, "neu": fresh_b, "credits": cr}
 	var res := Skins.roll(owned_ids(veh), rng)
 	res["credits"] = 0
 	res["for_veh"] = veh
@@ -257,6 +281,49 @@ func buy_skin(id: String, veh: int = -1) -> bool:
 	grant_skin(id, veh)
 	save_settings()
 	return true
+
+
+func buy_banner(id: String) -> bool:
+	var p := Banners.price(id)
+	if p <= 0 or banners_owned.has(id) or credits < p:
+		return false
+	credits -= p
+	banners_owned.append(id)
+	save_settings()
+	return true
+
+
+## Eigenes Profilbild: Bild laden, mittig quadratisch zuschneiden, 256 px speichern
+const AVATAR_PATH := "user://avatar.png"
+var _pic_cache: Texture2D
+func set_custom_pic(path: String) -> String:
+	var img := Image.new()
+	var err := img.load(path)
+	if err != OK:
+		return "Bild konnte nicht geladen werden"
+	var w := img.get_width()
+	var h := img.get_height()
+	var sz := mini(w, h)
+	img = img.get_region(Rect2i((w - sz) / 2, (h - sz) / 2, sz, sz))
+	img.resize(256, 256, Image.INTERPOLATE_LANCZOS)
+	img.convert(Image.FORMAT_RGBA8)
+	if img.save_png(AVATAR_PATH) != OK:
+		return "Bild konnte nicht gespeichert werden"
+	profile["pic"] = AVATAR_PATH
+	_pic_cache = null
+	save_settings()
+	return ""
+
+
+## Eigenes Profilbild als Textur (null = keins)
+func custom_pic() -> Texture2D:
+	if str(profile.get("pic", "")) == "" or not FileAccess.file_exists(AVATAR_PATH):
+		return null
+	if _pic_cache == null:
+		var img := Image.load_from_file(AVATAR_PATH)
+		if img != null:
+			_pic_cache = ImageTexture.create_from_image(img)
+	return _pic_cache
 
 
 func buy_bundle() -> bool:
@@ -299,7 +366,10 @@ func reset_profile() -> void:
 	cup_best = {}
 	credits = START_CREDITS
 	upgrades = {}
-	profile = {"name": "", "avatar": 0, "title": "neuling", "banner": "f5c518", "banner_style": 0}
+	profile = PROFILE_DEFAULT.duplicate()
+	banners_owned = []
+	if FileAccess.file_exists(AVATAR_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(AVATAR_PATH))
 	inventory = []
 	equipped_by = {}
 	veh_owned = [0]
@@ -783,6 +853,7 @@ func save_settings() -> void:
 	c.set_value("garage", "owned", veh_owned)
 	c.set_value("profile", "boxes", loot_boxes)
 	c.set_value("profile", "titles", titles_unlocked)
+	c.set_value("profile", "banners", banners_owned)
 	c.set_value("online", "tour_tier", tour_tier)
 	c.set_value("online", "last_ip", last_ip)
 	c.set_value("online", "server_addr", server_addr)
@@ -840,6 +911,7 @@ func load_settings() -> void:
 			vehicle = 0
 		loot_boxes = int(c.get_value("profile", "boxes", loot_boxes))
 		titles_unlocked = c.get_value("profile", "titles", titles_unlocked)
+		banners_owned = c.get_value("profile", "banners", [])
 		tour_tier = clampi(int(c.get_value("online", "tour_tier", 0)), 0, RANKS.size() - 1)
 		last_ip = str(c.get_value("online", "last_ip", ""))
 		server_addr = str(c.get_value("online", "server_addr", ""))

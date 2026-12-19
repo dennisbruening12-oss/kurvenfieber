@@ -14,7 +14,7 @@ if [[ $EUID -ne 0 ]]; then echo "Bitte als root ausführen."; exit 1; fi
 if [[ -z "$DOMAIN" ]]; then echo "Aufruf: bash $0 DEINE-DOMAIN (z. B. kurvenfieber.io)"; exit 1; fi
 
 echo "== 1/6 Pakete prüfen"
-apt-get install -y -q nginx mariadb-server php-fpm php-mysql php-mbstring rsync certbot python3-certbot-nginx >/dev/null
+apt-get install -y -q nginx mariadb-server php-fpm php-mysql php-mbstring php-gd rsync certbot python3-certbot-nginx >/dev/null
 PHPV="$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')"
 SOCK="/run/php/php${PHPV}-fpm.sock"
 
@@ -26,6 +26,9 @@ chmod -R u=rwX,go=rX "$DEST"
 # Spieldatei-Ordner: www-data darf nur lesen.
 chown root:www-data "$DEST/storage" "$DEST/storage/downloads"
 chmod 750 "$DEST/storage" "$DEST/storage/downloads"
+mkdir -p "$DEST/storage/avatars"
+chown www-data:www-data "$DEST/storage/avatars"
+chmod 770 "$DEST/storage/avatars"
 
 echo "== 3/6 Datenbank"
 if [[ ! -f "$DEST/config.php" ]]; then

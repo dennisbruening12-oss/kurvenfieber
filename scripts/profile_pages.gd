@@ -46,6 +46,12 @@ static func avatars() -> Array:
 	return out
 
 
+## eigenes Profilbild (hochgeladen) oder gewähltes Symbol
+static func my_avatar() -> Texture2D:
+	var c: Texture2D = Game.custom_pic()
+	return c if c != null else avatar_tex(int(Game.profile.get("avatar", 0)))
+
+
 static func avatar_tex(idx: int) -> Texture2D:
 	var av := avatars()
 	if av.is_empty():
@@ -75,13 +81,13 @@ func make_chip() -> PanelContainer:
 func refresh_chip() -> void:
 	if chip_p == null:
 		return
-	var bc := Color(str(Game.profile["banner"]))
+	var bc := Banners.color_of(Game.profile)
 	var st := Game.sb(Color(bc, 0.28), 22, 2, bc, 10.0)
 	st.content_margin_left = 12
 	st.content_margin_right = 18
 	chip_p.add_theme_stylebox_override("panel", st)
 	chip_l.text = "%s  ·  %s" % [Game.player_name(), Game.TITLES.get(Game.profile["title"], "")]
-	(chip_p.find_child("Pic", true, false) as TextureRect).texture = avatar_tex(int(Game.profile["avatar"]))
+	(chip_p.find_child("Pic", true, false) as TextureRect).texture = my_avatar()
 
 
 # ---------- Profil ----------

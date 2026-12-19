@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/../app/bootstrap.php';
 require __DIR__ . '/../app/layout.php';
+require __DIR__ . '/../app/game_profile.php';
 
 $u = require_login();
 $errors = [];
@@ -46,6 +47,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('ok', 'Profil gespeichert.');
             redirect('/konto.php#profil');
         }
+    } elseif ($action === 'spielprofil') {
+        $name = trim((string)($_POST['username'] ?? ''));
+        if ($name !== '' && $name !== $u['username']) {
+            $er = gp_rename((int)$u['id'], $name);
+            if ($er) {
+                $errors[] = $er;
+            }
+        }
+        $bn = (string)($_POST['banner'] ?? '');
+        $in = ['title' => (string)($_POST['title'] ?? 'neuling')];
+        if (str_starts_with($bn, 'bn_')) {
+            $in['banner_id'] = $bn;
+        } elseif (preg_match('/^([0-9a-f]{6})_(\d)$/', $bn, $mm)) {
+            $in['banner_id'] = '';
+            $in['banner'] = $mm[1];
+            $in['banner_style'] = (int)$mm[2];
+        }
+        $errors = array_merge($errors, gp_save((int)$u['id'], $in));
+        if (!$errors) {
+            flash('ok', 'Spielprofil gespeichert. Im Spiel gilt es beim nächsten Abgleich (Start oder Profil öffnen).');
+            redirect('/konto.php#spielprofil');
+        }
+    } elseif ($action === 'bild') {
+        if (isset($_POST['entfernen'])) {
+            gp_remove_avatar((int)$u['id']);
+            flash('ok', 'Profilbild entfernt.');
+            redirect('/konto.php#spielprofil');
+        }
+        $f = $_FILES['bild'] ?? null;
+        if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
+            $errors[] = 'Bitte ein Bild auswählen (max. 2 MB).';
+        } else {
+            $er = gp_store_avatar((int)$u['id'], (string)file_get_contents($f['tmp_name']));
+            if ($er) {
+                $errors[] = $er;
+            } else {
+                flash('ok', 'Profilbild gespeichert.');
+                redirect('/konto.php#spielprofil');
+            }
+        }
     } elseif ($action === 'passwort') {
         $old = (string)($_POST['old'] ?? '');
         $new = (string)($_POST['new'] ?? '');
@@ -78,6 +119,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$u = q('SELECT * FROM users WHERE id = ?', [$u['id']])->fetch();
+$gp = gp_get((int)$u['id']);
+$gpj = gp_json($u);
+$ownedBanners = json_decode((string)$gp['banners_owned'], true) ?: [];
+$ownedTitles = json_decode((string)$gp['titles_owned'], true) ?: ['neuling'];
+$bnCur = $gp['banner_id'] !== '' ? $gp['banner_id'] : ($gp['banner'] . '_' . (int)$gp['banner_style']);
+$bnC1 = $gp['banner_id'] !== '' ? (GAME_BANNERS[$gp['banner_id']]['c1'] ?? 'ff6a1f') : $gp['banner'];
+$bnC2 = $gp['banner_id'] !== '' ? (GAME_BANNERS[$gp['banner_id']]['c2'] ?? $bnC1) : $gp['banner'];
 $feedback = q('SELECT * FROM feedback WHERE user_id = ? ORDER BY created_at DESC', [$u['id']])->fetchAll();
 $rewards = array_filter($feedback, fn($f) => $f['status'] === 'belohnt');
 $released = is_released();
@@ -178,6 +227,49 @@ page_head('Mein Konto');
         </table>
         </div>
       <?php endif; ?>
+    </div>
+
+    <div class="card" id="spielprofil">
+      <h2>Spielprofil</h2>
+      <p class="muted">Gilt im Spiel und hier gleich. Im Spiel unter <em>Einstellungen → Konto</em> mit diesem Konto anmelden.</p>
+      <div class="gp-banner" data-c1="#<?= e($bnC1) ?>" data-c2="#<?= e($bnC2) ?>">
+        <div class="gp-pic"><?php if ($gpj['pic'] !== ''): ?><img src="<?= e($gpj['pic']) ?>" alt="" width="96" height="96"><?php else: ?><span><?= e(mb_strtoupper(mb_substr($u['username'], 0, 1))) ?></span><?php endif; ?></div>
+        <div><small><?= e(mb_strtoupper(GAME_TITLES[$gp['title']] ?? 'Neuling')) ?></small><strong><?= e($u['username']) ?></strong></div>
+      </div>
+      <div class="grid2">
+        <form method="post">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="spielprofil">
+          <label>Fahrername <input name="username" value="<?= e($u['username']) ?>" maxlength="20" required></label>
+          <label>Banner
+            <select name="banner">
+              <?php if ($ownedBanners): ?><optgroup label="Besondere Banner">
+                <?php foreach ($ownedBanners as $b): if (!isset(GAME_BANNERS[$b])) continue; ?><option value="<?= e($b) ?>"<?= $bnCur === $b ? ' selected' : '' ?>><?= e(GAME_BANNERS[$b]['name']) ?></option><?php endforeach; ?>
+              </optgroup><?php endif; ?>
+              <optgroup label="Farbe und Muster">
+                <?php foreach (GAME_BANNER_STYLES as $si => $sn): foreach (GAME_BANNER_COLORS as $c): $k = $c . '_' . $si; ?><option value="<?= e($k) ?>"<?= $bnCur === $k ? ' selected' : '' ?>><?= e($sn) ?> · #<?= e($c) ?></option><?php endforeach; endforeach; ?>
+              </optgroup>
+            </select>
+          </label>
+          <label>Titel
+            <select name="title">
+              <?php foreach ($ownedTitles as $t): if (!isset(GAME_TITLES[$t])) continue; ?><option value="<?= e($t) ?>"<?= $gp['title'] === $t ? ' selected' : '' ?>><?= e(GAME_TITLES[$t]) ?></option><?php endforeach; ?>
+            </select>
+          </label>
+          <p class="small muted">Neue Banner und Titel schaltest du im Spiel frei (Fieber-Boxen, Shop, Story, Turniere).</p>
+          <button class="btn" type="submit">Speichern</button>
+        </form>
+        <form method="post" enctype="multipart/form-data">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="bild">
+          <label>Profilbild (PNG, JPG oder WEBP, max. 2 MB)
+            <input type="file" name="bild" accept="image/png,image/jpeg,image/webp">
+          </label>
+          <p class="small muted">Wird quadratisch zugeschnitten. Bitte nur Bilder, an denen du die Rechte hast.</p>
+          <button class="btn" type="submit">Bild hochladen</button>
+          <?php if ($gpj['pic'] !== ''): ?><button class="btn btn-ghost" type="submit" name="entfernen" value="1" formnovalidate>Bild entfernen</button><?php endif; ?>
+        </form>
+      </div>
     </div>
 
     <div class="grid2" id="profil">

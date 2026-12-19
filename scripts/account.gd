@@ -1,0 +1,252 @@
+extends Node
+## Konto von kurvenfieber.eu: Anmelden im Spiel (Einstellungen > Konto) und Profil abgleichen.
+## Name, Profilbild, Banner und Titel gelten im Spiel und auf der Homepage gleich.
+## Regel: Lokale Änderung (dirty) wird hochgeladen, sonst gewinnt der Stand vom Server.
+## Freigeschaltete Banner/Titel kommen immer vom Spiel (die Homepage zeigt nur zur Auswahl an).
+
+signal changed(msg: String, ok: bool)   # für Hinweise im Menü
+
+const API_DEFAULT := "https://kurvenfieber.eu/api.php"
+const SITE_DEFAULT := "https://kurvenfieber.eu"
+const PATH := "user://account.cfg"
+const TIMEOUT := 12.0
+
+var token := ""
+var user_name := ""
+var alpha_status := ""
+var dirty := false        # lokale Profiländerung noch nicht hochgeladen
+var pic_sent := ""        # MD5 des zuletzt abgeglichenen Bildes ("" = keins)
+var pic_url := ""         # zuletzt vom Server geholte Bildadresse
+var busy := false
+var last_error := ""
+
+
+func _ready() -> void:
+	_load()
+	if logged_in():
+		sync.call_deferred()
+
+
+func api() -> String:
+	var e := OS.get_environment("KF_API")
+	return e if e != "" else API_DEFAULT
+
+
+func site() -> String:
+	var a := api()
+	return a.substr(0, a.rfind("/")) if a.ends_with(".php") else SITE_DEFAULT
+
+
+func logged_in() -> bool:
+	return token != ""
+
+
+# ---------------------------------------------------------------- öffentlich
+## Anmelden mit Name oder E-Mail + Passwort (Konto von kurvenfieber.eu)
+func login(login_name: String, password: String) -> void:
+	busy = true
+	var r := await _req("login", HTTPClient.METHOD_POST, JSON.stringify({"login": login_name, "password": password}), false)
+	busy = false
+	if r.code != 200:
+		_fail(str(r.data.get("error", "Anmeldung fehlgeschlagen")) if r.data is Dictionary else "Anmeldung fehlgeschlagen")
+		return
+	token = str(r.data.get("token", ""))
+	var p: Dictionary = r.data.get("profile", {})
+	user_name = str(p.get("name", ""))
+	alpha_status = str(p.get("alpha_status", ""))
+	# Fahrername kommt immer vom Konto
+	Game.profile["name"] = user_name
+	var server_fresh := str(p.get("updated_at", "")).begins_with("2000")
+	if dirty or server_fresh:
+		_save()
+		await push_profile(true)
+	else:
+		await _apply(p)
+	_save()
+	changed.emit("Angemeldet als %s" % user_name, true)
+
+
+func logout() -> void:
+	if logged_in():
+		_req("logout", HTTPClient.METHOD_POST, "{}", true)   # Antwort egal
+	token = ""
+	user_name = ""
+	alpha_status = ""
+	pic_url = ""
+	_save()
+	changed.emit("Abgemeldet", true)
+
+
+## Profil im Spiel geändert: merken und (falls angemeldet) hochladen
+func push_profile(force: bool = false) -> void:
+	dirty = true
+	_save()
+	if not logged_in() or (busy and not force):
+		return
+	busy = true
+	var body := {
+		"name": str(Game.profile.get("name", "")),
+		"avatar": int(Game.profile.get("avatar", 0)),
+		"banner": str(Game.profile.get("banner", "")),
+		"banner_style": int(Game.profile.get("banner_style", 0)),
+		"banner_id": str(Game.profile.get("banner_id", "")),
+		"title": str(Game.profile.get("title", "neuling")),
+		"banners_owned": Game.banners_owned,
+		"titles_owned": Game.titles_unlocked,
+	}
+	var r := await _req("profile", HTTPClient.METHOD_POST, JSON.stringify(body), true)
+	if r.code == 200:
+		var errs: Array = r.data.get("errors", [])
+		# Bild hochladen, wenn es sich geändert hat
+		var sig := _local_pic_sig()
+		if sig != pic_sent:
+			var bytes := PackedByteArray()
+			if sig != "":
+				bytes = FileAccess.get_file_as_bytes(Game.AVATAR_PATH)
+			var ra := await _req("avatar", HTTPClient.METHOD_POST, bytes, true)
+			if ra.code == 200:
+				pic_sent = sig
+				r = ra
+			else:
+				errs.append(str(ra.data.get("error", "Bild nicht hochgeladen")) if ra.data is Dictionary else "Bild nicht hochgeladen")
+		dirty = false
+		var p: Dictionary = r.data.get("profile", {})
+		pic_url = str(p.get("pic", ""))
+		user_name = str(p.get("name", user_name))
+		alpha_status = str(p.get("alpha_status", alpha_status))
+		if user_name != "" and str(Game.profile.get("name", "")) != user_name:
+			Game.profile["name"] = user_name   # z. B. Name schon vergeben
+			Game.save_settings()
+		if not errs.is_empty():
+			changed.emit(str(errs[0]), false)
+	elif r.code == 401:
+		_expired()
+	busy = false
+	_save()
+
+
+## Abgleich beim Start und beim Öffnen des Profils
+func sync() -> void:
+	if not logged_in() or busy:
+		return
+	if dirty:
+		await push_profile()
+		return
+	busy = true
+	var r := await _req("profile", HTTPClient.METHOD_GET, "", true)
+	busy = false
+	if r.code == 200:
+		await _apply(r.data.get("profile", {}))
+		# Freischaltungen aus dem Spiel nachreichen (für die Auswahl auf der Homepage)
+		_req("profile", HTTPClient.METHOD_POST, JSON.stringify({"banners_owned": Game.banners_owned, "titles_owned": Game.titles_unlocked}), true)
+	elif r.code == 401:
+		_expired()
+
+
+# ---------------------------------------------------------------- intern
+func _apply(p: Dictionary) -> void:
+	if p.is_empty():
+		return
+	user_name = str(p.get("name", user_name))
+	alpha_status = str(p.get("alpha_status", alpha_status))
+	if user_name != "":
+		Game.profile["name"] = user_name
+	Game.profile["avatar"] = int(p.get("avatar", Game.profile.get("avatar", 0)))
+	var bn := str(p.get("banner", ""))
+	if bn != "":
+		Game.profile["banner"] = bn
+	Game.profile["banner_style"] = int(p.get("banner_style", Game.profile.get("banner_style", 0)))
+	var bid := str(p.get("banner_id", ""))
+	if bid == "" or Game.banners_owned.has(bid):
+		Game.profile["banner_id"] = bid
+	var t := str(p.get("title", ""))
+	if Game.titles_unlocked.has(t):
+		Game.profile["title"] = t
+	var url := str(p.get("pic", ""))
+	if url == "":
+		if str(Game.profile.get("pic", "")) != "":
+			Game.profile["pic"] = ""
+		pic_sent = ""
+		pic_url = ""
+	elif url != pic_url or str(Game.profile.get("pic", "")) == "":
+		var r := await _req_raw(site() + url, HTTPClient.METHOD_GET, PackedByteArray(), false)
+		if r.code == 200 and r.body.size() > 0:
+			var img := Image.new()
+			if img.load_png_from_buffer(r.body) == OK:
+				img.save_png(Game.AVATAR_PATH)
+				Game.profile["pic"] = Game.AVATAR_PATH
+				Game._pic_cache = null
+				pic_sent = _local_pic_sig()
+				pic_url = url
+	Game.save_settings()
+	_save()
+	changed.emit("", true)
+
+
+func _local_pic_sig() -> String:
+	if str(Game.profile.get("pic", "")) == "" or not FileAccess.file_exists(Game.AVATAR_PATH):
+		return ""
+	return FileAccess.get_md5(Game.AVATAR_PATH)
+
+
+func _expired() -> void:
+	token = ""
+	_save()
+	changed.emit("Anmeldung abgelaufen. Bitte unter Einstellungen > Konto neu anmelden.", false)
+
+
+func _fail(msg: String) -> void:
+	last_error = msg
+	changed.emit(msg, false)
+
+
+## JSON-Anfrage an die API; Ergebnis {code, data}
+func _req(action: String, method: int, body: Variant, auth: bool) -> Dictionary:
+	var bytes: PackedByteArray = body if body is PackedByteArray else str(body).to_utf8_buffer()
+	var r := await _req_raw(api() + "?a=" + action, method, bytes, auth)
+	var data: Variant = {}
+	if r.body.size() > 0:
+		data = JSON.parse_string(r.body.get_string_from_utf8())
+	if not data is Dictionary:
+		data = {"error": "Keine Verbindung zu kurvenfieber.eu" if r.code == 0 else "Unerwartete Antwort (%d)" % r.code}
+	return {"code": r.code, "data": data}
+
+
+func _req_raw(url: String, method: int, body: PackedByteArray, auth: bool) -> Dictionary:
+	var h := HTTPRequest.new()
+	h.timeout = TIMEOUT
+	add_child(h)
+	var headers := PackedStringArray(["Content-Type: application/json", "User-Agent: Kurvenfieber"])
+	if auth:
+		headers.append("Authorization: Bearer " + token)
+	var err := h.request_raw(url, headers, method, body)
+	if err != OK:
+		h.queue_free()
+		return {"code": 0, "body": PackedByteArray()}
+	var res: Array = await h.request_completed
+	h.queue_free()
+	var ok: bool = int(res[0]) == HTTPRequest.RESULT_SUCCESS
+	return {"code": int(res[1]) if ok else 0, "body": res[3] if ok else PackedByteArray()}
+
+
+func _save() -> void:
+	var c := ConfigFile.new()
+	c.set_value("account", "token", token)
+	c.set_value("account", "name", user_name)
+	c.set_value("account", "status", alpha_status)
+	c.set_value("account", "dirty", dirty)
+	c.set_value("account", "pic_sent", pic_sent)
+	c.set_value("account", "pic_url", pic_url)
+	c.save(PATH)
+
+
+func _load() -> void:
+	var c := ConfigFile.new()
+	if c.load(PATH) != OK:
+		return
+	token = str(c.get_value("account", "token", ""))
+	user_name = str(c.get_value("account", "name", ""))
+	alpha_status = str(c.get_value("account", "status", ""))
+	dirty = bool(c.get_value("account", "dirty", false))
+	pic_sent = str(c.get_value("account", "pic_sent", ""))
+	pic_url = str(c.get_value("account", "pic_url", ""))

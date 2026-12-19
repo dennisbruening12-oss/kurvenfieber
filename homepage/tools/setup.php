@@ -74,6 +74,27 @@ if ($cmd === 'tabellen') {
             decided_at DATETIME NULL,
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )$tail",
+        "CREATE TABLE IF NOT EXISTS api_tokens (
+            id $id,
+            user_id $fk NOT NULL,
+            token_hash CHAR(64) NOT NULL UNIQUE,
+            created_at DATETIME NOT NULL,
+            last_used DATETIME NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )$tail",
+        "CREATE TABLE IF NOT EXISTS game_profiles (
+            user_id $fk NOT NULL PRIMARY KEY,
+            avatar INT NOT NULL DEFAULT 0,
+            has_pic INT NOT NULL DEFAULT 0,
+            banner VARCHAR(8) NOT NULL DEFAULT 'f5c518',
+            banner_style INT NOT NULL DEFAULT 0,
+            banner_id VARCHAR(32) NOT NULL DEFAULT '',
+            title VARCHAR(32) NOT NULL DEFAULT 'neuling',
+            banners_owned TEXT,
+            titles_owned TEXT,
+            updated_at DATETIME NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )$tail",
         "CREATE TABLE IF NOT EXISTS attempts (
             id $id,
             ip VARCHAR(45) NOT NULL,

@@ -67,7 +67,7 @@ func build() -> void:
 	var row := MenuUI.hbox(18)
 	row.position = Vector2(92, 546)
 	add_child(row)
-	for d in [["avatar", "BILD", "Profilbild wählen", "person"], ["banner", "BANNER", "Farbe und Muster", "flag"],
+	for d in [["avatar", "BILD", "Symbol oder eigenes Bild", "person"], ["banner", "BANNER", "%d besondere Banner" % Banners.LIST.size(), "flag"],
 			["title", "TITEL", "Freigespielte Titel", "trophy"], ["name", "NAME", "Spielername ändern", "keyboard"]]:
 		var t := MenuTile.make(Vector2(246, 200), d[1], d[2], MenuUI.ORANGE)
 		t.set_bg(Color("101721"))
@@ -82,7 +82,7 @@ func build() -> void:
 	var note := MenuUI.hbox(10)
 	note.position = Vector2(96, 776)
 	note.add_child(MenuGlyph.make("globe", 26, MenuUI.BLUE))
-	note.add_child(MenuUI.wrap(MenuUI.lbl("Online kommen Bild und Name aus deinem Steam-Profil. Banner und Titel wählst du hier, sie sind auch online sichtbar.", 19, MenuUI.MUTED, "s"), 1000))
+	note.add_child(MenuUI.wrap(MenuUI.lbl("Mit deinem kurvenfieber.eu-Konto (Einstellungen → Konto) gelten Name, Bild und Banner im Spiel und auf der Homepage gleich.", 19, MenuUI.MUTED, "s"), 1000))
 	add_child(note)
 	# Statistik rechts
 	var card := MenuUI.panel(28, 18)
@@ -95,14 +95,15 @@ func build() -> void:
 
 func enter(_a) -> void:
 	_refresh()
+	if Account.logged_in():
+		Account.sync()
 	if last_focus == null:
 		last_focus = tiles["avatar"]
 
 
 func _refresh() -> void:
-	var col := Color(str(Game.profile.get("banner", "f5c518")))
-	banner_rect.material = MenuUI.banner_mat(col, int(Game.profile.get("banner_style", 0)), banner.size)
-	pic.texture = ProfilePages.avatar_tex(int(Game.profile.get("avatar", 0)))
+	banner_rect.material = Banners.mat_for(Game.profile, banner.size)
+	pic.texture = ProfilePages.my_avatar()
 	name_l.text = Game.player_name()
 	title_l.text = str(Game.TITLES.get(Game.profile.get("title", "neuling"), "")).to_upper()
 	for c in rank_box.get_children():
@@ -152,13 +153,18 @@ func _stats() -> void:
 func _pick(key: String) -> void:
 	MenuUI.sfx(self, "ok")
 	if key == "name":
-		m.keyboard(str(Game.profile.get("name", "")), "DEIN NAME", func(t: String) -> void:
-			Game.profile["name"] = t.strip_edges().left(16)
+		m.keyboard(str(Game.profile.get("name", "")), "DEIN NAME" + (" (GILT AUCH AUF KURVENFIEBER.EU)" if Account.logged_in() else ""), func(t: String) -> void:
+			Game.profile["name"] = t.strip_edges().left(20)
 			Game.save_settings()
-			_refresh())
+			Account.push_profile()
+			_refresh(), 20)
 		return
 	m.open("pick", key)
 
 
 func prompts() -> Array:
 	return [["ok", "Ändern"], ["back", "Zurück"]]
+
+
+func account_changed() -> void:
+	_refresh()

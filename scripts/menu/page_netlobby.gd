@@ -356,7 +356,7 @@ func _player_row(id: int, p: Dictionary) -> Control:
 	c.custom_minimum_size = Vector2(0, 58)
 	var h := MenuUI.hbox(14)
 	c.add_child(h)
-	var av := MenuUI.tex_rect(ProfilePages.avatar_tex(int(p.get("avatar", 0))), false)
+	var av := MenuUI.tex_rect(ProfilePages.my_avatar() if me else ProfilePages.avatar_tex(int(p.get("avatar", 0))), false)
 	av.custom_minimum_size = Vector2(40, 40)
 	h.add_child(av)
 	var nm := MenuUI.lbl(str(p.get("name", "Spieler")), 24, MenuUI.TEXT, "b")

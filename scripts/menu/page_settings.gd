@@ -83,6 +83,8 @@ func on_input(e: InputEvent) -> bool:
 func prompts() -> Array:
 	if tabs != null and tabs.idx == 2:
 		return [["tabs", "Reiter"], ["ok", "Neu belegen"], ["extra", "Standard"], ["back", "Zurück"]]
+	if tabs != null and tabs.idx == 3:
+		return [["tabs", "Reiter"], ["ok", "Auswählen"], ["back", "Zurück"]]
 	return [["tabs", "Reiter"], ["stick", "Wert ändern"], ["back", "Zurück"]]
 
 
@@ -212,13 +214,61 @@ func _audio() -> void:
 
 
 # ---------------------------------------------------------------- Konto
+var _login_name := ""
 func _account() -> void:
+	_head("Konto bei kurvenfieber.eu")
+	if Account.logged_in():
+		var st: String = {"bestaetigt": "Closed Alpha: bestätigt", "offen": "Closed Alpha: wird geprüft", "abgelehnt": "Closed Alpha: nicht freigegeben"}.get(Account.alpha_status, "")
+		var info := MenuEntry.make(0, "ANGEMELDET ALS %s" % Account.user_name.to_upper(), (st + " · " if st != "" else "") + "Profil wird abgeglichen", "", ROW_W, 70)
+		info.pressed.connect(func() -> void:
+			MenuUI.sfx(self, "ok")
+			Account.sync()
+			m.toast("Profil wird mit kurvenfieber.eu abgeglichen", MenuUI.GREEN))
+		_row_hint(info, "Konto verbunden", "Name, Profilbild, Banner und Titel gelten im Spiel und auf kurvenfieber.eu gleich. Änderst du sie hier, siehst du sie auf der Homepage, und umgekehrt. ✕ gleicht sofort ab.")
+		list.add_child(info)
+		track_focus(info)
+		var lo := MenuEntry.make(0, "ABMELDEN", "Profil bleibt im Spiel gespeichert", "", ROW_W, 70)
+		lo.pressed.connect(func() -> void:
+			m.ask("Abmelden?", "Dein Profil bleibt im Spiel. Änderungen werden erst nach erneutem Anmelden wieder abgeglichen.", "ABMELDEN", func() -> void:
+				Account.logout()
+				_fill()))
+		_row_hint(lo, "Abmelden", "Trennt das Spiel von deinem Konto auf kurvenfieber.eu.")
+		list.add_child(lo)
+		track_focus(lo)
+	else:
+		var li := MenuEntry.make(0, "ANMELDEN", "Mit deinem Konto von kurvenfieber.eu", "", ROW_W, 70)
+		li.pressed.connect(_login)
+		_row_hint(li, "Anmelden", "Melde dich mit Fahrername oder E-Mail und Passwort deines Kontos von kurvenfieber.eu an. Danach gelten Name, Profilbild, Banner und Titel im Spiel und auf der Homepage gleich.")
+		list.add_child(li)
+		track_focus(li)
 	_head("Spielstand")
 	var rs := MenuEntry.make(0, "PROFIL ZURÜCKSETZEN", "Neu starten wie ein neuer Spieler", "gear", ROW_W, 70)
 	rs.pressed.connect(_reset_profile)
 	_row_hint(rs, "Profil zurücksetzen", "Löscht Credits, Fahrzeuge, Skins, Upgrades, Titel, Story-Fortschritt und Bestzeiten. Grafik, Ton und Steuerung bleiben.")
 	list.add_child(rs)
 	track_focus(rs)
+
+
+func _login() -> void:
+	MenuUI.sfx(self, "ok")
+	m.keyboard(_login_name, "FAHRERNAME ODER E-MAIL", func(n: String) -> void:
+		if n == "":
+			return
+		_login_name = n
+		m.keyboard("", "PASSWORT", func(pw: String) -> void:
+			if pw == "":
+				return
+			m.toast("Anmelden …")
+			await Account.login(n, pw)
+			if Account.logged_in():
+				m.stage.show_vehicle(Game.vehicle, {}, true)
+			if is_visible_in_tree() and tabs.idx == 3:
+				_fill(), 64, true), 60)
+
+
+func account_changed() -> void:
+	if tabs != null and tabs.idx == 3 and not Account.busy:
+		_fill()
 
 
 func _reset_profile() -> void:

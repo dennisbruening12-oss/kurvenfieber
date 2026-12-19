@@ -20,7 +20,7 @@ func build() -> void:
 	me.add_theme_stylebox_override("panel", MenuUI.box(Color(MenuUI.ORANGE, 0.22), 24, 2, MenuUI.ORANGE, 6))
 	var mh := MenuUI.hbox(8)
 	me.add_child(mh)
-	var av := MenuUI.tex_rect(ProfilePages.avatar_tex(int(Game.profile.get("avatar", 0))), false)
+	var av := MenuUI.tex_rect(ProfilePages.my_avatar(), false)
 	av.custom_minimum_size = Vector2(34, 34)
 	mh.add_child(av)
 	mh.add_child(MenuUI.lbl(Game.player_name(), 20, MenuUI.TEXT, "b"))

@@ -40,3 +40,9 @@
     });
   }
 })();
+
+// Spielprofil: Bannerfarben aus data-Attributen (CSP erlaubt keine Inline-Styles)
+document.querySelectorAll('.gp-banner').forEach(function (el) {
+  if (el.dataset.c1) el.style.setProperty('--c1', el.dataset.c1);
+  if (el.dataset.c2) el.style.setProperty('--c2', el.dataset.c2);
+});

@@ -251,7 +251,7 @@ func _fill_grid() -> void:
 		p.add_child(h)
 		var small := sz.y < 70
 		if has:
-			var av := MenuUI.tex_rect(ProfilePages.avatar_tex(i if not s.get("me", false) else int(Game.profile.get("avatar", 0))), false)
+			var av := MenuUI.tex_rect((ProfilePages.avatar_tex(i) if not s.get("me", false) else ProfilePages.my_avatar()), false)
 			av.custom_minimum_size = Vector2(sz.y - 22, sz.y - 22)
 			h.add_child(av)
 			var v := MenuUI.vbox(-4)

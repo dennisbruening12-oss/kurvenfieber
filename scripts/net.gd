@@ -168,7 +168,7 @@ func _use_peer(p: MultiplayerPeer) -> void:
 func my_info() -> Dictionary:
 	return {"name": Game.player_name(), "veh": Game.vehicle, "col": Game.paint, "auto": Game.autopilot, "skin": Game.skins_for(Game.vehicle).duplicate(),
 		"upg": Game.veh_upgrades(Game.vehicle).duplicate(), "title": Game.profile.get("title", ""),
-		"banner": Game.profile.get("banner", "f5c518"), "avatar": Game.profile.get("avatar", 0), "ready": false, "proto": PROTO}
+		"banner": Game.profile.get("banner", "f5c518"), "banner_id": Game.profile.get("banner_id", ""), "avatar": Game.profile.get("avatar", 0), "ready": false, "proto": PROTO}
 
 
 ## Lokale IP-Adressen zum Weitergeben (Radmin-VPN: 26.x.x.x, Heimnetz: 192.168.x.x)

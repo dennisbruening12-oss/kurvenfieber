@@ -68,6 +68,7 @@ func _ready() -> void:
 	thumbs = Thumbs.new()
 	add_child(thumbs)
 	_build_frame()
+	Account.changed.connect(_on_account)
 	var test := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--menupage="):
@@ -219,7 +220,7 @@ func refresh_top() -> void:
 	boxes_l.text = str(Game.loot_boxes)
 	prof_name.text = Game.player_name()
 	prof_title.text = str(Game.TITLES.get(Game.profile.get("title", "neuling"), "")).to_upper()
-	prof_pic.texture = ProfilePages.avatar_tex(int(Game.profile.get("avatar", 0)))
+	prof_pic.texture = ProfilePages.my_avatar()
 
 
 func set_prompts(list: Array) -> void:
@@ -490,8 +491,17 @@ func _close_dialog() -> void:
 		cur.focus_default()
 
 
+## Konto-Abgleich mit kurvenfieber.eu: Hinweis zeigen, Kopfzeile und Seite auffrischen
+func _on_account(msg: String, ok: bool) -> void:
+	if msg != "":
+		toast(msg, MenuUI.GREEN if ok else MenuUI.RED)
+	refresh_top()
+	if cur != null and cur.has_method("account_changed"):
+		cur.account_changed()
+
+
 ## Bildschirmtastatur; cb(text) bei Fertig (nicht bei Abbruch)
-func keyboard(start: String, caption: String, cb: Callable) -> void:
+func keyboard(start: String, caption: String, cb: Callable, max_len: int = 16, secret: bool = false) -> void:
 	osk_layer = ColorRect.new()
 	(osk_layer as ColorRect).color = Color(0, 0, 0, 0.55)
 	osk_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -499,6 +509,8 @@ func keyboard(start: String, caption: String, cb: Callable) -> void:
 	var p := MenuUI.panel(30, 22)
 	osk_layer.add_child(p)
 	osk = Osk.make(start, caption, MenuUI.ORANGE, 72.0)
+	osk.max_len = max_len
+	osk.secret = secret
 	p.add_child(osk)
 	p.reset_size()
 	p.position = Vector2(960, 560) - p.size * 0.5

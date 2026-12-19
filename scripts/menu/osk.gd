@@ -11,7 +11,7 @@ const ROWS := [
 	["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-"],
 	["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü"],
 	["A", "S", "D", "F", "G", "H", "J", "K", "L", "Ö", "Ä"],
-	["Y", "X", "C", "V", "B", "N", "M", ".", "_", "!", "ß"],
+	["Y", "X", "C", "V", "B", "N", "M", ".", "_", "@", "ß"],
 	["SHIFT", "SPACE", "DEL", "OK"],
 ]
 const SPECIAL_W := {"SHIFT": 2.0, "SPACE": 5.0, "DEL": 2.0, "OK": 2.0}
@@ -20,6 +20,7 @@ var text := ""
 var max_len := 16
 var caption := "NAME"
 var upper := true
+var secret := false   # Passwort: Punkte statt Zeichen
 var cx := 0
 var cy := 1
 var accent := MenuUI.ORANGE
@@ -214,7 +215,7 @@ func _draw() -> void:
 	var field := Rect2(0, key_h * 0.6, w, key_h * 1.05)
 	draw_style_box(MenuUI.box(Color(0, 0, 0, 0.45), 10, 2, Color(accent, 0.8), 0), field)
 	var fs := int(key_h * 0.62)
-	var shown := text if text != "" else ""
+	var shown := ("•".repeat(text.length()) if secret else text)
 	draw_string(ft, Vector2(field.position.x + 18, field.get_center().y + fs * 0.36), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, MenuUI.TEXT)
 	var tw := ft.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	if fmod(blink, 1.0) < 0.55:
