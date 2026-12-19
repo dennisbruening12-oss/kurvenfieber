@@ -142,6 +142,19 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 		pm.set_shader_parameter("cut", {"tag": 0.0, "abend": 0.06, "nacht": 0.05, "regen": 0.0}.get(sky_key, 0.03))
 		pm.set_shader_parameter("below", hor_c)
 		sky.sky_material = pm
+	# 19.12.: Abendhimmel mit gerechneten Wolken (scharf in jeder Auflösung, Sonne strahlt die Wolken an)
+	var golden: bool = tod == "abend" and layout.get("weather", "klar") != "regen"
+	if golden:
+		var cm := ShaderMaterial.new()
+		cm.shader = load("res://shaders/sky_clouds.gdshader")
+		cm.set_shader_parameter("zenith", Color("27467e"))
+		cm.set_shader_parameter("horizon", Color("f4b47c"))
+		cm.set_shader_parameter("ground", Color("3a3230"))
+		cm.set_shader_parameter("cloud_lit", Color("ffc98f"))
+		cm.set_shader_parameter("cloud_dark", Color("4a4658"))
+		cm.set_shader_parameter("coverage", 0.6 if float(layout.get("wet", 0.0)) > 0.0 else 0.45)
+		cm.set_shader_parameter("energy", 1.0)
+		sky.sky_material = cm
 	sky.radiance_size = {128: Sky.RADIANCE_SIZE_128, 256: Sky.RADIANCE_SIZE_256, 512: Sky.RADIANCE_SIZE_512}.get(int(q("sky_rad")), Sky.RADIANCE_SIZE_256)
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY if level() >= 2 else Sky.PROCESS_MODE_AUTOMATIC
 	env.background_mode = Environment.BG_SKY
@@ -196,6 +209,24 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.08
 	env.adjustment_contrast = 1.06
+	if golden:
+		# Goldene Stunde: weniger Umgebungslicht (mehr Kontrast, lange Schatten), warmer Dunst erst weit hinten
+		env.ambient_light_energy = 0.7
+		env.ambient_light_color = Color("6f86b8")      # kühle Schatten gegen warmes Sonnenlicht
+		env.ambient_light_sky_contribution = 0.45
+		env.fog_light_color = Color("b9a99c")
+		env.fog_depth_begin = 160.0 * float(q("view"))
+		env.fog_depth_end = 700.0 * float(q("view"))
+		env.fog_density = 0.5
+		env.tonemap_exposure = 1.1
+		env.glow_intensity = 0.8
+		env.glow_bloom = 0.06
+		env.glow_hdr_threshold = 1.0
+		env.adjustment_saturation = 1.05
+		env.adjustment_contrast = 1.12
+		env.ssr_max_steps = 96
+		env.ssr_fade_in = 0.1
+		env.ssr_fade_out = 1.2
 	# Volumetrischer Nebel: Lichtstrahlen der Sonne, Lichtkegel der Laternen
 	if true:
 		var night: bool = layout.get("night", false)
@@ -221,6 +252,11 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 	# flache Sonne = Abendlicht: wärmer
 	sun.light_color = Color("fff1dc").lerp(Color("ffb46b"), clampf((sun_deg + 40.0) / 15.0, 0.0, 1.0))
 	sun.light_energy = float(layout.get("sun_energy", 1.2)) * 1.3
+	if golden:
+		sun.light_color = Color("ffc58f")
+		sun.light_energy = 2.4
+		sun_deg = -11.0
+		sun.rotation_degrees = Vector3(sun_deg, float(layout.get("sun_yaw", 75.0)), 0)
 	sun.light_angular_distance = 0.5      # weiche Schattenkanten (PCSS)
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.0
@@ -302,6 +338,20 @@ static func asphalt_mat() -> StandardMaterial3D:
 		m.vertex_color_use_as_albedo = false
 		m.albedo_color = Color(0.9, 0.9, 0.92)
 		m.uv1_scale = Vector3(0.12, 0.12, 0.12)
+	return m
+
+
+## Fahrbahn ab 19.12.: Shader mit Markierungen, Reifenspuren, Flicken und Pfützen (UV aus world.gd)
+static func road_mat(hw: float, pit: bool) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/road.gdshader")
+	if ResourceLoader.exists("res://assets/textures/asphalt.png"):
+		m.set_shader_parameter("asphalt_tex", load("res://assets/textures/asphalt.png"))
+	m.set_shader_parameter("detail_n", _noise_tex("grain_n", 0.09, 4, true, 6.0))
+	m.set_shader_parameter("noise_a", _noise_tex("patch", 0.012, 2, false))
+	m.set_shader_parameter("hw", hw)
+	m.set_shader_parameter("lanes", maxf(1.0, roundf(hw * 2.0 / 3.5)))
+	m.set_shader_parameter("markings", 0.0 if pit else 1.0)
 	return m
 
 
@@ -987,16 +1037,17 @@ func _headlights() -> void:
 			continue
 		var me: bool = k == race.me
 		for sd: float in [-1.0, 1.0]:
-			var d := MeshInstance3D.new()
-			d.mesh = dot
-			d.position = Vector3(2.05, 0.68, sd * 0.68)
-			d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			k.node.add_child(d)
+			if tod != "abend":   # 19.12.: abends keine schwebenden Lichtpunkte, nur der Lichtkegel
+				var d := MeshInstance3D.new()
+				d.mesh = dot
+				d.position = Vector3(2.05, 0.68, sd * 0.68)
+				d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				k.node.add_child(d)
 			if not me and sd > 0.0:
 				continue   # Bots: ein Kegel aus der Mitte reicht
 			var sp := SpotLight3D.new()
 			sp.light_color = Color("fff1d6")
-			sp.light_energy = (6.0 if me else 4.0) * (1.0 if dark else 0.5)
+			sp.light_energy = (6.0 if me else 4.0) * (1.0 if dark else 0.5) * (0.4 if tod == "abend" else 1.0)
 			sp.spot_range = 55.0 if me else 30.0
 			sp.spot_angle = 28.0 if me else 32.0
 			sp.spot_attenuation = 0.8
@@ -1191,13 +1242,26 @@ var _rain: GPUParticles3D
 ## Regen: Tropfen um die Kamera, nasse spiegelnde Fahrbahn, dichterer grauer Dunst
 func _weather_fx() -> void:
 	var el = race.get("env_layout")
-	if not (el is Dictionary) or el.get("weather", "klar") != "regen":
+	if not (el is Dictionary):
+		return
+	var raining: bool = el.get("weather", "klar") == "regen"
+	if not raining and float(el.get("wet", 0.0)) > 0.0:
+		# nur nasse Fahrbahn (Pfützen spiegeln), kein Regen
+		for n in race.get_tree().get_nodes_in_group("road"):
+			if n is GeometryInstance3D and n.material_override is ShaderMaterial:
+				n.material_override.set_shader_parameter("wet", float(el["wet"]))
+		for n in race.get_tree().get_nodes_in_group("road_soft"):
+			if n is GeometryInstance3D and n.material_override is ShaderMaterial:
+				n.material_override.set_shader_parameter("wet", float(el["wet"]) * 0.6)
+		return
+	if not raining:
 		return
 	for g in ["road", "road_soft", "kerbs", "road_lines", "road_edge"]:
 		for n in race.get_tree().get_nodes_in_group(g):
 			if n is GeometryInstance3D and n.material_override is ShaderMaterial:
 				var smw: ShaderMaterial = n.material_override.duplicate()
-				smw.set_shader_parameter("wet", 0.55)
+				smw.set_shader_parameter("wet", 0.9 if g == "road" else 0.55)
+				smw.set_shader_parameter("rain", 1.0)
 				n.material_override = smw
 			elif n is GeometryInstance3D and n.material_override is BaseMaterial3D:
 				var m: BaseMaterial3D = n.material_override.duplicate()
