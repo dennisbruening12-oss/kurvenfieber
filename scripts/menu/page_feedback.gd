@@ -2,6 +2,7 @@ extends MenuPage
 ## Feedback im Spiel (Dennis 19.12.): links neue Rückmeldung (Kategorie, Titel, Beschreibung),
 ## rechts die eigenen Rückmeldungen mit Status und Belohnung. Gleiche Datenbank wie auf
 ## kurvenfieber.eu (Konto-Seite), Dennis gibt sie in der Verwaltung frei.
+## Belohnungen (20.12.): in der Verwaltung ausgewählt, hier per Knopf abholen (Server gibt sie genau einmal).
 
 const CATS := [["bug", "Fehler / Bug"], ["strecke", "Strecke"], ["steuerung", "Steuerung & Fahrgefühl"], ["grafik", "Grafik & Sound"],
 	["online", "Online & Verbindung"], ["idee", "Idee / Wunsch"], ["sonstiges", "Sonstiges"]]
@@ -17,6 +18,9 @@ var e_body: MenuEntry
 var e_send: MenuEntry
 var cat_row: MenuRow
 var sending := false
+var claiming := false
+var head_dot: CountDot
+var claim_btns: Array[MenuEntry] = []
 
 
 func build() -> void:
@@ -68,8 +72,13 @@ func build() -> void:
 	add_child(right)
 	var rv := MenuUI.vbox(10)
 	right.add_child(rv)
-	rv.add_child(MenuUI.lbl("DEINE RÜCKMELDUNGEN", 20, MenuUI.ORANGE_HI, "b"))
+	var rh := MenuUI.hbox(12)
+	rh.add_child(MenuUI.lbl("DEINE RÜCKMELDUNGEN", 20, MenuUI.ORANGE_HI, "b"))
+	head_dot = CountDot.make(0, 26)
+	rh.add_child(head_dot)
+	rv.add_child(rh)
 	list_sc = ScrollContainer.new()
+	list_sc.follow_focus = true
 	list_sc.custom_minimum_size = Vector2(848, 610)
 	list_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rv.add_child(list_sc)
@@ -105,15 +114,28 @@ func _set_list_msg(t: String) -> void:
 	list_box.add_child(MenuUI.wrap(MenuUI.lbl(t, 21, MenuUI.MUTED, "s"), 820))
 
 
-func _show_items(items: Array) -> void:
+func _show_items(items: Array, focus_claim := true) -> void:
 	for c in list_box.get_children():
 		c.queue_free()
+	claim_btns.clear()
+	var open_n := 0
+	for it in items:
+		if bool(it.get("claimable", false)):
+			open_n += 1
+	head_dot.set_count(open_n)
 	if items.is_empty():
 		list_box.add_child(MenuUI.wrap(MenuUI.lbl("Noch keine Rückmeldungen. Deine erste kannst du links schreiben.", 21, MenuUI.MUTED, "s"), 820))
 		return
-	for it in items:
+	# abholbare Belohnungen zuerst
+	var sorted := items.filter(func(it) -> bool: return bool(it.get("claimable", false)))
+	sorted.append_array(items.filter(func(it) -> bool: return not bool(it.get("claimable", false))))
+	for it in sorted:
+		var can := bool(it.get("claimable", false))
 		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", MenuUI.box(Color(1, 1, 1, 0.05), 12, 1, Color(1, 1, 1, 0.08), 16))
+		if can:
+			p.add_theme_stylebox_override("panel", MenuUI.box(Color(MenuUI.GOLD, 0.08), 12, 2, Color(MenuUI.GOLD, 0.7), 16))
+		else:
+			p.add_theme_stylebox_override("panel", MenuUI.box(Color(1, 1, 1, 0.05), 12, 1, Color(1, 1, 1, 0.08), 16))
 		var v := MenuUI.vbox(4)
 		p.add_child(v)
 		var h := MenuUI.hbox(10)
@@ -125,11 +147,48 @@ func _show_items(items: Array) -> void:
 		v.add_child(h)
 		v.add_child(MenuUI.wrap(MenuUI.lbl(str(it.get("title", "")), 24, MenuUI.TEXT, "b"), 800))
 		v.add_child(MenuUI.wrap(MenuUI.lbl(str(it.get("body", "")).left(240), 18, MenuUI.MUTED, "s"), 800))
-		if str(it.get("reward", "")) != "":
-			v.add_child(MenuUI.wrap(MenuUI.lbl("Belohnung: " + str(it["reward"]), 19, MenuUI.GOLD, "b"), 800))
 		if str(it.get("reply", "")) != "":
-			v.add_child(MenuUI.wrap(MenuUI.lbl("Antwort: " + str(it["reply"]), 19, MenuUI.TEXT, "s"), 800))
+			v.add_child(MenuUI.wrap(MenuUI.lbl("Kommentar: " + str(it["reply"]), 19, MenuUI.TEXT, "s"), 800))
+		if str(it.get("reward", "")) != "":
+			var rl := MenuUI.hbox(10)
+			rl.add_child(MenuUI.wrap(MenuUI.lbl("Belohnung: " + str(it["reward"]), 19, MenuUI.GOLD, "b"), 640))
+			if bool(it.get("claimed", false)):
+				rl.add_child(MenuUI.badge("ABGEHOLT", MenuUI.GREEN))
+			v.add_child(rl)
+		if can:
+			var b := MenuEntry.make(0, "BELOHNUNG ABHOLEN", "", "", 790, 60)
+			b.accent = MenuUI.GOLD.darkened(0.15)
+			var fid := int(it.get("id", 0))
+			b.pressed.connect(func() -> void: _claim(fid))
+			v.add_child(b)
+			track_focus(b)
+			claim_btns.append(b)
 		list_box.add_child(p)
+	# offene Belohnung: Fokus gleich auf den ersten Abholen-Knopf
+	if focus_claim and not claim_btns.is_empty() and is_visible_in_tree():
+		claim_btns[0].grab_focus.call_deferred()
+	elif not focus_claim and is_visible_in_tree():
+		(claim_btns[0] if not claim_btns.is_empty() else cat_row).grab_focus.call_deferred()
+
+
+func _claim(id: int) -> void:
+	if claiming:
+		return
+	claiming = true
+	MenuUI.sfx(self, "ok")
+	m.toast("Belohnung wird abgeholt …")
+	var r: Dictionary = await Account.feedback_claim(id)
+	claiming = false
+	if r.has("error"):
+		m.deny(str(r["error"]))
+		if r.has("items"):
+			_show_items(r["items"], false)
+		return
+	MenuUI.sfx(self, "buy")
+	var got: Array = r.get("got", [])
+	m.toast("Abgeholt: " + (" · ".join(got) if not got.is_empty() else str(r.get("reward", {}).get("text", ""))), MenuUI.GREEN)
+	m.refresh_top()
+	_show_items(r.get("items", []), false)
 
 
 func _send() -> void:

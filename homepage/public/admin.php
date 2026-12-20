@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/../app/bootstrap.php';
 require __DIR__ . '/../app/layout.php';
+require __DIR__ . '/../app/game_profile.php';
 
 $admin = require_admin();
 $tab = ($_GET['tab'] ?? 'anfragen') === 'feedback' ? 'feedback' : 'anfragen';
@@ -45,14 +46,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'feedback') {
         $id = (int)($_POST['id'] ?? 0);
         $new = (string)($_POST['new_status'] ?? '');
-        if (isset(FEEDBACK_STATUS[$new])) {
-            $reward = mb_substr(trim((string)($_POST['reward'] ?? '')), 0, 120);
-            $reply = mb_substr(trim((string)($_POST['reply'] ?? '')), 0, 500);
-            if ($new === 'belohnt' && $reward === '') {
-                $reward = 'Belohnung im Spiel';
+        $f = q('SELECT * FROM feedback WHERE id = ?', [$id])->fetch();
+        $reply = mb_substr(trim((string)($_POST['reply'] ?? '')), 0, 500);
+        if ($f && !empty($f['claimed_at'])) {
+            // schon abgeholt: Belohnung bleibt, nur der Kommentar lässt sich noch ändern
+            q('UPDATE feedback SET admin_reply = ? WHERE id = ?', [$reply, $id]);
+            flash('ok', 'Feedback #' . $id . ': Kommentar gespeichert (Belohnung wurde schon abgeholt).');
+        } elseif ($f && isset(FEEDBACK_STATUS[$new])) {
+            $fields = ['reward_kind' => '', 'reward_amount' => 0, 'reward_item' => '', 'reward_veh' => ''];
+            $text = '';
+            if ($new === 'belohnt') {
+                $r = reward_build((string)($_POST['reward_kind'] ?? ''), (int)($_POST['reward_amount'] ?? 0),
+                    (string)($_POST['reward_item'] ?? ''), (string)($_POST['reward_veh'] ?? ''));
+                if (is_string($r)) {
+                    flash('error', 'Feedback #' . $id . ': ' . $r);
+                    redirect($back . '#fb' . $id);
+                }
+                [$fields, $text] = $r;
             }
-            q('UPDATE feedback SET status = ?, reward = ?, admin_reply = ?, decided_at = ? WHERE id = ?', [$new, $new === 'belohnt' ? $reward : '', $reply, now_utc(), $id]);
-            flash('ok', 'Feedback #' . $id . ': ' . FEEDBACK_STATUS[$new][0] . '.');
+            q('UPDATE feedback SET status = ?, reward = ?, reward_kind = ?, reward_amount = ?, reward_item = ?, reward_veh = ?, admin_reply = ?, decided_at = ? WHERE id = ?',
+                [$new, $text, $fields['reward_kind'], $fields['reward_amount'], $fields['reward_item'], $fields['reward_veh'], $reply, now_utc(), $id]);
+            flash('ok', 'Feedback #' . $id . ': ' . FEEDBACK_STATUS[$new][0] . ($text !== '' ? ' (' . $text . ', im Spiel abholbar)' : '') . '.');
         }
         redirect($back);
     }
@@ -218,16 +232,58 @@ page_head('Verwaltung', 'admin');
           </header>
           <p class="small muted">von <strong><?= e($f['username']) ?></strong> am <?= e(de_time($f['created_at'])) ?></p>
           <div class="fb-body"><?= nl2br(e($f['body'])) ?></div>
-          <form method="post" class="fb-actions">
+          <?php if (!empty($f['claimed_at'])): ?>
+            <p class="fb-claimed">Belohnung <strong><?= e($f['reward']) ?></strong> am <?= e(de_time($f['claimed_at'])) ?> im Spiel abgeholt.</p>
+          <?php elseif ($f['status'] === 'belohnt' && $f['reward'] !== ''): ?>
+            <p class="fb-claimed wait">Belohnung <strong><?= e($f['reward']) ?></strong> liegt bereit, noch nicht abgeholt.</p>
+          <?php endif; ?>
+          <form method="post" class="fb-actions fb-reward" id="fb<?= (int)$f['id'] ?>">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="feedback">
             <input type="hidden" name="id" value="<?= (int)$f['id'] ?>">
-            <input name="reward" value="<?= e($f['reward']) ?>" placeholder="Belohnung, z. B. Skin „Fieberrot“" maxlength="120">
-            <input name="reply" value="<?= e($f['admin_reply']) ?>" placeholder="Antwort an den Nutzer (optional)" maxlength="500">
+            <?php if (empty($f['claimed_at'])): ?>
+            <label>Belohnung
+              <select name="reward_kind" data-reward-kind>
+                <?php foreach (REWARD_KINDS as $k => $rk): ?>
+                  <option value="<?= e($k) ?>"<?= ($f['reward_kind'] ?? '') === $k ? ' selected' : '' ?>><?= e($rk[0]) ?></option>
+                <?php endforeach; ?>
+              </select>
+            </label>
+            <label data-show="cr box xp lvl">Menge
+              <input type="number" name="reward_amount" min="1" max="100000" value="<?= (int)($f['reward_amount'] ?? 0) ?: '' ?>" placeholder="z. B. 500">
+            </label>
+            <label data-show="banner title skin">Gegenstand
+              <select name="reward_item">
+                <option value="">bitte wählen</option>
+                <?php foreach ([['banner', 'banners', 'Banner'], ['title', 'titles', 'Titel'], ['skin', 'skins', 'Skins']] as [$k, $list, $lbl]): ?>
+                  <optgroup label="<?= e($lbl) ?>" data-kind="<?= e($k) ?>">
+                    <?php foreach (reward_catalog()[$list] as $it): $v = $k . ':' . $it['id']; ?>
+                      <option value="<?= e($v) ?>"<?= ($f['reward_kind'] ?? '') === $k && ($f['reward_item'] ?? '') === $it['id'] ? ' selected' : '' ?>><?= e($it['name'] . (isset($it['kind']) ? ' · ' . $it['kind'] : '') . (isset($it['rarity']) ? ' · ' . $it['rarity'] : '')) ?></option>
+                    <?php endforeach; ?>
+                  </optgroup>
+                <?php endforeach; ?>
+              </select>
+            </label>
+            <label data-show="skin">Fahrzeug
+              <select name="reward_veh">
+                <option value="*">alle Fahrzeuge</option>
+                <?php foreach (reward_catalog()['vehicles'] as $v): ?>
+                  <option value="<?= e($v['id']) ?>"<?= ($f['reward_veh'] ?? '') === $v['id'] ? ' selected' : '' ?>><?= e($v['name']) ?></option>
+                <?php endforeach; ?>
+              </select>
+            </label>
+            <?php endif; ?>
+            <label class="fb-comment">Kommentar an <?= e($f['username']) ?>
+              <input name="reply" value="<?= e($f['admin_reply']) ?>" placeholder="z. B. Danke, ist im nächsten Update behoben!" maxlength="500">
+            </label>
             <div>
+              <?php if (empty($f['claimed_at'])): ?>
               <button class="btn btn-small" name="new_status" value="belohnt">Freigeben + belohnen</button>
               <button class="btn btn-small btn-ghost" name="new_status" value="abgelehnt">Nicht freigeben</button>
               <?php if ($f['status'] !== 'offen'): ?><button class="btn btn-small btn-ghost" name="new_status" value="offen">Zurück auf offen</button><?php endif; ?>
+              <?php else: ?>
+              <button class="btn btn-small btn-ghost" name="new_status" value="kommentar">Kommentar speichern</button>
+              <?php endif; ?>
             </div>
           </form>
         </article>

@@ -1,0 +1,1232 @@
+{
+  "vehicles": [
+    {
+      "id": "allround",
+      "name": "Allrounder"
+    },
+    {
+      "id": "sprinter",
+      "name": "Sprinter"
+    },
+    {
+      "id": "pfeil",
+      "name": "Pfeil"
+    },
+    {
+      "id": "brocken",
+      "name": "Brocken"
+    },
+    {
+      "id": "kurvenkuenstler",
+      "name": "Kurvenkünstler"
+    },
+    {
+      "id": "sparfuchs",
+      "name": "Sparfuchs"
+    },
+    {
+      "id": "blitzrad",
+      "name": "Blitzrad"
+    }
+  ],
+  "skins": [
+    {
+      "id": "lack_gelb",
+      "name": "Kurvengelb",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_rot",
+      "name": "Signalrot",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_blau",
+      "name": "Himmelblau",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_weiss",
+      "name": "Polarweiß",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_schwarz",
+      "name": "Asphaltschwarz",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_gruen_matt",
+      "name": "Waldgrün matt",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_orange_met",
+      "name": "Sonnenorange metallic",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_tuerkis",
+      "name": "Lagune",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_rennstreifen",
+      "name": "Rennstreifen",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_karo",
+      "name": "Zielflagge",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_camo",
+      "name": "Waldpass-Tarnung",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_zickzack",
+      "name": "Kurvenfieber",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_flammen",
+      "name": "Lila Flammen",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_gold",
+      "name": "Velaria-Gold",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_sterne",
+      "name": "Nachtfahrt",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_sand",
+      "name": "Schluchtsand",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_grau",
+      "name": "Betongrau",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_pink",
+      "name": "Bonbonpink",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_lila",
+      "name": "Abendlila",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_mint",
+      "name": "Minze",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_streifen_rot",
+      "name": "Seitenstreifen",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_blau_met",
+      "name": "Stausee metallic",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_bronze",
+      "name": "Bronze",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_punkte",
+      "name": "Konfetti",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_verlauf_sonne",
+      "name": "Sonnenuntergang",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_rennstreifen_rot",
+      "name": "Rennstreifen Rot",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_camo_wueste",
+      "name": "Wüstentarnung",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_carbon",
+      "name": "Carbon",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_graffiti_bunt",
+      "name": "Graffiti Altstadt",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_graffiti_nacht",
+      "name": "Graffiti Nachtschicht",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_spritzer",
+      "name": "Farbspritzer",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_blitze",
+      "name": "Gewitter",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_waben",
+      "name": "Bienenstock",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_pixel",
+      "name": "Pixelrausch",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_wellen",
+      "name": "Küstenwelle",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_tribal",
+      "name": "Tribal",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_graffiti_gold",
+      "name": "Graffiti Velaria-Gold",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_chrom_blau",
+      "name": "Eisblau Chrom",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_flammen_blau",
+      "name": "Blaue Flammen",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "reifen_standard",
+      "name": "Standard",
+      "kind": "Reifen",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "reifen_profil",
+      "name": "Grobstollen",
+      "kind": "Reifen",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "reifen_weisswand",
+      "name": "Weißwand",
+      "kind": "Reifen",
+      "rarity": "Selten"
+    },
+    {
+      "id": "reifen_gelb",
+      "name": "Gelbe Flanke",
+      "kind": "Reifen",
+      "rarity": "Selten"
+    },
+    {
+      "id": "reifen_neon",
+      "name": "Neonring",
+      "kind": "Reifen",
+      "rarity": "Episch"
+    },
+    {
+      "id": "reifen_gold",
+      "name": "Goldfelge",
+      "kind": "Reifen",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "reifen_rot",
+      "name": "Rote Flanke",
+      "kind": "Reifen",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "reifen_slick",
+      "name": "Slick",
+      "kind": "Reifen",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "reifen_blau",
+      "name": "Blaue Felge",
+      "kind": "Reifen",
+      "rarity": "Selten"
+    },
+    {
+      "id": "reifen_weiss",
+      "name": "Weiße Felge",
+      "kind": "Reifen",
+      "rarity": "Selten"
+    },
+    {
+      "id": "reifen_pink",
+      "name": "Pinkring",
+      "kind": "Reifen",
+      "rarity": "Episch"
+    },
+    {
+      "id": "reifen_lila",
+      "name": "Lila Neon",
+      "kind": "Reifen",
+      "rarity": "Episch"
+    },
+    {
+      "id": "reifen_chrom",
+      "name": "Chromfelge",
+      "kind": "Reifen",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "spur_standard",
+      "name": "Flamme",
+      "kind": "Boost-Spur",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "spur_blau",
+      "name": "Blaues Feuer",
+      "kind": "Boost-Spur",
+      "rarity": "Selten"
+    },
+    {
+      "id": "spur_gruen",
+      "name": "Giftgrün",
+      "kind": "Boost-Spur",
+      "rarity": "Episch"
+    },
+    {
+      "id": "spur_regenbogen",
+      "name": "Regenbogen",
+      "kind": "Boost-Spur",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "spur_rot",
+      "name": "Glut",
+      "kind": "Boost-Spur",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "spur_weiss",
+      "name": "Dampf",
+      "kind": "Boost-Spur",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "spur_gelb",
+      "name": "Funkenregen",
+      "kind": "Boost-Spur",
+      "rarity": "Selten"
+    },
+    {
+      "id": "spur_pink",
+      "name": "Zuckerwatte",
+      "kind": "Boost-Spur",
+      "rarity": "Selten"
+    },
+    {
+      "id": "spur_lila",
+      "name": "Lila Plasma",
+      "kind": "Boost-Spur",
+      "rarity": "Episch"
+    },
+    {
+      "id": "spur_tuerkis",
+      "name": "Gletscher",
+      "kind": "Boost-Spur",
+      "rarity": "Episch"
+    },
+    {
+      "id": "spur_gold",
+      "name": "Goldstaub",
+      "kind": "Boost-Spur",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_neon_cyan",
+      "name": "Neonfieber Cyan",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_neon_pink",
+      "name": "Neonfieber Pink",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_neon_gruen",
+      "name": "Neonfieber Gift",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_lava",
+      "name": "Vulkanherz",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_lava_blau",
+      "name": "Blaue Glut",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_plasma",
+      "name": "Plasmasturm",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_plasma_sunset",
+      "name": "Abendplasma",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_regenbogen",
+      "name": "Regenbogenrausch",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_regenbogen_chrom",
+      "name": "Prisma Chrom",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_digital",
+      "name": "Datenregen",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_digital_rot",
+      "name": "Systemfehler",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_feuer",
+      "name": "Inferno",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_feuer_blau",
+      "name": "Blaues Inferno",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_feuer_gruen",
+      "name": "Hexenfeuer",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_galaxie",
+      "name": "Milchstraße",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_galaxie_gruen",
+      "name": "Ferne Nebel",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_flut",
+      "name": "Sturmflut",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_flut_lava",
+      "name": "Magmaflut",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_hologramm",
+      "name": "Hologramm",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_hologramm_gold",
+      "name": "Goldhologramm",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_gewitter",
+      "name": "Superzelle",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_gewitter_lila",
+      "name": "Violetter Sturm",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_platine",
+      "name": "Schaltkreis",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_platine_gold",
+      "name": "Goldplatine",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_nordlicht",
+      "name": "Nordlicht",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_nordlicht_rot",
+      "name": "Polarnacht",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_wabenpuls",
+      "name": "Bienenschwarm",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_wabenpuls_cyan",
+      "name": "Energieschild",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_glitch",
+      "name": "Bildstörung",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_sonar",
+      "name": "Echolot",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_sonar_rot",
+      "name": "Radarfalle",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_fluessigmetall",
+      "name": "Quecksilber",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_fluessiggold",
+      "name": "Flüssiggold",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_tiger",
+      "name": "Säbelzahn",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_tiger_weiss",
+      "name": "Schneetiger",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_zebra",
+      "name": "Zebra",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_zebra_neon",
+      "name": "Neon-Zebra",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_splitter",
+      "name": "Scherbenmosaik",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_splitter_rot",
+      "name": "Glutscherben",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_sonnenstrahl",
+      "name": "Morgenrot",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_sonnenstrahl_blau",
+      "name": "Polarstern",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_halbton",
+      "name": "Comic",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_halbton_pink",
+      "name": "Pop-Art",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_chamaeleon",
+      "name": "Chamäleon",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_chamaeleon_feuer",
+      "name": "Feuerkäfer",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_kristall",
+      "name": "Eiskristall",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_kristall_lila",
+      "name": "Amethyst",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_marmor",
+      "name": "Carrara",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_marmor_schwarz",
+      "name": "Nachtmarmor",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_schuppen",
+      "name": "Drachenhaut",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_schuppen_rot",
+      "name": "Feuerdrache",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_diagonal",
+      "name": "Warnband",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_diagonal_rot",
+      "name": "Absperrung",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_doppelstreifen",
+      "name": "Le-Mans-Linie",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_doppelstreifen_gelb",
+      "name": "Kurvenlinie",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_startnummer",
+      "name": "Klassiker 1965",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_startnummer_rot",
+      "name": "Werkswagen",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_topografie",
+      "name": "Höhenlinien",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_topografie_neon",
+      "name": "Gitterwelt",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_leopard",
+      "name": "Leopard",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_leopard_pink",
+      "name": "Partyleopard",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_mitternacht",
+      "name": "Mitternachtsblau",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_kirsche",
+      "name": "Kirschrot",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_limette",
+      "name": "Limette",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_koralle",
+      "name": "Koralle",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_petrol",
+      "name": "Petrol",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_olive",
+      "name": "Olivgrün matt",
+      "kind": "Lackierung",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "lack_satin_weiss",
+      "name": "Satinweiß",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_satin_schwarz",
+      "name": "Stealth",
+      "kind": "Lackierung",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_rosegold",
+      "name": "Roségold",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_kupfer",
+      "name": "Kupfer Chrom",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_smaragd",
+      "name": "Smaragd Perl",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "lack_perlmutt",
+      "name": "Perlmutt",
+      "kind": "Lackierung",
+      "rarity": "Episch"
+    },
+    {
+      "id": "reifen_bronze",
+      "name": "Bronzefelge",
+      "kind": "Reifen",
+      "rarity": "Selten"
+    },
+    {
+      "id": "reifen_schwarz",
+      "name": "Schwarzchrom",
+      "kind": "Reifen",
+      "rarity": "Selten"
+    },
+    {
+      "id": "reifen_orange",
+      "name": "Orange Felge",
+      "kind": "Reifen",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "reifen_gruen",
+      "name": "Grüne Felge",
+      "kind": "Reifen",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "reifen_tuerkis",
+      "name": "Lagunenfelge",
+      "kind": "Reifen",
+      "rarity": "Selten"
+    },
+    {
+      "id": "reifen_rosegold",
+      "name": "Roségoldfelge",
+      "kind": "Reifen",
+      "rarity": "Episch"
+    },
+    {
+      "id": "reifen_neon_pink",
+      "name": "Neonring Pink",
+      "kind": "Reifen",
+      "rarity": "Episch"
+    },
+    {
+      "id": "reifen_neon_gruen",
+      "name": "Neonring Gift",
+      "kind": "Reifen",
+      "rarity": "Episch"
+    },
+    {
+      "id": "reifen_neon_orange",
+      "name": "Glutring",
+      "kind": "Reifen",
+      "rarity": "Episch"
+    },
+    {
+      "id": "reifen_plasma",
+      "name": "Plasmafelge",
+      "kind": "Reifen",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "reifen_lava",
+      "name": "Lavafelge",
+      "kind": "Reifen",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "reifen_eis",
+      "name": "Eisfelge",
+      "kind": "Reifen",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "spur_funken_gold",
+      "name": "Funkenflug",
+      "kind": "Boost-Spur",
+      "rarity": "Selten"
+    },
+    {
+      "id": "spur_funken_blau",
+      "name": "Elektrofunken",
+      "kind": "Boost-Spur",
+      "rarity": "Episch"
+    },
+    {
+      "id": "spur_wolke",
+      "name": "Dampfwalze",
+      "kind": "Boost-Spur",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "spur_wolke_pink",
+      "name": "Zuckerwolke",
+      "kind": "Boost-Spur",
+      "rarity": "Selten"
+    },
+    {
+      "id": "spur_plasma",
+      "name": "Plasmaantrieb",
+      "kind": "Boost-Spur",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "spur_plasma_rot",
+      "name": "Höllenantrieb",
+      "kind": "Boost-Spur",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "spur_regenbogen_live",
+      "name": "Prismaschweif",
+      "kind": "Boost-Spur",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "spur_komet",
+      "name": "Kometenschweif",
+      "kind": "Boost-Spur",
+      "rarity": "Episch"
+    },
+    {
+      "id": "spur_komet_gruen",
+      "name": "Irrlicht",
+      "kind": "Boost-Spur",
+      "rarity": "Episch"
+    },
+    {
+      "id": "spur_doppel",
+      "name": "Zwillingsfeuer",
+      "kind": "Boost-Spur",
+      "rarity": "Episch"
+    },
+    {
+      "id": "spur_doppel_lila",
+      "name": "Nachtfalter",
+      "kind": "Boost-Spur",
+      "rarity": "Episch"
+    },
+    {
+      "id": "spur_sterne",
+      "name": "Sternenstaub",
+      "kind": "Boost-Spur",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "spur_schwarz",
+      "name": "Schattenflamme",
+      "kind": "Boost-Spur",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "spur_toxic",
+      "name": "Giftwolke",
+      "kind": "Boost-Spur",
+      "rarity": "Selten"
+    },
+    {
+      "id": "lack_komet",
+      "name": "Silberner Komet",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "spur_silberschweif",
+      "name": "Silberschweif",
+      "kind": "Boost-Spur",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "lack_turniersieger",
+      "name": "Goldfieber (Turniersieger)",
+      "kind": "Lackierung",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "spur_turniersieger",
+      "name": "Goldkomet (Turniersieger)",
+      "kind": "Boost-Spur",
+      "rarity": "Legendär"
+    }
+  ],
+  "banners": [
+    {
+      "id": "bn_inferno",
+      "name": "Inferno",
+      "rarity": "Episch"
+    },
+    {
+      "id": "bn_blaufeuer",
+      "name": "Blaues Feuer",
+      "rarity": "Episch"
+    },
+    {
+      "id": "bn_synthwave",
+      "name": "Neon-Highway",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "bn_synthwave_rot",
+      "name": "Abendrausch",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "bn_nordlicht",
+      "name": "Nordlicht",
+      "rarity": "Episch"
+    },
+    {
+      "id": "bn_polar",
+      "name": "Polarnacht",
+      "rarity": "Episch"
+    },
+    {
+      "id": "bn_speed",
+      "name": "Überschall",
+      "rarity": "Selten"
+    },
+    {
+      "id": "bn_speed_blau",
+      "name": "Windkanal",
+      "rarity": "Selten"
+    },
+    {
+      "id": "bn_waben",
+      "name": "Energieschild",
+      "rarity": "Episch"
+    },
+    {
+      "id": "bn_waben_gold",
+      "name": "Bienenstock",
+      "rarity": "Selten"
+    },
+    {
+      "id": "bn_galaxie",
+      "name": "Milchstraße",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "bn_flagge",
+      "name": "Zielflagge",
+      "rarity": "Selten"
+    },
+    {
+      "id": "bn_flagge_gold",
+      "name": "Siegerflagge",
+      "rarity": "Episch"
+    },
+    {
+      "id": "bn_gewitter",
+      "name": "Superzelle",
+      "rarity": "Episch"
+    },
+    {
+      "id": "bn_retro",
+      "name": "Klassiker",
+      "rarity": "Selten"
+    },
+    {
+      "id": "bn_retro_blau",
+      "name": "Golfstrom",
+      "rarity": "Selten"
+    },
+    {
+      "id": "bn_carbon",
+      "name": "Carbon Glanz",
+      "rarity": "Selten"
+    },
+    {
+      "id": "bn_carbon_blau",
+      "name": "Carbon Eis",
+      "rarity": "Selten"
+    },
+    {
+      "id": "bn_lava",
+      "name": "Vulkanherz",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "bn_matrix",
+      "name": "Datenregen",
+      "rarity": "Episch"
+    },
+    {
+      "id": "bn_konfetti",
+      "name": "Siegesfeier",
+      "rarity": "Episch"
+    },
+    {
+      "id": "bn_pfeile",
+      "name": "Überholspur",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "bn_pfeile_gruen",
+      "name": "Grüne Welle",
+      "rarity": "Gewöhnlich"
+    },
+    {
+      "id": "bn_regenbogen",
+      "name": "Prisma",
+      "rarity": "Legendär"
+    },
+    {
+      "id": "bn_ozean",
+      "name": "Küstenwelle",
+      "rarity": "Selten"
+    },
+    {
+      "id": "bn_alpha_veteran",
+      "name": "Alpha-Veteran",
+      "rarity": "Legendär"
+    }
+  ],
+  "titles": [
+    {
+      "id": "neuling",
+      "name": "Neuling"
+    },
+    {
+      "id": "kurvenkratzer",
+      "name": "Kurvenkratzer"
+    },
+    {
+      "id": "boxenprofi",
+      "name": "Boxenprofi"
+    },
+    {
+      "id": "drifter",
+      "name": "Drift-König"
+    },
+    {
+      "id": "champion",
+      "name": "Champion von Velaria"
+    },
+    {
+      "id": "kometenjaeger",
+      "name": "Kometenjäger"
+    },
+    {
+      "id": "fieberroute",
+      "name": "Fieberroute gefahren"
+    },
+    {
+      "id": "komet",
+      "name": "Der neue Komet"
+    },
+    {
+      "id": "turnier_0",
+      "name": "Bronze-Turniersieger"
+    },
+    {
+      "id": "turnier_1",
+      "name": "Silber-Turniersieger"
+    },
+    {
+      "id": "turnier_2",
+      "name": "Gold-Turniersieger"
+    },
+    {
+      "id": "turnier_3",
+      "name": "Platin-Turniersieger"
+    },
+    {
+      "id": "turnier_4",
+      "name": "Diamant-Turniersieger"
+    },
+    {
+      "id": "turnier_5",
+      "name": "Champion-Turniersieger"
+    },
+    {
+      "id": "turnier_6",
+      "name": "Fieber-Legende"
+    },
+    {
+      "id": "testturnier_sieger",
+      "name": "Testturnier-Sieger"
+    },
+    {
+      "id": "alpha_veteran",
+      "name": "Alpha-Veteran"
+    }
+  ]
+}

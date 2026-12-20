@@ -236,6 +236,17 @@ const FEEDBACK_STATUS = [
     'abgelehnt' => ['Nicht freigegeben', 'nein'],
 ];
 
+// Belohnungen für Feedback (im Spiel unter Feedback abholbar): Art => [Name, Menge nötig, max. Menge]
+const REWARD_KINDS = [
+    'cr' => ['Credits', true, 100000],
+    'box' => ['Loot-Boxen', true, 20],
+    'xp' => ['XP', true, 100000],
+    'lvl' => ['Level-Up', true, 10],
+    'banner' => ['Banner', false, 1],
+    'title' => ['Titel', false, 1],
+    'skin' => ['Skin', false, 1],
+];
+
 const FEEDBACK_KATEGORIEN = [
     'bug' => 'Fehler / Bug',
     'strecke' => 'Strecke',

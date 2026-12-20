@@ -12,6 +12,8 @@ var accent := MenuUI.ORANGE
 var t := 0.0        # Zeit für Glanz und Puls im Fokus
 var punch := 0.0    # kurzer Lichtschlag beim Drücken
 var show_sub := false   # Untertitel auch ohne Fokus zeigen (Formulare)
+var count := 0          # rote Hinweis-Zahl hinter dem Titel (0 = keine)
+var _ct := 0.0
 
 
 static func make(i: int, title: String, subtitle: String = "", icon: String = "", w: float = 560.0, h: float = 74.0) -> MenuEntry:
@@ -33,7 +35,16 @@ static func make(i: int, title: String, subtitle: String = "", icon: String = ""
 	return e
 
 
+func set_count(n: int) -> void:
+	if n != count:
+		count = n
+		queue_redraw()
+
+
 func _process(dt: float) -> void:
+	if count > 0:
+		_ct += dt
+		queue_redraw()
 	var want := 1.0 if has_focus() else 0.0
 	if absf(f - want) > 0.001 or f > 0.0 or punch > 0.0:
 		f = move_toward(f, want, dt * 6.0)
@@ -81,6 +92,10 @@ func _draw() -> void:
 	var tc := Color(1, 1, 1, 0.72 + 0.28 * e)
 	draw_string(ft, Vector2(x + 3, h * 0.5 + fs * 0.36 + 3), ttl, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.45 * e))
 	draw_string(ft, Vector2(x, h * 0.5 + fs * 0.36), ttl, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)
+	if count > 0:
+		var cd := h * 0.42
+		var tw := ft.get_string_size(ttl, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		CountDot.paint(self, Vector2(x + tw + 14, h * 0.5 - cd * 0.5 - fs * 0.12), count, cd, _ct)
 	if sub != "":
 		var fb := MenuUI.font("s")
 		var sw := fb.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x

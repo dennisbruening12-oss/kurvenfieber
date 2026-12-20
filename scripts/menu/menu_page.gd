@@ -155,6 +155,23 @@ class Tabs extends HBoxContainer:
 		set_idx(0)
 		return self
 
+	## rote Hinweis-Zahl rechts oben am Reiter k (0 = keine)
+	func set_count(k: int, n: int) -> void:
+		if k < 0 or k >= labels.size():
+			return
+		var l := labels[k]
+		var d: CountDot = l.get_node_or_null("Count")
+		if d == null:
+			d = CountDot.make(0, 24)
+			d.name = "Count"
+			d.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			d.offset_left = 6
+			d.offset_top = -10
+			l.add_child(d)
+		d.set_count(n)
+		d.offset_right = d.offset_left + d.size.x
+		d.offset_bottom = d.offset_top + d.size.y
+
 	func set_idx(i: int) -> void:
 		idx = posmod(i, names.size())
 		for k in labels.size():
