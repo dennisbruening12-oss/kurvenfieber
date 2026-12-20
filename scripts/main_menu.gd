@@ -78,6 +78,7 @@ func _ready() -> void:
 	add_child(thumbs)
 	_build_frame()
 	Account.changed.connect(_on_account)
+	get_viewport().gui_focus_changed.connect(_on_focus_changed)
 	Account.social_changed.connect(_on_social)
 	var test := ""
 	for a in OS.get_cmdline_user_args():
@@ -577,6 +578,7 @@ func ask(head_txt: String, body: String, ok_txt: String, ok_cb: Callable, cancel
 	h.add_child(ok)
 	h.add_child(no)
 	v.add_child(h)
+	link_row([ok, no])
 	ok.pressed.connect(func() -> void:
 		_close_dialog()
 		ok_cb.call())
@@ -602,6 +604,52 @@ func _close_dialog(cancelled: bool = false) -> void:
 	dialog_cancel_cb = Callable()
 	if cur != null:
 		cur.focus_default()
+
+
+## Knöpfe einer Reihe in einem Popup fest miteinander verbinden: links/rechts nur innerhalb der Reihe,
+## hoch/runter bleibt stehen. Sonst sucht Godot den nächsten Knopf nach Lage und springt in die Seite dahinter.
+static func link_row(btns: Array) -> void:
+	for i in btns.size():
+		var b: Control = btns[i]
+		var l: Control = btns[maxi(0, i - 1)]
+		var r: Control = btns[mini(btns.size() - 1, i + 1)]
+		b.focus_neighbor_left = b.get_path_to(l)
+		b.focus_neighbor_right = b.get_path_to(r)
+		b.focus_neighbor_top = b.get_path_to(b)
+		b.focus_neighbor_bottom = b.get_path_to(b)
+		b.focus_previous = b.get_path_to(l)
+		b.focus_next = b.get_path_to(r)
+
+
+## Fokus-Falle: solange ein Popup offen ist (Rückfrage oder modal_root() der Seite), darf der Fokus
+## nicht in die Seite dahinter wandern. Rutscht er doch hinaus, springt er auf den letzten Knopf im Popup zurück.
+var _modal_last: Control
+func _modal_root() -> Control:
+	if dialog != null:
+		return dialog
+	if cur != null:
+		return cur.modal_root()
+	return null
+
+
+func _on_focus_changed(c: Control) -> void:
+	var root := _modal_root()
+	if root == null or not is_instance_valid(root):
+		_modal_last = null
+		return
+	if root.is_ancestor_of(c):
+		_modal_last = c
+		return
+	var back_to: Control = _modal_last if _modal_last != null and is_instance_valid(_modal_last) and root.is_ancestor_of(_modal_last) else null
+	if back_to == null:
+		for b in root.find_children("*", "BaseButton", true, false):
+			if (b as Control).focus_mode != Control.FOCUS_NONE and (b as Control).is_visible_in_tree():
+				back_to = b
+				break
+	if back_to != null:
+		back_to.grab_focus.call_deferred()
+	else:
+		c.release_focus.call_deferred()
 
 
 ## Konto-Abgleich mit kurvenfieber.eu: Hinweis zeigen, Kopfzeile und Seite auffrischen
@@ -851,6 +899,22 @@ func _test_shot(spec: String) -> void:
 		"pick":
 			open("profile")
 			open("pick", a if a != null else "avatar")
+		"popfocus":   # Test: Ranked-Hinweis öffnen, Steuerkreuz links/rechts/hoch, Fokus muss im Popup bleiben
+			open("online")
+			await get_tree().create_timer(0.8).timeout
+			cur._alpha_note("ranked")
+			await get_tree().create_timer(0.5).timeout
+			for dir in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT]:
+				for pr in [true, false]:
+					var ev := InputEventJoypadButton.new()
+					ev.button_index = dir
+					ev.pressed = pr
+					Input.parse_input_event(ev)
+					await get_tree().process_frame
+				await get_tree().process_frame
+				await get_tree().process_frame
+				var fo := get_viewport().gui_get_focus_owner()
+				print("POPFOCUS taste=%d fokus=%s im_popup=%s" % [dir, (fo as MenuEntry).ttl if fo is MenuEntry else str(fo), dialog != null and dialog.is_ancestor_of(fo)])
 		"weekly":   # Test: Wochen-Shop mit 3 umgedrehten Karten
 			Game.weekly = {}
 			for i in 3:

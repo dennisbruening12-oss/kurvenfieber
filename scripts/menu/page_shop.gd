@@ -618,6 +618,7 @@ func _show_reveal() -> void:
 		only.idx = 0
 		h.add_child(choice)
 		h.add_child(only)
+		m.link_row([choice, only])
 		choice.pressed.connect(func() -> void: _reveal_pick(true))
 		only.pressed.connect(func() -> void: _reveal_pick(false))
 	reveal.modulate.a = 0.0
@@ -707,6 +708,10 @@ func _close_reveal() -> void:
 		tw.tween_property(n, "modulate:a", 1.0, 0.25)
 	m.refresh_top()
 	_fill()
+
+
+func modal_root() -> Control:
+	return reveal if opening and reveal != null and is_instance_valid(reveal) else null
 
 
 func back() -> bool:

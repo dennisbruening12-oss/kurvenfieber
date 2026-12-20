@@ -49,6 +49,11 @@ func back() -> bool:
 	return false
 
 
+## offenes Popup der Seite (z. B. Box-Öffnen im Shop): der Fokus bleibt darin gefangen. null = keins
+func modal_root() -> Control:
+	return null
+
+
 ## Element, das beim Öffnen den Fokus bekommt
 func first_focus() -> Control:
 	return null
