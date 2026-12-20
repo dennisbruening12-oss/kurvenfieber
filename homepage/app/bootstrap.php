@@ -58,6 +58,52 @@ function is_released(): bool
     return time() >= release_ts();
 }
 
+// Darf dieses Konto das Spiel laden (Setup + Launcher-Updates)?
+// Admin immer; bestätigte Tester ab Startzeit; mit "Vorab-Zugang" (Freunde) sofort.
+function can_download(array $u): bool
+{
+    if ($u['role'] === 'admin') {
+        return true;
+    }
+    if ($u['alpha_status'] !== 'bestaetigt') {
+        return false;
+    }
+    return is_released() || !empty($u['early_access']);
+}
+
+// Ordner mit Kurvenfieber_Setup.exe, manifest.json und files/ (schreibt server/client/client_build.sh)
+function updates_dir(): string
+{
+    $d = (string)cfg('updates_dir', '');
+    if ($d === '') {
+        $d = dirname((string)cfg('download_file'));
+    }
+    return rtrim($d, '/');
+}
+
+// Datei aus dem Update-Ordner ausliefern (Nginx X-Accel, sonst PHP)
+function send_update_file(string $rel, string $downloadName = ''): never
+{
+    $path = updates_dir() . '/' . $rel;
+    header_remove('Content-Type');
+    header('Content-Type: application/octet-stream');
+    header('Cache-Control: private, no-store');
+    if ($downloadName !== '') {
+        header('Content-Disposition: attachment; filename="' . str_replace('"', '', $downloadName) . '"');
+    }
+    if (cfg('download_x_accel', false)) {
+        // Nginx liefert aus dem internen Ort /_spieldatei/ (= storage/downloads/) aus.
+        header('X-Accel-Redirect: /_spieldatei/' . implode('/', array_map('rawurlencode', explode('/', $rel))));
+        exit;
+    }
+    header('Content-Length: ' . filesize($path));
+    while (ob_get_level()) {
+        ob_end_clean();
+    }
+    readfile($path);
+    exit;
+}
+
 // UTC-Zeit aus der Datenbank in deutsche Zeit für die Anzeige.
 function de_time(?string $utc): string
 {

@@ -148,11 +148,15 @@ page_head('Mein Konto');
         <?php if ($status === 'offen'): ?>
           <p>Deine Anmeldung ist am <?= e(de_time($u['created_at'])) ?> eingegangen. Wir schalten Tester nach und nach frei, schau einfach später wieder vorbei.</p>
         <?php elseif ($status === 'bestaetigt'): ?>
-          <?php if ($released || $u['role'] === 'admin'): ?>
-            <p>Du bist dabei! Hier kannst du das Spiel herunterladen.</p>
+          <?php if (can_download($u)): ?>
+            <p>Du bist dabei! Hier bekommst du das Setup mit Launcher. Der Launcher installiert Kurvenfieber und hält es automatisch aktuell, du musst nie wieder etwas neu herunterladen.</p>
             <a class="btn btn-big" href="/download.php">Kurvenfieber herunterladen</a>
-            <p class="small muted">Zip entpacken und <code>Kurvenfieber.exe</code> starten. Windows warnt evtl. beim ersten Start ("Weitere Informationen" → "Trotzdem ausführen"), weil das Spiel noch nicht signiert ist.</p>
-            <?php if (!$released): ?><p class="small muted">(Als Admin siehst du den Download schon vor dem Start.)</p><?php endif; ?>
+            <ol class="small muted install-steps">
+              <li><code>Kurvenfieber_Setup.exe</code> starten.</li>
+              <li>Windows zeigt evtl. „Der Computer wurde durch Windows geschützt“, weil das Spiel noch nicht signiert ist: auf <strong>Weitere Informationen</strong> und dann <strong>Trotzdem ausführen</strong> klicken.</li>
+              <li><strong>Installieren</strong> klicken und mit deinem Kurvenfieber-Konto anmelden. Der Launcher lädt das Spiel (ca. 650 MB) und startet es mit <strong>Spielen</strong>.</li>
+            </ol>
+            <?php if (!$released): ?><p class="small muted">(Du hast Vorab-Zugang und kannst schon vor dem Start am 23.12. um 17 Uhr spielen.)</p><?php endif; ?>
           <?php else: ?>
             <p>Du bist dabei! Der Download erscheint hier am <strong>23.12.2026 um 17:00 Uhr</strong>.</p>
             <div class="countdown countdown-small" data-target="<?= release_ts() * 1000 ?>">

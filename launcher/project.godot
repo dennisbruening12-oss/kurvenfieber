@@ -1,0 +1,37 @@
+; Kurvenfieber Launcher (eigenes kleines Godot-Projekt, .gdignore hält es aus dem Spiel heraus).
+; config/name muss gleich wie im Spiel sein: dann teilen Launcher und Spiel denselben user://-Ordner
+; (Anmeldung in user://account.cfg gilt für beide).
+
+config_version=5
+
+[application]
+
+config/name="Kurvenfieber Prototyp"
+config/description="Kurvenfieber Launcher"
+config/version="1.0.0"
+run/main_scene="res://launcher.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://assets/icon.png"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.03, 0.04, 0.08, 1)
+run/low_processor_mode=true
+
+[debug]
+
+file_logging/enable_file_logging=false
+file_logging/enable_file_logging.pc=false
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/resizable=false
+window/size/borderless=true
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=false
