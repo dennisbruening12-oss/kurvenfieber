@@ -15,6 +15,8 @@ const ROOM_STALE_SECS = 15;
 const RESERVE_SECS = 25;
 const MM_SEARCH_STALE = 8;   // so lange gilt eine Suche ohne neue Abfrage noch als aktiv
 
+require_once __DIR__ . '/friends.php';
+
 function rooms_dir(): string
 {
     return (string)cfg('rooms_dir', '/var/lib/kurvenfieber/rooms');
@@ -137,6 +139,7 @@ function social_json(int $uid): array
         $out['invites'][] = ['id' => (int)$i['id'], 'from' => $i['username']];
     }
     $out['room_invites'] = room_invites_json($uid);
+    $out['friends'] = friends_json($uid);
     return $out;
 }
 
@@ -171,9 +174,29 @@ function matchmake(string $mode, int $size, array $exclude, bool $wait = false, 
     $best = null;
     $bestPlayers = -1;
     $free = null;
+    // Spieler meiden (Dennis 20.12.): Räume mit jemandem, den ich (oder meine Party) meide oder der
+    // mich meidet, nur nehmen, wenn sonst gar kein Raum geht.
+    $avoid = $uid > 0 ? mm_avoid_pairs($uid) : [];
+    $bestAvoid = null;
+    $bestAvoidPlayers = -1;
+    $avoidUsers = [];   // user_id => true, für die Wartenden-Liste unten
+    foreach ($res as $list) {
+        foreach ($list as $x) {
+            if (isset($avoid[(int)($x['user_id'] ?? 0)])) {
+                $avoidUsers[(int)$x['port']] = true;
+            }
+        }
+    }
+    $avoidNames = array_flip(array_values($avoid));
     foreach (rooms_read() as $port => $r) {
         if (($r['room'] ?? '') !== 'casual' || in_array($port, $exclude, true)) {
             continue;
+        }
+        $clash = isset($avoidUsers[$port]);
+        foreach ((array)($r['names'] ?? []) as $nm) {
+            if (isset($avoidNames[mb_strtolower((string)$nm)])) {
+                $clash = true;
+            }
         }
         $reserved = 0;
         $resMode = '';
@@ -185,6 +208,13 @@ function matchmake(string $mode, int $size, array $exclude, bool $wait = false, 
         $rmode = $phase === 'idle' ? $resMode : (string)($r['mode'] ?? '');
         $count = (int)($r['players'] ?? 0) + $reserved;
         if ($count + $size > (int)($r['cap'] ?? 8)) {
+            continue;
+        }
+        if ($clash) {
+            if ($rmode === $mode && ($phase === 'wait' || $phase === 'idle') && $count > $bestAvoidPlayers) {
+                $bestAvoid = $port;
+                $bestAvoidPlayers = $count;
+            }
             continue;
         }
         if ($rmode === $mode && ($phase === 'wait' || $phase === 'idle')) {
@@ -211,6 +241,9 @@ function matchmake(string $mode, int $size, array $exclude, bool $wait = false, 
         $first = true;
         $others = 0;
         foreach (q('SELECT user_id, since_ts FROM mm_search WHERE mode = ? AND user_id <> ?', [$mode, $uid])->fetchAll() as $o) {
+            if (isset($avoid[(int)$o['user_id']])) {
+                continue;   // gemieden: nicht auf ihn warten
+            }
             $others++;
             $os = (int)$o['since_ts'];
             if ($os < $since || ($os === $since && (int)$o['user_id'] < $uid)) {
@@ -225,15 +258,35 @@ function matchmake(string $mode, int $size, array $exclude, bool $wait = false, 
             return 0;   // gerade kein Raum frei: weiter warten
         }
     } elseif ($port === null && !$wait) {
-        $port = $free;
+        $port = $free ?? $bestAvoid;   // lieber mit Gemiedenen als gar nicht fahren
     }
     if ($uid > 0) {
         q('DELETE FROM mm_search WHERE user_id = ?', [$uid]);
     }
     if ($port !== null) {
-        q('INSERT INTO room_reservations (port, mode, size, until_ts) VALUES (?, ?, ?, ?)', [$port, $mode, $size, time() + RESERVE_SECS]);
+        q('INSERT INTO room_reservations (port, mode, size, until_ts, user_id) VALUES (?, ?, ?, ?, ?)', [$port, $mode, $size, time() + RESERVE_SECS, $uid]);
     }
     return $port;
+}
+
+// Gemiedene für die Raumwahl: alle Party-Mitglieder zählen mit
+function mm_avoid_pairs(int $uid): array
+{
+    $ids = [$uid];
+    $p = party_of($uid);
+    if ($p) {
+        foreach (party_members((int)$p['id']) as $m) {
+            $ids[] = (int)$m['id'];
+        }
+    }
+    $out = [];
+    foreach (array_unique($ids) as $id) {
+        $out += avoid_pairs($id);
+    }
+    foreach ($ids as $id) {
+        unset($out[$id]);   // eigene Party-Mitglieder nie ausschließen
+    }
+    return $out;
 }
 
 // ---------- Mit Freunden: private Räume mit Raumcode (Dennis 20.12.) ----------

@@ -28,6 +28,7 @@ const PAGES := {
 	"stats": "res://scripts/menu/page_stats.gd",
 	"feedback": "res://scripts/menu/page_feedback.gd",
 	"challenges": "res://scripts/menu/page_challenges.gd",
+	"friends": "res://scripts/menu/page_friends.gd",
 }
 const VERSION := "Closed Alpha · 0.8"
 
@@ -64,6 +65,7 @@ var title_screen: Control
 var busy := false
 var rng := RandomNumberGenerator.new()
 var last_device := "kbm"       # Gerät der letzten Eingabe (Spieler 1 beim Öffnen der Spielerauswahl)
+var pending_invite := ""       # Freund, der eingeladen wird, sobald der neue Freundesraum steht (friends_ui.gd)
 
 
 func _ready() -> void:
@@ -594,6 +596,58 @@ func ask(head_txt: String, body: String, ok_txt: String, ok_cb: Callable, cancel
 	no.grab_focus.call_deferred()
 
 
+## Auswahl mit mehreren Knöpfen untereinander (z. B. Fahrer in der Lobby): options = [[Text, Callable], ...].
+## Der letzte Knopf ist "Abbrechen" (Kreis/Esc). Fokus bleibt im Fenster (oben/unten läuft im Kreis).
+func choose(head_txt: String, body: String, options: Array, cancel_txt: String = "ABBRECHEN") -> void:
+	if dialog != null:
+		return
+	dialog_cancel_cb = Callable()
+	dialog = ColorRect.new()
+	(dialog as ColorRect).color = Color(0, 0, 0, 0.6)
+	dialog.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(dialog)
+	var p := MenuUI.panel(36, 22)
+	p.custom_minimum_size = Vector2(640, 0)
+	dialog.add_child(p)
+	var v := MenuUI.vbox(14)
+	p.add_child(v)
+	v.add_child(MenuUI.title(head_txt.to_upper(), 46))
+	if body != "":
+		v.add_child(MenuUI.wrap(MenuUI.lbl(body, 22, MenuUI.MUTED), 560))
+	var btns: Array[MenuEntry] = []
+	for i in options.size():
+		var o: Array = options[i]
+		var b := MenuEntry.make(i + 1, str(o[0]), "", "", 560, 62)
+		var cb: Callable = o[1]
+		b.pressed.connect(func() -> void:
+			_close_dialog()
+			cb.call())
+		v.add_child(b)
+		btns.append(b)
+	var no := MenuEntry.make(0, cancel_txt, "", "", 560, 62)
+	no.idx = 0
+	no.pressed.connect(func() -> void: _close_dialog(true))
+	v.add_child(no)
+	btns.append(no)
+	for i in btns.size():
+		var b := btns[i]
+		b.focus_neighbor_top = b.get_path_to(btns[(i - 1 + btns.size()) % btns.size()])
+		b.focus_neighbor_bottom = b.get_path_to(btns[(i + 1) % btns.size()])
+		b.focus_neighbor_left = b.get_path_to(b)
+		b.focus_neighbor_right = b.get_path_to(b)
+		b.focus_previous = b.focus_neighbor_top
+		b.focus_next = b.focus_neighbor_bottom
+	p.reset_size()
+	p.position = Vector2(960, 540) - p.size * 0.5
+	p.pivot_offset = p.size * 0.5
+	p.scale = Vector2(0.9, 0.9)
+	dialog.modulate.a = 0.0
+	var tw := dialog.create_tween().set_parallel(true)
+	tw.tween_property(dialog, "modulate:a", 1.0, 0.15)
+	tw.tween_property(p, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	btns[0].grab_focus.call_deferred()
+
+
 func _close_dialog(cancelled: bool = false) -> void:
 	if dialog == null:
 		return
@@ -668,10 +722,22 @@ func _on_account(msg: String, ok: bool) -> void:
 ## Party: Einladungen anzeigen, dem Party-Leiter in einen Raum folgen
 var _asked_invites := {}
 var _last_go := -1
+var _seen_friend_req := {}
+var _friend_req_init := false
 func _on_social() -> void:
 	refresh_top()
 	if cur != null and cur.has_method("social_changed"):
 		cur.social_changed()
+	# Neue Freundschaftsanfragen: kurze Meldung (beantwortet wird in Online > Freunde)
+	for fr in Account.friend_requests():
+		var fid := int(fr.get("id", 0))
+		if _seen_friend_req.has(fid):
+			continue
+		_seen_friend_req[fid] = true
+		if _friend_req_init:
+			MenuUI.sfx(self, "buy")
+			toast("%s möchte dein Freund sein (Online > Freunde)" % str(fr.get("from", "")), MenuUI.GREEN)
+	_friend_req_init = true
 	for inv in Account.social.get("invites", []):
 		var iid := int(inv["id"])
 		if _asked_invites.has(iid) or dialog != null or osk_layer != null:
@@ -876,6 +942,18 @@ func _test_shot(spec: String) -> void:
 				Net.join("127.0.0.1", Net.PORT, "K7XPM")
 				await get_tree().create_timer(2.0).timeout
 			open("netlobby")
+			if parts.size() > 2 and parts[2] == "pick":   # Fahrer-Auswahl (Freundschaftsanfrage/meiden)
+				await get_tree().create_timer(maxf(1.0, Game.shot - 1.0)).timeout
+				for pid in Net.players:
+					if int(pid) != Net.my_id:
+						FriendsUI.player_menu(self, str(Net.players[pid].get("name", "")))
+						break
+		"friends":   # Freundesliste (KF_API auf lokale Homepage), :menu = Auswahl für einen Lobby-Fahrer
+			open("online")
+			open("friends")
+			if a == "menu":
+				await get_tree().create_timer(maxf(1.0, Game.shot - 1.0)).timeout
+				FriendsUI.player_menu(self, "Fritz")
 		"online_modes":
 			open("online")
 			open("online_modes", a if a != null else "casual")

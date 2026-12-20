@@ -127,7 +127,8 @@ if ($cmd === 'tabellen') {
             port INT NOT NULL,
             mode VARCHAR(16) NOT NULL,
             size INT NOT NULL,
-            until_ts INT NOT NULL
+            until_ts INT NOT NULL,
+            user_id INT NOT NULL DEFAULT 0
         )$tail",
         "CREATE TABLE IF NOT EXISTS mm_search (
             user_id $fk NOT NULL PRIMARY KEY,
@@ -148,6 +149,30 @@ if ($cmd === 'tabellen') {
             data TEXT,
             updated_at DATETIME NOT NULL,
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )$tail",
+        "CREATE TABLE IF NOT EXISTS friendships (
+            user_id $fk NOT NULL,
+            friend_id $fk NOT NULL,
+            created_at DATETIME NOT NULL,
+            PRIMARY KEY (user_id, friend_id),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (friend_id) REFERENCES users(id) ON DELETE CASCADE
+        )$tail",
+        "CREATE TABLE IF NOT EXISTS friend_requests (
+            id $id,
+            from_id $fk NOT NULL,
+            to_id $fk NOT NULL,
+            created_at DATETIME NOT NULL,
+            FOREIGN KEY (from_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (to_id) REFERENCES users(id) ON DELETE CASCADE
+        )$tail",
+        "CREATE TABLE IF NOT EXISTS avoids (
+            user_id $fk NOT NULL,
+            avoid_id $fk NOT NULL,
+            created_at DATETIME NOT NULL,
+            PRIMARY KEY (user_id, avoid_id),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (avoid_id) REFERENCES users(id) ON DELETE CASCADE
         )$tail",
         "CREATE TABLE IF NOT EXISTS attempts (
             id $id,
@@ -173,6 +198,11 @@ if ($cmd === 'tabellen') {
         } catch (Throwable $e) {
             // Spalte gibt es schon.
         }
+    }
+    try {
+        db()->exec('ALTER TABLE room_reservations ADD COLUMN user_id INT NOT NULL DEFAULT 0');   // Freundesystem 20.12.
+    } catch (Throwable $e) {
+        // Spalte gibt es schon.
     }
     try {
         db()->exec('CREATE INDEX idx_attempts ON attempts (ip, kind, created_at)');

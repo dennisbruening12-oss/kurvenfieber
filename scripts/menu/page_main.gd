@@ -205,10 +205,16 @@ func _tick_timer() -> void:
 	ch_timer.text = "Neue Dailys in %02d:%02d:%02d" % [s / 3600, (s % 3600) / 60, s % 60]
 
 
-## rote Hinweis-Zahlen: SHOP = ungeöffnete Loot-Boxen, FEEDBACK = Belohnungen zum Abholen
+## rote Hinweis-Zahlen: ONLINE = offene Freundschaftsanfragen, SHOP = ungeöffnete Loot-Boxen,
+## FEEDBACK = Belohnungen zum Abholen
 func _upd_counts() -> void:
+	entries[1].set_count(Account.friend_requests().size())
 	entries[4].set_count(Game.loot_boxes)
 	entries[5].set_count(Account.fb_rewards)
+
+
+func social_changed() -> void:
+	_upd_counts()
 
 
 func enter(_a) -> void:

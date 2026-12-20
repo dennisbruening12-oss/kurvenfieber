@@ -13,6 +13,9 @@ declare(strict_types=1);
 //   POST api.php?a=matchmake {mode, exclude: [ports], wait} -> {"port"} oder {"wait": true} (Party-Leiter: alle folgen)
 //   POST api.php?a=friends   {do: create|join|invite|accept|decline, code?, name?, id?}
 //        create -> {"port", "code"}, join -> {"port", "code"}, invite -> {"ok"}, accept -> {"port", "code"}
+//   GET  api.php?a=buddies   -> {"list": [{name, state: menu|race|offline}], "requests": [{id, from}], "sent": [{id, to}], "avoid": [names]}
+//   POST api.php?a=buddies   {do: request|accept|decline|withdraw|remove|avoid|unavoid, name?, id?} -> {"msg", "friends"} oder {"error"}
+//        (Freundesliste, Dennis 20.12.; steckt auch in presence unter "friends")
 //   GET/POST api.php?a=stats  {stats}            -> Statistiken speichern/holen
 //   POST api.php?a=logout
 require __DIR__ . '/../app/bootstrap.php';
@@ -198,6 +201,17 @@ if ($a === 'friends' && $method === 'POST') {
         out(200, $r ?: ['ok' => true]);
     }
     out(400, ['error' => 'Unbekannt.']);
+}
+if ($a === 'buddies') {
+    if ($method === 'POST') {
+        $in = json_decode((string)file_get_contents('php://input'), true) ?: [];
+        [$err, $msg] = friends_action($uid, (string)($in['do'] ?? ''), $in);
+        if ($err) {
+            out(400, ['error' => $err]);
+        }
+        out(200, ['msg' => $msg, 'friends' => friends_json($uid)]);
+    }
+    out(200, friends_json($uid));
 }
 if ($a === 'stats') {
     if ($method === 'POST') {
