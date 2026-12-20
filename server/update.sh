@@ -17,13 +17,16 @@ sudo -u kurvenfieber git -C "$SPIEL" log --oneline -5
 
 # Dienstdateien könnten sich geändert haben
 CASUAL_PORTS="24681 24682 24683"
+FRIENDS_PORTS="24684 24685 24686"   # weitere Freundesräume (Mit Freunden, Raumcode); 24680 ist Raum 1
 cp "$SPIEL/server/kurvenfieber.service" /etc/systemd/system/kurvenfieber.service
 cp "$SPIEL/server/kurvenfieber-casual@.service" /etc/systemd/system/
+cp "$SPIEL/server/kurvenfieber-freunde@.service" /etc/systemd/system/
 cp "$SPIEL/server/kurvenfieber-turnier.service" /etc/systemd/system/
 install -d -o kurvenfieber -g kurvenfieber -m 0755 /var/lib/kurvenfieber /var/lib/kurvenfieber/rooms
 systemctl daemon-reload
 DIENSTE="kurvenfieber kurvenfieber-turnier"
 for p in $CASUAL_PORTS; do DIENSTE="$DIENSTE kurvenfieber-casual@$p"; done
+for p in $FRIENDS_PORTS; do DIENSTE="$DIENSTE kurvenfieber-freunde@$p"; done
 
 echo "Dateien vorbereiten ..."
 systemctl stop $DIENSTE 2>/dev/null || true

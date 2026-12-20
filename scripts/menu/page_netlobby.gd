@@ -1,9 +1,10 @@
 extends MenuPage
-## Private Lobby mit Freunden (Direktverbindung, jeder an seinem eigenen PC).
-##   Ohne Verbindung: Spiel eröffnen (Host) oder einem Spiel beitreten (IP-Adresse eingeben).
-##   Oder dem dedizierten Kurvenfieber-Server beitreten (Adresse gespeichert, Dreieck = ändern).
-##   In der Lobby: Fahrerliste, Renneinstellungen (nur der Host bzw. am Server der Lobby-Leiter), Bereit/Start.
-## Netzwerk: scripts/net.gd (Autoload "Net"). Später kommt Steam dazu, die Seite bleibt gleich.
+## Mit Freunden (Dennis 20.12.): nur noch über den Kurvenfieber-Server, in einem privaten Raum mit Raumcode.
+##   Ohne Verbindung: RAUM ERSTELLEN (Homepage gibt freien Freundesraum + Code) oder MIT CODE BEITRETEN.
+##   In der Lobby: Raumcode groß, EINLADEN per Fahrername, Fahrerliste, Renneinstellungen (nur der
+##   Lobby-Leiter = wer den Raum erstellt hat bzw. danach der am längsten Anwesende), Bereit/Start.
+##   Einladungen und Party-Folgen kommen über main_menu.gd (_on_social) mit {"port", "code"} hierher.
+## Netzwerk: scripts/net.gd (Autoload "Net"), Räume: homepage/app/social.php.
 
 const WEATHERS := [["Abwechselnd", "auto"], ["Tag", "tag"], ["Abend", "abend"], ["Nacht", "nacht"], ["Regen", "regen"]]
 const LAPS := [["Kurz", "kurz"], ["Normal", "normal"], ["Lang", "lang"]]
@@ -21,11 +22,12 @@ var connect_t := 0.0
 var connect_to := ""
 var built_lead := false   # Einstellungen wurden als Leiter aufgebaut (bei Wechsel neu bauen)
 var built_racing := false
+var code_l: Label
 
 
 func build() -> void:
 	crumb = "ONLINE · MIT FREUNDEN"
-	title = "PRIVATE LOBBY"
+	title = "MIT FREUNDEN"
 	shot = "wide"
 	blur = true
 	show_car = false
@@ -39,15 +41,34 @@ func build() -> void:
 	Net.disconnected.connect(_on_failed)
 
 
-func enter(_a) -> void:
-	if Net.active:
+func enter(a) -> void:
+	var in_room := Net.active and Net.room_code != ""
+	if a is Dictionary and a.has("code") and not (in_room and Net.room_code == str(a["code"])):
+		if Net.active:
+			Net.leave()
+		_clear()
+		view = "start"
+		_build_start()
+		if a.has("port"):
+			_connect(int(a["port"]), str(a["code"]))   # Einladung angenommen oder Party folgt
+		else:
+			_join_code(str(a["code"]))
+		return
+	if Net.active and Net.on_server() and str(Net.settings.get("_room", "")) == "friends":
 		# zurück aus Rennen oder Garage: eigene Daten (Fahrzeug, Skins) neu melden
 		var me := Net.my_info()
 		me["ready"] = false
 		Net.update_me(me)
 		_show_lobby()
 	else:
+		if Net.active:
+			Net.leave()   # z. B. noch in einem Casual-Raum
 		_show_start()
+
+
+func leave() -> void:
+	if view == "busy":
+		view = "start"   # laufende Anfrage an die Homepage verwerfen
 
 
 func back() -> bool:
@@ -62,8 +83,6 @@ func back() -> bool:
 func prompts() -> Array:
 	if view == "lobby":
 		return [["ok", "Auswählen"], ["extra", "Fahrzeug"], ["back", "Verlassen"]]
-	if view == "start":
-		return [["ok", "Auswählen"], ["extra", "Server-Adresse ändern"], ["back", "Zurück"]]
 	return [["ok", "Auswählen"], ["back", "Zurück"]]
 
 
@@ -71,22 +90,11 @@ func on_input(e: InputEvent) -> bool:
 	if view == "lobby" and MenuPage.is_extra(e):
 		m.open("garage")
 		return true
-	if view == "start" and MenuPage.is_extra(e):
-		_ask_server()
-		return true
 	return false
 
 
 func _server_addr() -> String:
 	return Game.server_addr if Game.server_addr != "" else Net.DEFAULT_SERVER
-
-
-func _ask_server() -> void:
-	m.keyboard(_server_addr(), "ADRESSE DES SERVERS", func(t: String) -> void:
-		var ip := t.strip_edges().replace(",", ".").replace(" ", "")
-		Game.server_addr = "" if ip == Net.DEFAULT_SERVER else ip
-		Game.save_settings()
-		_show_start())
 
 
 func _clear() -> void:
@@ -96,31 +104,30 @@ func _clear() -> void:
 
 
 # =====================================================================
-#  Start: eröffnen oder beitreten
+#  Start: Raum erstellen oder mit Code beitreten
 # =====================================================================
 func _show_start() -> void:
 	_clear()
 	view = "start"
+	_build_start()
+	m.set_prompts(prompts())
+	_focus_later()
+
+
+func _build_start() -> void:
 	var col := MenuUI.vbox(14)
 	col.position = Vector2(92, 262)
 	box.add_child(col)
-	var srv_b := MenuEntry.make(1, "SERVER", "Kurvenfieber-Server · rund um die Uhr · " + _server_addr(), "", 820, 96)
-	srv_b.pressed.connect(func() -> void: _do_join(_server_addr(), false))
-	col.add_child(srv_b)
-	var host_b := MenuEntry.make(2, "SPIEL ERÖFFNEN", "Du bist Gastgeber auf deinem PC", "", 820, 96)
-	host_b.pressed.connect(_do_host)
-	col.add_child(host_b)
-	var join_b := MenuEntry.make(3, "BEITRETEN", "Adresse eingeben", "", 820, 96)
-	join_b.pressed.connect(_ask_ip)
-	col.add_child(join_b)
-	if Game.last_ip != "" and Game.last_ip != _server_addr():
-		var again := MenuEntry.make(4, "LETZTE ADRESSE", Game.last_ip, "", 820, 96)
-		again.pressed.connect(func() -> void: _do_join(Game.last_ip))
-		col.add_child(again)
+	var make_b := MenuEntry.make(1, "RAUM ERSTELLEN", "Privat · du bist Leiter", "", 820, 96)
+	make_b.pressed.connect(_create)
+	col.add_child(make_b)
+	var code_b := MenuEntry.make(2, "MIT CODE BEITRETEN", "Code eingeben", "", 820, 96)
+	code_b.pressed.connect(_ask_code)
+	col.add_child(code_b)
 	status_l = MenuUI.wrap(MenuUI.lbl("", 22, MenuUI.ORANGE_HI, "b"), 760)
 	col.add_child(MenuUI.spacer(10))
 	col.add_child(status_l)
-	last_focus = srv_b
+	last_focus = make_b
 	# Hilfe rechts
 	var card := MenuUI.panel(28, 18)
 	card.position = Vector2(960, 262)
@@ -130,54 +137,90 @@ func _show_start() -> void:
 	card.add_child(cv)
 	cv.add_child(MenuPage.section("So spielt ihr zusammen"))
 	for line in [
-		"Am einfachsten: SERVER. Kein VPN nötig, wer zuerst in der Lobby ist, wählt Strecke und startet.",
-		"Oder auf einem eigenen PC (Radmin VPN):",
-		"1.  Alle installieren Radmin VPN (kostenlos) und treten demselben Netzwerk bei.",
-		"2.  Einer eröffnet das Spiel. Seine Adresse steht unten (Radmin: beginnt mit 26.).",
-		"3.  Die anderen wählen BEITRETEN und geben diese Adresse ein.",
-		"4.  Alle drücken BEREIT, der Gastgeber startet. Freie Plätze füllen Bots auf.",
+		"1.  Einer drückt RAUM ERSTELLEN. Der Raum läuft auf dem Kurvenfieber-Server, kein VPN und keine Portfreigabe nötig.",
+		"2.  In der Lobby steht groß der Raumcode. Gib ihn deinen Freunden, oder drücke EINLADEN und gib ihren Fahrernamen ein.",
+		"3.  Freunde wählen MIT CODE BEITRETEN oder nehmen die Einladung im Spiel an.",
+		"4.  Alle drücken BEREIT, der Lobby-Leiter wählt Strecke und startet. Freie Plätze füllen Bots auf.",
+		"Bist du in einer Party, kommen deine Party-Mitglieder automatisch mit in deinen Raum.",
 	]:
 		cv.add_child(MenuUI.wrap(MenuUI.lbl(line, 21, MenuUI.TEXT, "s"), 800))
-	cv.add_child(MenuUI.spacer(8))
-	cv.add_child(MenuPage.section("Deine Adressen"))
-	var ips := Net.local_addresses()
-	if ips.is_empty():
-		cv.add_child(MenuUI.lbl("keine Netzwerkadresse gefunden", 21, MenuUI.MUTED, "s"))
-	for ip in ips.slice(0, 4):
-		var radmin: bool = str(ip).begins_with("26.")
-		cv.add_child(MenuUI.lbl(str(ip) + ("   ← Radmin VPN" if radmin else ""), 26 if radmin else 21, MenuUI.ORANGE_HI if radmin else MenuUI.MUTED, "b" if radmin else "s"))
-	cv.add_child(MenuUI.lbl("Port %d (UDP) · ohne VPN muss der Gastgeber ihn im Router freigeben" % Net.PORT, 18, MenuUI.FAINT, "s"))
-	m.set_prompts(prompts())
-	_focus_later()
 
 
-func _do_host() -> void:
-	if Net.host():
-		MenuUI.sfx(self, "ok")
-		_show_lobby()
-	else:
-		m.deny(Net.last_error)
+func _need_login() -> bool:
+	if Account.logged_in():
+		return false
+	m.deny("Für Mit Freunden musst du angemeldet sein")
+	return true
 
 
-func _ask_ip() -> void:
-	m.keyboard(Game.last_ip, "ADRESSE DES GASTGEBERS", func(t: String) -> void:
-		var ip := t.strip_edges().replace(",", ".").replace(" ", "")
-		if ip != "":
-			_do_join(ip))
+func _set_status(txt: String) -> void:
+	if status_l != null and is_instance_valid(status_l):
+		status_l.text = txt
 
 
-func _do_join(ip: String, remember: bool = true) -> void:
-	if remember:
-		Game.last_ip = ip
-		Game.save_settings()
-	connect_to = ip
-	if not Net.join(ip):
+func _create() -> void:
+	if _need_login() or view != "start":
+		return
+	MenuUI.sfx(self, "ok")
+	view = "busy"
+	_set_status("Raum wird auf dem Server angelegt …")
+	var r: Dictionary = await Account.friends("create")
+	if view != "busy":
+		return
+	view = "start"
+	if r.has("error"):
+		_set_status(str(r["error"]))
+		m.deny(str(r["error"]))
+		return
+	_connect(int(r["port"]), str(r["code"]))
+
+
+func _ask_code() -> void:
+	if _need_login():
+		return
+	m.keyboard("", "RAUMCODE", func(t: String) -> void:
+		var c := t.strip_edges().to_upper().replace(" ", "").replace("-", "")
+		if c != "":
+			_join_code(c), 8)
+
+
+func _join_code(code: String) -> void:
+	if _need_login():
+		return
+	view = "busy"
+	_set_status("Suche Raum %s …" % code)
+	var r: Dictionary = await Account.friends("join", code)
+	if view != "busy":
+		return
+	view = "start"
+	if r.has("error"):
+		_set_status(str(r["error"]))
+		m.deny(str(r["error"]))
+		return
+	_connect(int(r["port"]), str(r["code"]))
+
+
+func _connect(port: int, code: String) -> void:
+	Net.want_mode = ""
+	connect_to = code
+	if not Net.join(_server_addr(), port, code):
 		m.deny(Net.last_error)
 		return
 	view = "connecting"
 	connect_t = 0.0
-	if status_l != null:
-		status_l.text = "Verbinde mit %s …" % ip
+	_set_status("Verbinde mit Raum %s …" % code)
+
+
+func _invite() -> void:
+	m.keyboard("", "FAHRERNAME EINLADEN", func(t: String) -> void:
+		var nm := t.strip_edges()
+		if nm == "":
+			return
+		var r: Dictionary = await Account.friends("invite", [nm, str(Net.settings.get("_code", Net.room_code))])
+		if r.has("error"):
+			m.deny(str(r["error"]))
+		else:
+			m.toast("Einladung an %s geschickt" % nm, MenuUI.GREEN), 16)
 
 
 func _on_failed(reason: String) -> void:
@@ -185,8 +228,7 @@ func _on_failed(reason: String) -> void:
 		return
 	m.toast(reason, MenuUI.RED)
 	_show_start()
-	if status_l != null:
-		status_l.text = reason
+	_set_status(reason)
 
 
 func _process(dt: float) -> void:
@@ -195,10 +237,10 @@ func _process(dt: float) -> void:
 	if view == "connecting":
 		connect_t += dt
 		if status_l != null:
-			status_l.text = "Verbinde mit %s … %d s" % [connect_to, int(connect_t)]
+			status_l.text = "Verbinde mit Raum %s … %d s" % [connect_to, int(connect_t)]
 		if connect_t > 12.0:
 			Net.leave()
-			_on_failed("Keine Antwort von %s. Adresse prüfen (eigener PC: VPN an?, Server: läuft er?)." % connect_to)
+			_on_failed("Der Kurvenfieber-Server antwortet nicht. Bitte gleich nochmal versuchen.")
 	elif view == "lobby" and go_btn != null and Net.can_lead():
 		if Net.racing():
 			go_btn.sub = "Rennen läuft noch, gleich geht's los"
@@ -221,6 +263,8 @@ func _on_lobby() -> void:
 			_focus_later()
 		_fill_list()
 		_fill_card()
+		if code_l != null and is_instance_valid(code_l):
+			code_l.text = str(Net.settings.get("_code", Net.room_code))
 
 
 func _show_lobby() -> void:
@@ -239,6 +283,17 @@ func _show_lobby() -> void:
 	box.add_child(lp)
 	var lv := MenuUI.vbox(10)
 	lp.add_child(lv)
+	if Net.on_server():
+		var ch := MenuUI.hbox(18)
+		ch.add_child(MenuUI.lbl("RAUMCODE", 22, MenuUI.MUTED, "b"))
+		code_l = MenuUI.title(str(Net.settings.get("_code", Net.room_code)), 56)
+		code_l.custom_minimum_size.x = 250
+		ch.add_child(code_l)
+		var inv := MenuEntry.make(0, "EINLADEN", "", "", 300, 64)
+		inv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		inv.pressed.connect(_invite)
+		ch.add_child(inv)
+		lv.add_child(ch)
 	lv.add_child(MenuPage.section("Fahrer"))
 	list_box = MenuUI.vbox(8)
 	lv.add_child(list_box)

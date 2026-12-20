@@ -193,7 +193,7 @@ func _presence() -> void:
 
 func _set_social(d: Dictionary) -> void:
 	var old := JSON.stringify(social)
-	social = {"party": d.get("party", null), "invites": d.get("invites", [])}
+	social = {"party": d.get("party", null), "invites": d.get("invites", []), "room_invites": d.get("room_invites", [])}
 	if JSON.stringify(social) != old:
 		social_changed.emit()
 
@@ -223,6 +223,24 @@ func party(action: String, arg: Variant = null) -> String:
 ## Casual-Raum suchen; {"port"} oder {"error"}
 func matchmake(mode: String, exclude: Array = []) -> Dictionary:
 	var r := await _req("matchmake", HTTPClient.METHOD_POST, JSON.stringify({"mode": mode, "exclude": exclude}), true)
+	if r.code == 200:
+		return r.data
+	return {"error": str(r.data.get("error", "Keine Verbindung"))}
+
+
+## Mit Freunden (Dennis 20.12.): privater Raum auf dem Server.
+## action: create -> {"port", "code"}, join (code) -> {"port", "code"}, invite ([name, code]) -> {"ok"},
+## accept/decline (id) -> {"port", "code"} bzw. {"ok"}. Fehler: {"error"}
+func friends(action: String, arg: Variant = null) -> Dictionary:
+	var body := {"do": action}
+	if action == "join":
+		body["code"] = str(arg)
+	elif action == "invite":
+		body["name"] = str(arg[0])
+		body["code"] = str(arg[1])
+	elif action in ["accept", "decline"]:
+		body["id"] = int(arg)
+	var r := await _req("friends", HTTPClient.METHOD_POST, JSON.stringify(body), true)
 	if r.code == 200:
 		return r.data
 	return {"error": str(r.data.get("error", "Keine Verbindung"))}

@@ -1,5 +1,5 @@
 extends MenuPage
-## Online-Hub im Closed-Alpha-Zustand: "Mit Freunden" (Kurvenfieber-Server oder Direktverbindung) ist spielbar,
+## Online-Hub im Closed-Alpha-Zustand: "Mit Freunden" (privater Raum auf dem Server mit Raumcode) ist spielbar,
 ## Casual, Ranked und Turniere sind sichtbar, starten aber erst nach der Closed Alpha (Dennis 19.12.).
 
 const ALPHA_TXT := "STARTET NACH DER CLOSED ALPHA"
@@ -42,7 +42,7 @@ func build() -> void:
 	row.position = Vector2(92, 326)
 	add_child(row)
 	var defs := [
-		["MIT FREUNDEN", "Kurvenfieber-Server oder eigene Lobby", "tracks/2", MenuUI.GREEN, "friends"],
+		["MIT FREUNDEN", "Privater Raum · Raumcode oder Einladung", "tracks/2", MenuUI.GREEN, "friends"],
 		["CASUAL", "Einzelrennen · Gesamtrennen · Chaos · Cup", "tracks/4", MenuUI.BLUE, "casual"],
 		["RANKED", "1 gegen 1 · Standard · nur allein", "tracks/7", MenuUI.ORANGE, "ranked"],
 		["TESTTURNIERE", "So. 27.12. · 18 und 20 Uhr · 10 Fahrer · K.-o.", "tracks/9", MenuUI.GOLD, "tour"],

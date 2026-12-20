@@ -26,7 +26,7 @@ signal chat(txt: String)
 
 const PORT := 24680
 const MAX_PLAYERS := 8
-const PROTO := 4               # Netzwerk-Version: Host und Client müssen gleich sein
+const PROTO := 5               # Netzwerk-Version: Host und Client müssen gleich sein
 
 var active := false            # Online-Sitzung läuft (Host oder Client)
 var hosting := false
@@ -50,6 +50,8 @@ var ded_port := PORT
 var rooms_dir := ""            # Server: Statusdatei je Raum für die Homepage (Matchmaking)
 ## Client: gewünschter Casual-Modus beim Beitritt
 var want_mode := ""
+## Mit Freunden: Raumcode des privaten Server-Raums (vom Homepage-Server, Dennis 20.12.)
+var room_code := ""
 ## Client: lokale Zeit (s), zu der der Casual-Timer abläuft
 var room_end := 0.0
 var _status_t := 0.0
@@ -109,6 +111,8 @@ func _reset_lobby() -> void:
 		settings["_cup_res"] = []
 	elif room_kind == "tour":
 		_tour_reset()
+	elif room_kind == "friends":
+		settings["_code"] = ""      # erster Spieler legt den Code fest, leerer Raum gibt ihn frei
 	if OS.get_environment("NETLAPS") != "":
 		settings["laps_fixed"] = int(OS.get_environment("NETLAPS"))   # nur Tests
 	race_peers.clear()
@@ -147,8 +151,9 @@ func racing() -> bool:
 	return bool(settings.get("_racing", false))
 
 
-func join(address: String, port: int = PORT) -> bool:
+func join(address: String, port: int = PORT, code: String = "") -> bool:
 	leave()
+	room_code = code
 	var p := ENetMultiplayerPeer.new()
 	var err := p.create_client(address.strip_edges(), port)
 	if err != OK:
@@ -192,7 +197,7 @@ func _use_peer(p: MultiplayerPeer) -> void:
 func my_info() -> Dictionary:
 	return {"name": Game.player_name(), "veh": Game.vehicle, "col": Game.paint, "auto": Game.autopilot, "skin": Game.skins_for(Game.vehicle).duplicate(),
 		"upg": Game.veh_upgrades(Game.vehicle).duplicate(), "title": Game.profile.get("title", ""),
-		"banner": Game.profile.get("banner", "f5c518"), "banner_id": Game.profile.get("banner_id", ""), "avatar": Game.profile.get("avatar", 0), "ready": false, "proto": PROTO, "want": want_mode}
+		"banner": Game.profile.get("banner", "f5c518"), "banner_id": Game.profile.get("banner_id", ""), "avatar": Game.profile.get("avatar", 0), "ready": false, "proto": PROTO, "want": want_mode, "code": room_code}
 
 
 ## Lokale IP-Adressen zum Weitergeben (Radmin-VPN: 26.x.x.x, Heimnetz: 192.168.x.x)
@@ -305,6 +310,17 @@ func _hello(info: Dictionary) -> void:
 		var why := _tour_admit(id, info)
 		if why != "":
 			_kick.rpc_id(id, why)
+			return
+	if dedicated and room_kind == "friends":
+		var code := str(info.get("code", "")).strip_edges().to_upper()
+		if code.length() < 4:
+			_kick.rpc_id(id, "Dieser Raum braucht einen Raumcode")
+			return
+		if str(settings.get("_code", "")) == "":
+			settings["_code"] = code
+			print("SERVER Freundesraum geöffnet, Code ", code)
+		elif str(settings["_code"]) != code:
+			_kick.rpc_id(id, "Falscher Raumcode")
 			return
 	if dedicated and room_kind == "casual":
 		var want := str(info.get("want", ""))
@@ -710,7 +726,7 @@ func _write_status() -> void:
 		names.append(str(players[id].get("name", "")))
 	var st := {"port": ded_port, "room": room_kind, "mode": str(settings.get("mode", "")),
 		"phase": ("race" if racing() else str(settings.get("_phase", "wait" if not players.is_empty() else "idle"))) if not players.is_empty() else "idle",
-		"players": players.size(), "cap": MAX_PLAYERS, "names": names, "t": int(Time.get_unix_time_from_system())}
+		"players": players.size(), "cap": MAX_PLAYERS, "names": names, "code": str(settings.get("_code", "")), "t": int(Time.get_unix_time_from_system())}
 	var tmp := rooms_dir.path_join("%d.json.tmp" % ded_port)
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:

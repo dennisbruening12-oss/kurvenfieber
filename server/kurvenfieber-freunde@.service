@@ -1,0 +1,28 @@
+# systemd-Vorlage: ein privater Freundesraum je Port (Mit Freunden, Raumcode über kurvenfieber.eu)
+# Start z. B.: systemctl enable --now kurvenfieber-freunde@24684
+# Der Raum schreibt seinen Zustand nach /var/lib/kurvenfieber/rooms/<port>.json (liest die Homepage).
+[Unit]
+Description=Kurvenfieber Freundesraum (Mit Freunden, Raumcode, UDP %i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kurvenfieber
+Group=kurvenfieber
+WorkingDirectory=/opt/kurvenfieber/spiel
+StateDirectory=kurvenfieber/rooms
+StateDirectoryMode=0755
+UMask=0022
+ExecStart=/opt/kurvenfieber/godot --headless --path /opt/kurvenfieber/spiel res://scenes/server.tscn -- --port=%i --room=friends --rooms_dir=/var/lib/kurvenfieber/rooms
+Restart=always
+RestartSec=5
+MemoryMax=900M
+CPUQuota=100%
+Nice=5
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

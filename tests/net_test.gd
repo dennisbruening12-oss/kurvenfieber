@@ -6,6 +6,7 @@ extends Node
 ##   der Lobby-Leiter startet, sobald NETWANT (Standard 2) Spieler da und alle bereit sind.
 ##   NETAGAIN=N: Clients kehren nach dem Ergebnis in die Lobby zurück und fahren N Rennen.
 ## Der Host startet, sobald ein Mitspieler bereit ist (2 Runden, Quali an, Bots auffüllen).
+## Freundesraum (Standard am Server): Clients brauchen NETCODE=<code>, der erste legt ihn fest.
 ## Casual-Raum: Server mit --room=casual, Clients mit NETCASUAL=<modus> NETPORT=<port>.
 ## Im Rennen schreibt NETLOG=1 regelmäßig den Zustand, NETQUIT=1 beendet nach dem Ergebnis.
 
@@ -41,7 +42,7 @@ func _ready() -> void:
 			get_tree().quit(1))
 		Net.want_mode = OS.get_environment("NETCASUAL")   # Casual-Raum: Modus (einzel, gesamt, chaos, cup)
 		var port := int(OS.get_environment("NETPORT")) if OS.get_environment("NETPORT") != "" else Net.PORT
-		Net.join(ip, port)
+		Net.join(ip, port, OS.get_environment("NETCODE"))   # Freundesraum: Raumcode
 		print("NETTEST verbinde mit ", ip, ":", port)
 	_watchdog()
 
