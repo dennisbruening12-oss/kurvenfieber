@@ -7,7 +7,8 @@ declare(strict_types=1);
 //   POST api.php?a=avatar    Rohdaten des Bildes (PNG/JPG/WEBP), leer = Bild entfernen
 //   GET  api.php?a=feedback  -> {"items": [...], "categories": {key: name}}
 //   POST api.php?a=feedback  {category, title, body} -> {"ok"} oder {"errors"}
-//   POST api.php?a=presence  {state}            -> {"party", "invites"} (alle paar Sekunden)
+//   POST api.php?a=feedback_claim {id}  -> {"reward": {id, kind, amount, item, veh, text}, "items"} oder {"error"}
+//   POST api.php?a=presence  {state}            -> {"party", "invites", "fb_rewards"} (alle paar Sekunden)
 //   POST api.php?a=party     {do: invite|accept|decline|leave, name?, id?} -> {"party", "invites"} oder {"error"}
 //   POST api.php?a=matchmake {mode, exclude: [ports], wait} -> {"port"} oder {"wait": true} (Party-Leiter: alle folgen)
 //   POST api.php?a=friends   {do: create|join|invite|accept|decline, code?, name?, id?}
@@ -101,10 +102,18 @@ if ($a === 'feedback' && $method === 'POST') {
     q('INSERT INTO feedback (user_id, category, title, body, created_at) VALUES (?, ?, ?, ?, ?)', [$uid, $cat, $title, $body, now_utc()]);
     out(200, ['ok' => true, 'items' => fb_list_json($uid)]);
 }
+if ($a === 'feedback_claim' && $method === 'POST') {
+    $in = json_decode((string)file_get_contents('php://input'), true) ?: [];
+    $r = fb_claim($uid, (int)($in['id'] ?? 0));
+    if (is_string($r)) {
+        out(400, ['error' => $r, 'items' => fb_list_json($uid)]);
+    }
+    out(200, ['reward' => $r, 'items' => fb_list_json($uid)]);
+}
 if ($a === 'presence' && $method === 'POST') {
     $in = json_decode((string)file_get_contents('php://input'), true) ?: [];
     presence_touch($uid, (string)($in['state'] ?? 'menu'));
-    out(200, social_json($uid));
+    out(200, social_json($uid) + ['fb_rewards' => fb_open_rewards($uid)]);
 }
 if ($a === 'party' && $method === 'POST') {
     $in = json_decode((string)file_get_contents('php://input'), true) ?: [];

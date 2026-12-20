@@ -228,7 +228,110 @@ function fb_list_json(int $uid): array
             'reward' => $f['reward'],
             'reply' => $f['admin_reply'],
             'created_at' => $f['created_at'],
+            'reward_kind' => (string)($f['reward_kind'] ?? ''),
+            'reward_amount' => (int)($f['reward_amount'] ?? 0),
+            'reward_item' => (string)($f['reward_item'] ?? ''),
+            'reward_veh' => (string)($f['reward_veh'] ?? ''),
+            'claimable' => fb_claimable($f),
+            'claimed' => !empty($f['claimed_at']),
         ];
     }
     return $out;
+}
+
+// ---------- Belohnungen für Feedback (im Spiel abholen) ----------
+
+// Liste aller vergebbaren Skins, Banner, Titel, Fahrzeuge (erzeugt von tools/reward_catalog.gd)
+function reward_catalog(): array
+{
+    static $c = null;
+    if ($c === null) {
+        $c = json_decode((string)@file_get_contents(__DIR__ . '/reward_catalog.json'), true) ?: [];
+        $c += ['vehicles' => [], 'skins' => [], 'banners' => [], 'titles' => []];
+    }
+    return $c;
+}
+
+function reward_find(string $list, string $id): ?array
+{
+    foreach (reward_catalog()[$list] as $it) {
+        if ($it['id'] === $id) {
+            return $it;
+        }
+    }
+    return null;
+}
+
+// Prüft die Auswahl in der Verwaltung. Rückgabe: [Felder, Anzeigetext] oder Fehlertext.
+// item: "banner:<id>", "title:<id>" oder "skin:<id>"; veh: Fahrzeug-ID oder "*" (alle).
+function reward_build(string $kind, int $amount, string $item, string $veh): array|string
+{
+    if (!isset(REWARD_KINDS[$kind])) {
+        return 'Unbekannte Belohnung.';
+    }
+    [$name, $needAmount, $max] = REWARD_KINDS[$kind];
+    $f = ['reward_kind' => $kind, 'reward_amount' => 0, 'reward_item' => '', 'reward_veh' => ''];
+    if ($needAmount) {
+        if ($amount < 1 || $amount > $max) {
+            return "Menge für $name: 1 bis $max.";
+        }
+        $f['reward_amount'] = $amount;
+        $txt = match ($kind) {
+            'cr' => number_format($amount, 0, ',', '.') . ' Credits',
+            'box' => $amount . ($amount === 1 ? ' Loot-Box' : ' Loot-Boxen'),
+            'xp' => number_format($amount, 0, ',', '.') . ' XP',
+            'lvl' => $amount . ($amount === 1 ? ' Level-Up' : ' Level-Ups'),
+        };
+        return [$f, $txt];
+    }
+    $id = str_starts_with($item, $kind . ':') ? substr($item, strlen($kind) + 1) : '';
+    $list = ['banner' => 'banners', 'title' => 'titles', 'skin' => 'skins'][$kind];
+    $it = $id !== '' ? reward_find($list, $id) : null;
+    if (!$it) {
+        return "Bitte bei „Gegenstand“ ein passendes $name auswählen.";
+    }
+    $f['reward_item'] = $id;
+    if ($kind === 'banner') {
+        return [$f, 'Banner „' . $it['name'] . '“'];
+    }
+    if ($kind === 'title') {
+        return [$f, 'Titel „' . $it['name'] . '“'];
+    }
+    if ($veh === '*') {
+        $vn = 'alle Fahrzeuge';
+    } else {
+        $v = reward_find('vehicles', $veh);
+        if (!$v) {
+            return 'Bitte ein Fahrzeug für den Skin auswählen.';
+        }
+        $vn = $v['name'];
+    }
+    $f['reward_veh'] = $veh;
+    return [$f, $it['kind'] . ' „' . $it['name'] . '“ für ' . $vn];
+}
+
+function fb_claimable(array $f): bool
+{
+    return $f['status'] === 'belohnt' && (string)($f['reward_kind'] ?? '') !== '' && empty($f['claimed_at']);
+}
+
+// Anzahl offener (abholbarer) Belohnungen eines Fahrers
+function fb_open_rewards(int $uid): int
+{
+    return (int)q("SELECT COUNT(*) FROM feedback WHERE user_id = ? AND status = 'belohnt' AND reward_kind <> '' AND claimed_at IS NULL", [$uid])->fetchColumn();
+}
+
+// Belohnung abholen: genau einmal (auch bei mehreren PCs). Rückgabe: Belohnung oder Fehlertext.
+function fb_claim(int $uid, int $id): array|string
+{
+    $f = q('SELECT * FROM feedback WHERE id = ? AND user_id = ?', [$id, $uid])->fetch();
+    if (!$f || !fb_claimable($f)) {
+        return 'Diese Belohnung ist nicht (mehr) abholbar.';
+    }
+    $n = q("UPDATE feedback SET claimed_at = ? WHERE id = ? AND user_id = ? AND status = 'belohnt' AND claimed_at IS NULL", [now_utc(), $id, $uid])->rowCount();
+    if ($n !== 1) {
+        return 'Diese Belohnung wurde schon abgeholt.';
+    }
+    return ['id' => (int)$f['id'], 'kind' => $f['reward_kind'], 'amount' => (int)$f['reward_amount'],
+        'item' => $f['reward_item'], 'veh' => $f['reward_veh'], 'text' => $f['reward']];
 }

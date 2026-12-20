@@ -32,6 +32,7 @@ func build() -> void:
 		["EINSTELLUNGEN", "Video · Audio · Steuerung · Konto", "gear", func() -> void: m.open("settings")],
 		["BEENDEN", "", "exit", func() -> void: m.ask("Spiel beenden?", "Kurvenfieber wird geschlossen. Dein Fortschritt ist gespeichert.", "BEENDEN", func() -> void: get_tree().quit())],
 	]
+	Account.rewards_changed.connect(_upd_counts)
 	for i in items.size():
 		var it: Array = items[i]
 		var e := MenuEntry.make(i + 1, it[0], it[1], it[2], 640, 76)
@@ -204,7 +205,16 @@ func _tick_timer() -> void:
 	ch_timer.text = "Neue Dailys in %02d:%02d:%02d" % [s / 3600, (s % 3600) / 60, s % 60]
 
 
+## rote Hinweis-Zahlen: SHOP = ungeöffnete Loot-Boxen, FEEDBACK = Belohnungen zum Abholen
+func _upd_counts() -> void:
+	entries[4].set_count(Game.loot_boxes)
+	entries[5].set_count(Account.fb_rewards)
+
+
 func enter(_a) -> void:
+	_upd_counts()
+	if Account.logged_in():
+		Account.feedback_list()   # Zahl der offenen Belohnungen sofort holen (danach mit jeder Anwesenheitsmeldung)
 	m.stage.show_vehicle(Game.vehicle)
 	var vd: Dictionary = Vehicles.LIST[Game.vehicle]
 	veh_name.text = str(vd["name"]).to_upper()

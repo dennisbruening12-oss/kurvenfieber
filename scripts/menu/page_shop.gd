@@ -98,6 +98,7 @@ func _fill(focus_id: String = "") -> void:
 		2:
 			first = _vehicles(focus_id)
 	_side()
+	tabs.set_count(1, Game.loot_boxes)   # Hinweis-Zahl zieht sich vom Hauptmenü bis zur Box durch
 	m.set_prompts(prompts())
 	last_focus = first if first != null else (tiles[0] if not tiles.is_empty() else null)
 	if last_focus != null and is_visible_in_tree():
@@ -316,7 +317,7 @@ func _boxes() -> MenuTile:
 	if Game.loot_boxes <= 0:
 		o.set_locked(true)
 	else:
-		o.add_badge("%d×" % Game.loot_boxes, MenuUI.GOLD)
+		o.badge_box.add_child(CountDot.make(Game.loot_boxes, 34))
 	o.pressed.connect(open_box)
 	o.focus_entered.connect(_side_box_info)
 	var b1 := _add(_box_tile(Vector2(370, 560), "1 FIEBER-BOX", "Ein Skin oder mit Glück ein Fahrzeug", Skins.BOX_PRICE, MenuUI.BLUE))

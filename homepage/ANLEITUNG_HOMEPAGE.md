@@ -94,8 +94,12 @@ KF_PASS=geheim12345 php tools/setup.php admin Dennis admin@example.test
 php -S 127.0.0.1:8099 -t public
 ```
 
+## Feedback-Belohnungen
+
+In der Verwaltung › Feedback wählst du je Rückmeldung eine Belohnung (Credits, Loot-Boxen, XP, Level-Up, Banner, Titel oder Skin für ein Fahrzeug/alle) und schreibst einen Kommentar. „Freigeben + belohnen“ legt sie für den Fahrer bereit; er holt sie im Spiel unter Feedback ab (genau einmal). Danach steht in der Verwaltung „abgeholt am …“.
+Neue Skins/Banner/Titel im Spiel: `godot --headless --path . --script res://tools/reward_catalog.gd` schreibt `app/reward_catalog.json` neu.
+
 ## Noch offen / später
 
 - E-Mail-Benachrichtigung bei Bestätigung und „Passwort vergessen“ per Mail (braucht einen Mail-Versand, z. B. über den Domain-Anbieter).
-- Belohnungen automatisch ins Spiel übertragen (bis dahin: CSV-Liste, Belohnung von Hand).
 - Bilder der Strecken sind Ladebildschirme aus dem Spiel, später durch echte Screenshots/Trailer ersetzen.
