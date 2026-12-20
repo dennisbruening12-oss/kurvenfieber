@@ -178,7 +178,7 @@ page_head('Mein Konto');
         <?php else: ?>
           <ul class="rewards">
             <?php foreach ($rewards as $f): ?>
-              <li><strong><?= e($f['reward'] !== '' ? $f['reward'] : 'Belohnung im Spiel') ?></strong><span>für „<?= e($f['title']) ?>“</span></li>
+              <li><strong><?= e($f['reward'] !== '' ? $f['reward'] : 'Belohnung im Spiel') ?></strong><span>für „<?= e($f['title']) ?>“<?php if (($f['reward_kind'] ?? '') !== ''): ?> · <?= !empty($f['claimed_at']) ? 'abgeholt' : 'im Spiel unter Feedback abholen' ?><?php endif; ?></span></li>
             <?php endforeach; ?>
           </ul>
           <p class="small muted">Belohnungen werden deinem Fahrernamen im Spiel gutgeschrieben.</p>

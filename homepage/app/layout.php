@@ -25,8 +25,8 @@ function page_head(string $title, string $bodyClass = ''): void
 <meta name="theme-color" content="#0b0d14">
 <link rel="icon" type="image/png" href="/assets/img/favicon.png">
 <link rel="apple-touch-icon" href="/assets/img/icon_256.png">
-<link rel="stylesheet" href="/assets/css/style.css?v=1">
-<script src="/assets/js/site.js?v=1" defer></script>
+<link rel="stylesheet" href="/assets/css/style.css?v=2">
+<script src="/assets/js/site.js?v=2" defer></script>
 </head>
 <body class="<?= e($bodyClass) ?>">
 <header class="topbar">

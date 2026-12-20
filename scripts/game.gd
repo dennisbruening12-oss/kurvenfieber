@@ -480,6 +480,47 @@ func buy_box() -> bool:
 	return true
 
 
+## Feedback-Belohnung aus der Homepage-Verwaltung gutschreiben (Account.feedback_claim).
+## rw: {kind: cr|box|xp|lvl|banner|title|skin, amount, item, veh (Fahrzeug-ID oder "*")}. Gibt Texte zurück.
+func apply_feedback_reward(rw: Dictionary) -> Array:
+	var n := maxi(1, int(rw.get("amount", 0)))
+	var item := str(rw.get("item", ""))
+	var out := []
+	match str(rw.get("kind", "")):
+		"cr":
+			credits += n
+			out.append("+%s Credits" % MenuUI.num(n))
+		"box":
+			loot_boxes += n
+			out.append("+%d Loot-Box%s" % [n, "en" if n > 1 else ""])
+		"xp":
+			Challenges.add_xp(n)
+			out.append("+%s XP" % MenuUI.num(n))
+		"lvl":
+			for i in n:
+				Challenges.level_up_now()
+			out.append("LEVEL UP!" if n == 1 else "%d LEVEL UPS!" % n)
+		"banner":
+			if Banners.LIST.has(item) and not banners_owned.has(item):
+				banners_owned.append(item)
+			out.append("Banner: " + str(Banners.LIST.get(item, {}).get("name", item)))
+		"title":
+			if TITLES.has(item) and not titles_unlocked.has(item):
+				titles_unlocked.append(item)
+			out.append("Titel: " + str(TITLES.get(item, item)))
+		"skin":
+			var veh := -2
+			var vn := "alle Fahrzeuge"
+			for i in Vehicles.LIST.size():
+				if str(Vehicles.LIST[i]["id"]) == str(rw.get("veh", "*")):
+					veh = i
+					vn = str(Vehicles.LIST[i]["name"])
+			grant_skin(item, veh)
+			out.append("%s für %s" % [str(Skins.get_skin(item).get("name", item)), vn])
+	save_settings()
+	return out
+
+
 func unlock_title(key: String) -> bool:
 	if titles_unlocked.has(key) or not TITLES.has(key):
 		return false

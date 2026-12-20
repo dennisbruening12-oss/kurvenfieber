@@ -22,7 +22,9 @@ func build() -> void:
 	add_child(body)
 
 
-func enter(_a) -> void:
+func enter(a) -> void:
+	if a != null and str(a).is_valid_int():   # Test: --menupage=stats:2 öffnet den Reiter direkt
+		tabs.set_idx(int(str(a)))
 	_fill()
 
 
@@ -83,12 +85,19 @@ func _big(parent: Control, value: String, label: String, col: Color = MenuUI.TEX
 	parent.add_child(p)
 
 
-func _fact_row(parent: Control, label: String, value: String) -> void:
+## label_w: Breite der Beschriftung. In der schmalen Seitenspalte (Strecken & Fahrzeuge) kleiner,
+## der Wert steht dann rechtsbündig und bleibt im Kasten.
+func _fact_row(parent: Control, label: String, value: String, label_w: float = 520.0, val_col: Color = MenuUI.ORANGE_HI) -> void:
 	var h := MenuUI.hbox(10)
 	var l := MenuUI.lbl(label, 22, MenuUI.TEXT, "s")
-	l.custom_minimum_size.x = 520
+	l.custom_minimum_size.x = label_w
+	l.clip_text = true
 	h.add_child(l)
-	h.add_child(MenuUI.lbl(value, 22, MenuUI.ORANGE_HI, "b"))
+	var vl := MenuUI.lbl(value, 22, val_col, "b")
+	if label_w < 520.0:
+		vl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	h.add_child(vl)
 	parent.add_child(h)
 
 
@@ -202,7 +211,8 @@ func _tracks() -> void:
 	var vehs: Dictionary = Game.stats.get("vehicles", {})
 	for i in Vehicles.LIST.size():
 		var n := int(vehs.get(str(i), 0))
-		_fact_row(sv, str(Vehicles.LIST[i]["name"]), str(n) if Game.owns_vehicle(i) else ("%d" % n if n > 0 else "nicht in der Garage"))
+		var owned: bool = Game.owns_vehicle(i) or n > 0
+		_fact_row(sv, str(Vehicles.LIST[i]["name"]), str(n) if owned else "nicht gekauft", 250.0, MenuUI.ORANGE_HI if owned else MenuUI.FAINT)
 
 
 func _best_time(track: int) -> String:

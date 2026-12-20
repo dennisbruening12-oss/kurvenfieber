@@ -184,6 +184,21 @@ if ($cmd === 'tabellen') {
     foreach ($sql as $s) {
         db()->exec($s);
     }
+    // Feedback-Belohnungen zum Abholen im Spiel (20.12.): Art, Menge, Gegenstand, Fahrzeug, abgeholt
+    $addCols = [
+        'reward_kind' => "VARCHAR(12) NOT NULL DEFAULT ''",
+        'reward_amount' => 'INT NOT NULL DEFAULT 0',
+        'reward_item' => "VARCHAR(48) NOT NULL DEFAULT ''",
+        'reward_veh' => "VARCHAR(24) NOT NULL DEFAULT ''",
+        'claimed_at' => 'DATETIME NULL',
+    ];
+    foreach ($addCols as $col => $def) {
+        try {
+            db()->exec("ALTER TABLE feedback ADD COLUMN $col $def");
+        } catch (Throwable $e) {
+            // Spalte gibt es schon.
+        }
+    }
     try {
         db()->exec('ALTER TABLE room_reservations ADD COLUMN user_id INT NOT NULL DEFAULT 0');   // Freundesystem 20.12.
     } catch (Throwable $e) {

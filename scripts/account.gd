@@ -6,6 +6,7 @@ extends Node
 
 signal changed(msg: String, ok: bool)   # für Hinweise im Menü
 signal social_changed                   # Party/Einladungen neu (alle paar Sekunden)
+signal rewards_changed                  # Zahl offener Feedback-Belohnungen geändert
 
 const API_DEFAULT := "https://kurvenfieber.eu/api.php"
 const SITE_DEFAULT := "https://kurvenfieber.eu"
@@ -22,6 +23,8 @@ var busy := false
 var last_error := ""
 ## Party und Einladungen vom Server: {"party": {...} oder null, "invites": [{id, from}]}
 var social := {"party": null, "invites": []}
+## offene (abholbare) Feedback-Belohnungen, kommt mit jeder Anwesenheitsmeldung vom Server
+var fb_rewards := 0
 var _presence_t := 0.0
 var _presence_busy := false
 const PRESENCE_EVERY := 4.0
@@ -158,7 +161,46 @@ func feedback_list() -> Dictionary:
 	var r := await _req("feedback", HTTPClient.METHOD_GET, "", true)
 	if r.code == 401:
 		_expired()
+	if r.code == 200:
+		_count_rewards(r.data.get("items", []))
 	return r.data if r.code == 200 else {"error": str(r.data.get("error", "Keine Verbindung"))}
+
+
+## Belohnung zu einem Feedback abholen: Server gibt sie genau einmal heraus, dann ins Spiel.
+## {"reward", "items", "got": [Texte]} oder {"error"}
+func feedback_claim(id: int) -> Dictionary:
+	if not logged_in():
+		return {"error": "Nicht angemeldet"}
+	var r := await _req("feedback_claim", HTTPClient.METHOD_POST, JSON.stringify({"id": id}), true)
+	if r.code == 401:
+		_expired()
+	if not (r.data is Dictionary):
+		return {"error": "Keine Verbindung"}
+	if r.data.has("items"):
+		_count_rewards(r.data["items"])
+	if r.code != 200:
+		return {"error": str(r.data.get("error", "Abholen fehlgeschlagen")), "items": r.data.get("items", [])}
+	var rw: Dictionary = r.data.get("reward", {})
+	var got := Game.apply_feedback_reward(rw)
+	if str(rw.get("kind", "")) in ["banner", "title"]:
+		push_profile()   # Freischaltung auch auf der Homepage zur Auswahl
+	var out: Dictionary = r.data.duplicate()
+	out["got"] = got
+	return out
+
+
+func _count_rewards(items: Array) -> void:
+	var n := 0
+	for it in items:
+		if it is Dictionary and bool(it.get("claimable", false)):
+			n += 1
+	_set_fb_rewards(n)
+
+
+func _set_fb_rewards(n: int) -> void:
+	if n != fb_rewards:
+		fb_rewards = n
+		rewards_changed.emit()
 
 
 ## Neue Rückmeldung senden; {"ok", "items"} oder {"error"}
@@ -193,6 +235,8 @@ func _presence() -> void:
 
 
 func _set_social(d: Dictionary) -> void:
+	if d.has("fb_rewards"):
+		_set_fb_rewards(int(d["fb_rewards"]))
 	var old := JSON.stringify(social)
 	social = {"party": d.get("party", null), "invites": d.get("invites", []), "room_invites": d.get("room_invites", []),
 		"friends": d.get("friends", social.get("friends", {}))}

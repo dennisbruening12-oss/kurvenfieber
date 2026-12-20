@@ -98,6 +98,7 @@ func _fill(focus_id: String = "") -> void:
 		2:
 			first = _vehicles(focus_id)
 	_side()
+	tabs.set_count(1, Game.loot_boxes)   # Hinweis-Zahl zieht sich vom Hauptmenü bis zur Box durch
 	m.set_prompts(prompts())
 	last_focus = first if first != null else (tiles[0] if not tiles.is_empty() else null)
 	if last_focus != null and is_visible_in_tree():
@@ -316,7 +317,7 @@ func _boxes() -> MenuTile:
 	if Game.loot_boxes <= 0:
 		o.set_locked(true)
 	else:
-		o.add_badge("%d×" % Game.loot_boxes, MenuUI.GOLD)
+		o.badge_box.add_child(CountDot.make(Game.loot_boxes, 34))
 	o.pressed.connect(open_box)
 	o.focus_entered.connect(_side_box_info)
 	var b1 := _add(_box_tile(Vector2(370, 560), "1 FIEBER-BOX", "Ein Skin oder mit Glück ein Fahrzeug", Skins.BOX_PRICE, MenuUI.BLUE))
@@ -618,6 +619,7 @@ func _show_reveal() -> void:
 		only.idx = 0
 		h.add_child(choice)
 		h.add_child(only)
+		m.link_row([choice, only])
 		choice.pressed.connect(func() -> void: _reveal_pick(true))
 		only.pressed.connect(func() -> void: _reveal_pick(false))
 	reveal.modulate.a = 0.0
@@ -707,6 +709,10 @@ func _close_reveal() -> void:
 		tw.tween_property(n, "modulate:a", 1.0, 0.25)
 	m.refresh_top()
 	_fill()
+
+
+func modal_root() -> Control:
+	return reveal if opening and reveal != null and is_instance_valid(reveal) else null
 
 
 func back() -> bool:

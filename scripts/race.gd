@@ -983,7 +983,10 @@ func step(dt: float) -> void:
 		if k.ghost > 0.0:
 			k.ghost -= dt
 		gad.tick(k, dt)
-		k.roll = maxf(0.0, k.roll - dt)
+		if k.roll > 0.0:
+			k.roll = maxf(0.0, k.roll - dt)
+			if k.roll <= 0.0:
+				_leader_no_jagd(k)
 		k.slow = maxf(0.0, k.slow - dt)
 		k.magnet = maxf(0.0, k.magnet - dt)
 		k.fog = maxf(0.0, k.fog - dt)
@@ -996,16 +999,20 @@ func step(dt: float) -> void:
 					k.boost = maxf(k.boost, 1.0)
 					k.pad_cd = 0.6
 					say(k, "Boost-Panel!", 0.8)
-		var slot2: bool = k.item != "" and k.dbl and k.item2 == "" and k.roll <= 0.0
-		if (k.item == "" or slot2) and not k.done and k.strand <= 0.0 and not air(k) and k.rail <= 0.0 and items_on():
+		var can_box: bool = k.item == "" or (k.dbl and k.item2 == "")
+		if can_box and not k.done and k.strand <= 0.0 and not air(k) and k.rail <= 0.0 and items_on():
 			for b in boxes:
 				if b.cd <= 0.0 and k.pos.distance_to(b.pos) < 2.4 and absf(k.hy - b.y - 0.5) < 2.6:
+					# Doppelbox: fährt man gleichzeitig durch zwei Boxen, füllen beide Plätze (kein break nach der ersten)
+					var slot2: bool = k.item != "" and k.dbl and k.item2 == ""
+					if k.item != "" and not slot2:
+						break
 					b.cd = 3.0
 					var got := roll_item(k)
 					k.pickups += 1
 					var pack: Array = ITEM_PACKS.get(got, [got, 1])
 					if slot2:
-						# Doppelbox: zweites Gadget wartet, bis das erste verbraucht ist
+						# zweites Gadget wartet, bis das erste verbraucht ist
 						k.item2 = pack[0]
 						k.item2_n = pack[1]
 						k.item2_max = pack[1]
@@ -1017,7 +1024,6 @@ func step(dt: float) -> void:
 						k.item_t = 0.0
 						k.roll = ROLL_TIME
 					burst(b.pos, b.y + 1.0, Color("7ff0e6"), 14)
-					break
 	for b in boxes:
 		if b.cd > 0.0:
 			b.cd -= dt
@@ -2261,6 +2267,18 @@ func roll_item(k: Kart) -> String:
 		"nagelband": 2.4 - 1.6 * f, "nebel": 1.6 - 0.6 * f, "magnet": 0.3 + 2.4 * f,
 		"rakete3": 0.1 + 1.8 * f, "jagd": 2.2 * f * f}
 	w.merge(gad.weights(k, idx, n, f))
+	if idx == 0:
+		w["jagd"] = 0.0   # der Erste bekommt nie eine Jagdrakete
+	# Schutz-Gadgets nicht doppelt: solange aktiv oder schon in der Hand, gibt es sie nicht erneut
+	var held := [k.item, k.item2]
+	if k.heck or "heck" in held:
+		w["heck"] = 0.0
+	if k.mirror or "spiegel" in held:
+		w["spiegel"] = 0.0
+	if k.decoy or "koeder" in held:
+		w["koeder"] = 0.0
+	if k.dbl or "doppel" in held:
+		w["doppel"] = 0.0
 	if OS.get_environment("ITEM") != "":
 		# Test: nur dieses Gadget (z. B. ITEM=komet) oder zufällig aus einer Liste (ITEM=rakete,spiegel)
 		var only := OS.get_environment("ITEM").split(",")
@@ -2405,6 +2423,25 @@ func _promote2(k: Kart) -> void:
 		k.item2 = ""
 		k.item2_n = 0
 		k.item_t = 0.0
+		_leader_no_jagd(k)
+
+
+## Der Führende bekommt keine Jagdrakete: wurde sie als Zweiter gezogen und man ist beim Aufdecken
+## (Ende des Geschenk-Rads oder Nachrücken aus der Doppelbox) vorne, wird neu gezogen.
+func _leader_no_jagd(k: Kart) -> void:
+	if k.item != "jagd" or rank_order().find(k) != 0:
+		return
+	for i in 8:
+		var got := roll_item(k)
+		if got != "jagd":
+			var pack: Array = ITEM_PACKS.get(got, [got, 1])
+			k.item = pack[0]
+			k.item_n = pack[1]
+			k.item_max = pack[1]
+			return
+	k.item = "rakete"
+	k.item_n = 1
+	k.item_max = 1
 
 
 func _update_shots(dt: float) -> void:

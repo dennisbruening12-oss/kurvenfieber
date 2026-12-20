@@ -39,6 +39,28 @@
       document.querySelectorAll('input[name="ids[]"]').forEach(function (c) { c.checked = all.checked; });
     });
   }
+
+  // Verwaltung > Feedback: nur die Felder zeigen, die zur gewählten Belohnung passen
+  document.querySelectorAll('.fb-reward').forEach(function (form) {
+    var kind = form.querySelector('[data-reward-kind]');
+    if (!kind) { return; }
+    var item = form.querySelector('select[name="reward_item"]');
+    function upd() {
+      var k = kind.value;
+      form.querySelectorAll('[data-show]').forEach(function (el) {
+        el.hidden = el.getAttribute('data-show').split(' ').indexOf(k) < 0;
+      });
+      item.querySelectorAll('optgroup').forEach(function (g) {
+        var on = g.getAttribute('data-kind') === k;
+        g.hidden = !on;
+        g.disabled = !on;
+      });
+      var sel = item.options[item.selectedIndex];
+      if (sel && sel.parentNode.tagName === 'OPTGROUP' && sel.parentNode.disabled) { item.value = ''; }
+    }
+    kind.addEventListener('change', upd);
+    upd();
+  });
 })();
 
 // Spielprofil: Bannerfarben aus data-Attributen (CSP erlaubt keine Inline-Styles)
