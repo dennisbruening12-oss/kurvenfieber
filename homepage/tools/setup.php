@@ -129,6 +129,13 @@ if ($cmd === 'tabellen') {
             size INT NOT NULL,
             until_ts INT NOT NULL
         )$tail",
+        "CREATE TABLE IF NOT EXISTS mm_search (
+            user_id $fk NOT NULL PRIMARY KEY,
+            mode VARCHAR(16) NOT NULL,
+            size INT NOT NULL,
+            since_ts INT NOT NULL,
+            seen_ts INT NOT NULL
+        )$tail",
         "CREATE TABLE IF NOT EXISTS room_invites (
             id $id,
             from_id $fk NOT NULL,

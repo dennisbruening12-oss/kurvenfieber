@@ -13,6 +13,7 @@ const PARTY_MAX = 4;
 const ONLINE_SECS = 30;
 const ROOM_STALE_SECS = 15;
 const RESERVE_SECS = 25;
+const MM_SEARCH_STALE = 8;   // so lange gilt eine Suche ohne neue Abfrage noch als aktiv
 
 function rooms_dir(): string
 {
@@ -154,9 +155,15 @@ function rooms_read(): array
 }
 
 // Passenden Casual-Raum wählen: gleicher Modus in der Wartephase mit genug Platz, sonst ein freier Raum.
-function matchmake(string $mode, int $size, array $exclude): ?int
+// $wait (Dennis 20.12.): Die Suche darf bis zu 30 s dauern, damit nicht jeder Spieler einen eigenen
+// Raum aufmacht. Solange das Spiel mit wait=true fragt, gibt es nur einen Raum, in dem schon jemand
+// ist (oder der für jemanden reserviert ist). Suchen gerade mehrere denselben Modus, macht der
+// Wartende mit der ältesten Suche sofort einen Raum auf, die anderen finden ihn beim nächsten Abfragen.
+// Rückgabe: Port, 0 = weiter warten, null = kein Raum frei.
+function matchmake(string $mode, int $size, array $exclude, bool $wait = false, int $uid = 0): ?int
 {
     q('DELETE FROM room_reservations WHERE until_ts < ?', [time()]);
+    q('DELETE FROM mm_search WHERE seen_ts < ?', [time() - MM_SEARCH_STALE]);
     $res = [];
     foreach (q('SELECT * FROM room_reservations')->fetchAll() as $r) {
         $res[(int)$r['port']][] = $r;
@@ -189,7 +196,40 @@ function matchmake(string $mode, int $size, array $exclude): ?int
             $free = $port;
         }
     }
-    $port = $best ?? $free;
+    $port = $best;
+    if ($port === null && $wait && $uid > 0) {
+        // Suche merken und schauen, ob noch jemand denselben Modus sucht
+        $mine = q('SELECT * FROM mm_search WHERE user_id = ?', [$uid])->fetch();
+        if ($mine && $mine['mode'] === $mode) {
+            q('UPDATE mm_search SET seen_ts = ?, size = ? WHERE user_id = ?', [time(), $size, $uid]);
+            $since = (int)$mine['since_ts'];
+        } else {
+            q('DELETE FROM mm_search WHERE user_id = ?', [$uid]);
+            q('INSERT INTO mm_search (user_id, mode, size, since_ts, seen_ts) VALUES (?, ?, ?, ?, ?)', [$uid, $mode, $size, time(), time()]);
+            $since = time();
+        }
+        $first = true;
+        $others = 0;
+        foreach (q('SELECT user_id, since_ts FROM mm_search WHERE mode = ? AND user_id <> ?', [$mode, $uid])->fetchAll() as $o) {
+            $others++;
+            $os = (int)$o['since_ts'];
+            if ($os < $since || ($os === $since && (int)$o['user_id'] < $uid)) {
+                $first = false;
+            }
+        }
+        if ($others === 0 || !$first) {
+            return 0;   // allein oder ein anderer macht den Raum auf: weiter warten
+        }
+        $port = $free;
+        if ($port === null) {
+            return 0;   // gerade kein Raum frei: weiter warten
+        }
+    } elseif ($port === null && !$wait) {
+        $port = $free;
+    }
+    if ($uid > 0) {
+        q('DELETE FROM mm_search WHERE user_id = ?', [$uid]);
+    }
     if ($port !== null) {
         q('INSERT INTO room_reservations (port, mode, size, until_ts) VALUES (?, ?, ?, ?)', [$port, $mode, $size, time() + RESERVE_SECS]);
     }

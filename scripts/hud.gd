@@ -65,6 +65,7 @@ var cup_box: VBoxContainer
 var cup_panel: PanelContainer
 var res_mode := "again"
 var res_menu: MenuEntry
+var res_cer: MenuEntry
 var quali_p: Control
 var quali_sub: Label
 var quali_rows: VBoxContainer
@@ -638,6 +639,9 @@ func _build_results(root: Control) -> void:
 	bv.offset_bottom = -60
 	bv.alignment = BoxContainer.ALIGNMENT_END
 	res_first = _entry(bv, 1, "NOCHMAL", _res_primary, 640)
+	# Casual: Siegerehrung als eigener Knopf, oben steht "Nächstes Spiel suchen"
+	res_cer = _entry(bv, 2, "SIEGEREHRUNG ANSEHEN", _casual_ceremony, 640)
+	res_cer.visible = false
 	res_menu = _entry(bv, 2, "ZUM HAUPTMENÜ", leave_online if race.online else to_menu, 640)
 
 
@@ -752,6 +756,30 @@ func to_lobby() -> void:
 	to_menu()
 
 
+## Casual: Raum ist verlassen, im Menü direkt die Suche für denselben Modus starten
+func search_next() -> void:
+	Game.session = {}
+	Game.menu_return = "casual_search"
+	Game.menu_arg = race.casual_next
+	to_menu()
+
+
+## Casual-Cup mitten im Cup (Rennen 1 oder 2): weiter im selben Raum
+func _casual_cup() -> bool:
+	return str(Net.settings.get("_room", "")) == "casual" and str(Net.settings.get("mode", "")) == "cup"
+
+
+## Casual: Siegerehrung ansehen, danach bleibt "Nächstes Spiel suchen" oben
+func _casual_ceremony() -> void:
+	var ord := []
+	for k in race.rank_order():
+		ord.append(k.i)
+	res_cer.visible = false
+	_run_ceremony(ord, race.T.title, func() -> void:
+		res_mode = "search"
+		_bt(res_first, "NÄCHSTES SPIEL SUCHEN"))
+
+
 func show_quali() -> void:
 	_clear(quali_rows)
 	_head_row(quali_rows, ["Start", "Fahrer", "Rundenzeit"])
@@ -774,6 +802,8 @@ func hide_quali() -> void:
 
 
 func _mode_name() -> String:
+	if race.online and race.casual_next != "":
+		return "CASUAL"
 	if race.online:
 		var rk := str(Net.settings.get("_room", ""))
 		return {"casual": "CASUAL", "tour": "TESTTURNIER"}.get(rk, "ONLINE")
@@ -846,11 +876,22 @@ func show_results() -> void:
 		else:
 			res_mode = "again"
 			_bt(res_first, "NOCHMAL")
-	if race.online:
+	if race.online and race.casual_next != "":
+		# Casual (Dennis 20.12.): Raum ist schon verlassen, weiter nur auf Wunsch über die Suche
+		cup_title.text = "Wenn du weiterfahren willst: NÄCHSTES SPIEL SUCHEN. Die Suche wartet bis zu 30 Sekunden auf andere Fahrer."
+		_clear(cup_box)
+		res_mode = "search"
+		_bt(res_first, "NÄCHSTES SPIEL SUCHEN")
+		res_cer.visible = ord.size() > 1
+		if res_cer.visible:
+			(res_first.get_parent() as Control).offset_top = -330   # Platz für drei Knöpfe
+			res_menu.idx = 3
+		_bt(res_menu, "ZUM HAUPTMENÜ")
+	elif race.online:
 		cup_title.text = ""
 		_clear(cup_box)
 		res_mode = "ceremony" if ord.size() > 1 else "lobby"
-		_bt(res_first, "ZUR SIEGEREHRUNG" if ord.size() > 1 else "ZURÜCK ZUR LOBBY")
+		_bt(res_first, "ZUR SIEGEREHRUNG" if ord.size() > 1 else ("WEITER ZUM NÄCHSTEN CUP-RENNEN" if _casual_cup() else "ZURÜCK ZUR LOBBY"))
 		_bt(res_menu, "ONLINE-SPIEL VERLASSEN")
 	if Game.last_credits > 0:
 		res_sub.text += "  ·  +%s Credits" % MenuUI.num(Game.last_credits)
@@ -1162,7 +1203,7 @@ func _res_primary() -> void:
 			_run_ceremony(ord, race.T.title, func() -> void:
 				if race.online:
 					res_mode = "lobby"
-					_bt(res_first, "ZURÜCK ZUR LOBBY")
+					_bt(res_first, "WEITER ZUM NÄCHSTEN CUP-RENNEN" if _casual_cup() else "ZURÜCK ZUR LOBBY")
 				elif Game.is_story():
 					res_mode = "story"
 					_bt(res_first, "WEITER ZUR STORY")
@@ -1218,6 +1259,8 @@ func _res_primary() -> void:
 			to_menu()
 		"lobby":
 			to_lobby()
+		"search":
+			search_next()
 		"story":
 			get_tree().paused = false
 			Game.story_phase = "out"

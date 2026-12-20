@@ -674,6 +674,8 @@ func _casual_start() -> void:
 			settings["_cup_res"] = []
 	settings["_phase"] = "race"
 	settings["bots"] = true
+	if OS.get_environment("NETLAPS") != "":
+		settings["laps_fixed"] = int(OS.get_environment("NETLAPS"))   # nur Tests
 	start(make_session(int(CASUAL_MODES[mode]["field"])))
 
 
