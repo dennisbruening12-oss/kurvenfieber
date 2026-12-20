@@ -89,4 +89,4 @@ if ! KF_CONFIG="$DEST/config.php" php "$DEST/tools/setup.php" hat-admin >/dev/nu
 fi
 echo
 echo "Seite: https://$DOMAIN"
-echo "Spieldatei hochladen nach: $DEST/storage/downloads/Kurvenfieber_ClosedAlpha.zip"
+echo "Setup + Launcher-Updates baut update.sh (server/client/client_build.sh) nach: $DEST/storage/downloads/"

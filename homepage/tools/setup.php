@@ -195,6 +195,8 @@ if ($cmd === 'tabellen') {
         ['feedback', 'claimed_at', 'DATETIME NULL'],
         // Freundesystem 20.12.
         ['room_reservations', 'user_id', 'INT NOT NULL DEFAULT 0'],
+        // Vorab-Zugang zum Download vor dem Start der Closed Alpha (Freunde), 20.12.
+        ['users', 'early_access', 'INT NOT NULL DEFAULT 0'],
     ];
     foreach ($addCols as [$table, $col, $def]) {
         try {

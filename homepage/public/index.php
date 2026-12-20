@@ -57,7 +57,7 @@ page_head('', 'home');
       <?php if (!$u): ?>
         <a class="btn btn-big" href="/registrieren.php">Für die Closed Alpha registrieren</a>
         <a class="btn btn-ghost" href="/login.php">Ich habe schon ein Konto</a>
-      <?php elseif ($released && $u['alpha_status'] === 'bestaetigt'): ?>
+      <?php elseif (can_download($u)): ?>
         <a class="btn btn-big" href="/download.php">Jetzt herunterladen</a>
         <a class="btn btn-ghost" href="/konto.php#feedback">Feedback geben</a>
       <?php else: ?>

@@ -35,4 +35,11 @@ for d in $DIENSTE; do systemctl enable "$d" >/dev/null 2>&1; systemctl start "$d
 sleep 3
 systemctl --no-pager --lines=0 status $DIENSTE | grep -E "●|Active:" || true
 ls -l /var/lib/kurvenfieber/rooms/
+# Windows-Version (Spieldateien + Launcher/Setup) bauen und für den Launcher veröffentlichen.
+# Überspringen mit: KF_NO_CLIENT=1 bash update.sh
+if [ "${KF_NO_CLIENT:-0}" != "1" ] && [ -d /var/www/kurvenfieber/storage ]; then
+  echo
+  echo "Windows-Version für den Launcher bauen ..."
+  bash "$SPIEL/server/client/client_build.sh" || echo "!! Windows-Version konnte nicht gebaut werden (Spieleserver läuft trotzdem). Ausgabe bitte an Claude schicken."
+fi
 echo "Update fertig."

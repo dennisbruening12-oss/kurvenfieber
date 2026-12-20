@@ -12,6 +12,9 @@ $search = trim((string)($_GET['suche'] ?? ''));
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_post_csrf();
     $action = (string)($_POST['action'] ?? '');
+    if ($action === 'user_status' && isset($_POST['early'])) {
+        $action = 'early_access';   // Knopf "Markierten Vorab-Zugang geben" in der Sammelleiste
+    }
     $back = '/admin.php?' . http_build_query(['tab' => $tab, 'status' => $filter, 'suche' => $search]);
 
     if ($action === 'user_status') {
@@ -30,6 +33,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
             flash('ok', count(array_unique($ids)) . ' Anfrage(n) auf „' . ALPHA_STATUS[$new][0] . '“ gesetzt.');
+        }
+        redirect($back);
+    }
+
+    // Vorab-Zugang (Freunde): Download + Launcher-Updates schon vor dem Start der Closed Alpha.
+    // Wer Vorab-Zugang bekommt, wird dabei auch bestätigt.
+    if ($action === 'early_access') {
+        $ids = array_map('intval', (array)($_POST['ids'] ?? []));
+        if (isset($_POST['id'])) {
+            $ids[] = (int)$_POST['id'];
+        }
+        $on = ($_POST['early'] ?? '') === '1' ? 1 : 0;
+        foreach (array_unique($ids) as $id) {
+            if ($on) {
+                q("UPDATE users SET early_access = 1, alpha_status = 'bestaetigt', decided_at = COALESCE(decided_at, ?) WHERE id = ? AND role <> 'admin'", [now_utc(), $id]);
+            } else {
+                q("UPDATE users SET early_access = 0 WHERE id = ? AND role <> 'admin'", [$id]);
+            }
+        }
+        if ($ids) {
+            flash('ok', count(array_unique($ids)) . ' Konto/Konten: Vorab-Zugang ' . ($on ? 'gegeben (Download ab sofort).' : 'entzogen (Download ab Start der Closed Alpha).'));
         }
         redirect($back);
     }
@@ -177,6 +201,7 @@ page_head('Verwaltung', 'admin');
           <label class="check"><input type="checkbox" data-check-all> Alle markieren</label>
           <button class="btn btn-small" name="new_status" value="bestaetigt">Markierte bestätigen</button>
           <button class="btn btn-small btn-ghost" name="new_status" value="abgelehnt">Markierte ablehnen</button>
+          <button class="btn btn-small btn-ghost" name="early" value="1">Markierten Vorab-Zugang geben</button>
         </div>
       </form>
       <div class="table-wrap">
@@ -192,7 +217,7 @@ page_head('Verwaltung', 'admin');
               <?php if ($r['motivation']): ?><div class="quote"><?= nl2br(e($r['motivation'])) ?></div><?php endif; ?>
               <?php if ($r['downloads']): ?><div class="muted">Downloads: <?= (int)$r['downloads'] ?></div><?php endif; ?>
             </td>
-            <td><?= badge(ALPHA_STATUS, $r['alpha_status']) ?><?php if ($r['decided_at']): ?><div class="small muted"><?= e(de_time($r['decided_at'])) ?></div><?php endif; ?></td>
+            <td><?= badge(ALPHA_STATUS, $r['alpha_status']) ?><?php if (!empty($r['early_access'])): ?> <span class="badge badge-ok" title="Darf schon vor dem Start laden">Vorab-Zugang</span><?php endif; ?><?php if ($r['decided_at']): ?><div class="small muted"><?= e(de_time($r['decided_at'])) ?></div><?php endif; ?></td>
             <td>
               <form method="post" class="row-actions">
                 <?= csrf_field() ?>
@@ -205,6 +230,17 @@ page_head('Verwaltung', 'admin');
                   <?php if ($r['alpha_status'] !== 'offen'): ?><button class="btn btn-small btn-ghost" name="new_status" value="offen">Zurück auf offen</button><?php endif; ?>
                 </div>
               </form>
+              <form method="post" class="inline">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="early_access">
+                <input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
+                <?php if (empty($r['early_access'])): ?>
+                  <button class="linklike small" type="submit" name="early" value="1" title="Download schon vor dem 23.12., 17 Uhr (z. B. Freunde)">Vorab-Zugang geben</button>
+                <?php else: ?>
+                  <button class="linklike small" type="submit" name="early" value="0">Vorab-Zugang entziehen</button>
+                <?php endif; ?>
+              </form>
+              ·
               <form method="post" class="inline">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="reset_pw">

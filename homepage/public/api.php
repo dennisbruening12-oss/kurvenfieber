@@ -18,6 +18,8 @@ declare(strict_types=1);
 //        (Freundesliste, Dennis 20.12.; steckt auch in presence unter "friends")
 //   GET/POST api.php?a=stats  {stats}            -> Statistiken speichern/holen
 //   POST api.php?a=logout
+//   GET  api.php?a=update    (ohne Anmeldung) -> manifest.json des Launchers {version, exe, notes, launcher, files: [{p, h, s}], total}
+//   GET  api.php?a=file&h=SHA256 | &f=launcher  -> Spieldatei / neue Launcher-exe (nur wer laden darf, sonst 403 mit release_ts)
 require __DIR__ . '/../app/bootstrap.php';
 require __DIR__ . '/../app/game_profile.php';
 require __DIR__ . '/../app/social.php';
@@ -50,9 +52,41 @@ if ($a === 'login' && $method === 'POST') {
     out(200, ['token' => api_token_create((int)$u['id']), 'profile' => gp_json($u)]);
 }
 
+if ($a === 'update') {
+    $m = @file_get_contents(updates_dir() . '/manifest.json');
+    if ($m === false) {
+        out(503, ['error' => 'Noch keine Spielversion veröffentlicht.']);
+    }
+    header('Content-Length: ' . strlen($m));
+    echo $m;
+    exit;
+}
+
 $u = api_user();
 if (!$u) {
     out(401, ['error' => 'Nicht angemeldet.']);
+}
+
+if ($a === 'file') {
+    if (!can_download($u)) {
+        $msg = $u['alpha_status'] === 'bestaetigt'
+            ? 'Die Closed Alpha startet am 23.12.2026 um 17:00 Uhr.'
+            : 'Das Spiel ist nur für bestätigte Tester der Closed Alpha.';
+        out(403, ['error' => $msg, 'release_ts' => $u['alpha_status'] === 'bestaetigt' ? release_ts() : 0]);
+    }
+    if (($_GET['f'] ?? '') === 'launcher') {
+        $rel = 'Kurvenfieber_Setup.exe';
+    } else {
+        $h = strtolower((string)($_GET['h'] ?? ''));
+        if (!preg_match('/^[0-9a-f]{64}$/', $h)) {
+            out(400, ['error' => 'Ungültige Datei.']);
+        }
+        $rel = 'files/' . substr($h, 0, 2) . '/' . $h;
+    }
+    if (!is_file(updates_dir() . '/' . $rel)) {
+        out(404, ['error' => 'Datei nicht gefunden. Bitte Launcher neu starten.']);
+    }
+    send_update_file($rel);
 }
 $uid = (int)$u['id'];
 
