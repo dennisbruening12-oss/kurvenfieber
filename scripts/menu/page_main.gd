@@ -16,7 +16,7 @@ func build() -> void:
 	add_child(col)
 	var items := [
 		["LOKALES SPIEL", "Story · Rennen · Cup", "flag", func() -> void: m.open("local")],
-		["ONLINE", "Mit Freunden · Server-Lobby", "globe", func() -> void: m.open("online")],
+		["ONLINE", "Mit Freunden · Raumcode", "globe", func() -> void: m.open("online")],
 		["GARAGE", "Fahrzeuge · Upgrades · Skins", "wrench", func() -> void: m.open("garage")],
 		["PROFIL", "Bild · Banner · Titel", "person", func() -> void: m.open("profile")],
 		["SHOP", "Skins · Loot-Boxen", "cart", func() -> void: m.open("shop")],

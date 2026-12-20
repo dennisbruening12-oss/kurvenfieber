@@ -583,10 +583,27 @@ func _on_social() -> void:
 			continue
 		_asked_invites[iid] = true
 		MenuUI.sfx(self, "buy")
-		ask("Party-Einladung", "%s lädt dich in die Party ein. Ihr fahrt dann zusammen in Casual-Räumen." % inv["from"], "ANNEHMEN", func() -> void:
+		ask("Party-Einladung", "%s lädt dich in die Party ein. Ihr fahrt dann zusammen in Casual- und Freundesräumen." % inv["from"], "ANNEHMEN", func() -> void:
 			var e: String = await Account.party("accept", iid)
 			toast(e if e != "" else "Du bist jetzt in der Party", MenuUI.RED if e != "" else MenuUI.GREEN), "ABLEHNEN")
 		dialog_cancel_cb = func() -> void: Account.party("decline", iid)
+		break
+	# Einladung in einen Freundesraum (Mit Freunden, Raumcode)
+	for inv in Account.social.get("room_invites", []):
+		var rid := -int(inv["id"]) - 1   # eigener Schlüsselbereich neben den Party-Einladungen
+		if _asked_invites.has(rid) or dialog != null or osk_layer != null:
+			continue
+		_asked_invites[rid] = true
+		var rcode := str(inv.get("code", ""))
+		var rinv := int(inv["id"])
+		MenuUI.sfx(self, "buy")
+		ask("Einladung zum Rennen", "%s lädt dich in seinen Raum ein (Raumcode %s)." % [inv["from"], rcode], "BEITRETEN", func() -> void:
+			var r: Dictionary = await Account.friends("accept", rinv)
+			if r.has("error"):
+				toast(str(r["error"]), MenuUI.RED)
+				return
+			_open_friends_room(r), "ABLEHNEN")
+		dialog_cancel_cb = func() -> void: Account.friends("decline", rinv)
 		break
 	var p = Account.social.get("party")
 	if p is Dictionary and not bool(p.get("leader", false)):
@@ -596,11 +613,29 @@ func _on_social() -> void:
 			_last_go = ts   # alte Suche beim Start nicht nachholen
 		elif ts > _last_go and int(go.get("port", 0)) > 0:
 			_last_go = ts
-			if not (Net.active and str(Net.settings.get("_room", "")) == "casual"):
+			var gmode := str(go.get("mode", ""))
+			if gmode.begins_with("friends:"):
+				var gcode := gmode.substr(8)
+				if not (Net.active and str(Net.settings.get("_code", "")) == gcode):
+					toast("Dein Party-Leiter hat einen Raum erstellt")
+					_open_friends_room({"port": int(go["port"]), "code": gcode})
+			elif not (Net.active and str(Net.settings.get("_room", "")) == "casual"):
 				toast("Dein Party-Leiter hat einen Raum gefunden")
 				if Net.active:
 					Net.leave()
 				open("casual", {"mode": str(go.get("mode", "einzel")), "port": int(go["port"])})
+
+
+## In einen Freundesraum wechseln (Einladung angenommen oder Party folgt): {"port", "code"}
+func _open_friends_room(r: Dictionary) -> void:
+	if Net.active:
+		Net.leave()
+	if cur != null and cur.pid == "netlobby":
+		_switch("netlobby", r, 1)   # schon auf der Seite: nicht doppelt in den Verlauf
+		return
+	if cur == null or cur.pid != "online":
+		open("online")
+	open("netlobby", r)
 
 
 ## Bildschirmtastatur; cb(text) bei Fertig (nicht bei Abbruch)
@@ -735,6 +770,9 @@ func _test_shot(spec: String) -> void:
 			open("online")
 			if a == "host":
 				Net.host()
+			elif a == "room":   # Freundesraum auf einem lokalen Server (scenes/server.tscn)
+				Net.join("127.0.0.1", Net.PORT, "K7XPM")
+				await get_tree().create_timer(2.0).timeout
 			open("netlobby")
 		"online_modes":
 			open("online")

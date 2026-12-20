@@ -10,6 +10,8 @@ declare(strict_types=1);
 //   POST api.php?a=presence  {state}            -> {"party", "invites"} (alle paar Sekunden)
 //   POST api.php?a=party     {do: invite|accept|decline|leave, name?, id?} -> {"party", "invites"} oder {"error"}
 //   POST api.php?a=matchmake {mode, exclude: [ports]} -> {"port"} (Party-Leiter: alle folgen)
+//   POST api.php?a=friends   {do: create|join|invite|accept|decline, code?, name?, id?}
+//        create -> {"port", "code"}, join -> {"port", "code"}, invite -> {"ok"}, accept -> {"port", "code"}
 //   GET/POST api.php?a=stats  {stats}            -> Statistiken speichern/holen
 //   POST api.php?a=logout
 require __DIR__ . '/../app/bootstrap.php';
@@ -149,6 +151,40 @@ if ($a === 'matchmake' && $method === 'POST') {
         q('UPDATE parties SET go_port = ?, go_mode = ?, go_ts = ? WHERE id = ?', [$port, $mode, time(), $p['id']]);
     }
     out(200, ['port' => $port]);
+}
+if ($a === 'friends' && $method === 'POST') {
+    $in = json_decode((string)file_get_contents('php://input'), true) ?: [];
+    $do = (string)($in['do'] ?? '');
+    if ($do === 'create') {
+        $r = friend_room_create($uid);
+        if ($r === null) {
+            out(503, ['error' => 'Gerade sind alle Freundesräume belegt. Bitte gleich nochmal versuchen.']);
+        }
+        out(200, ['port' => $r[0], 'code' => $r[1]]);
+    }
+    if ($do === 'join') {
+        $code = friend_code_clean((string)($in['code'] ?? ''));
+        $port = friend_room_port($code);
+        if ($port === null) {
+            out(404, ['error' => 'Zu diesem Raumcode gibt es keinen offenen Raum (oder er ist voll).']);
+        }
+        out(200, ['port' => $port, 'code' => $code]);
+    }
+    if ($do === 'invite') {
+        $err = room_invite($uid, (string)($in['name'] ?? ''), (string)($in['code'] ?? ''));
+        if ($err) {
+            out(400, ['error' => $err]);
+        }
+        out(200, ['ok' => true]);
+    }
+    if ($do === 'accept' || $do === 'decline') {
+        $r = room_invite_answer($uid, (int)($in['id'] ?? 0), $do === 'accept');
+        if (isset($r['error'])) {
+            out(400, $r);
+        }
+        out(200, $r ?: ['ok' => true]);
+    }
+    out(400, ['error' => 'Unbekannt.']);
 }
 if ($a === 'stats') {
     if ($method === 'POST') {

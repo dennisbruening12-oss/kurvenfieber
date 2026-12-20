@@ -135,6 +135,7 @@ function social_json(int $uid): array
     foreach (q('SELECT i.id, u.username FROM party_invites i JOIN users u ON u.id = i.from_id WHERE i.to_id = ? AND i.created_at > ? ORDER BY i.id', [$uid, $since])->fetchAll() as $i) {
         $out['invites'][] = ['id' => (int)$i['id'], 'from' => $i['username']];
     }
+    $out['room_invites'] = room_invites_json($uid);
     return $out;
 }
 
@@ -193,4 +194,143 @@ function matchmake(string $mode, int $size, array $exclude): ?int
         q('INSERT INTO room_reservations (port, mode, size, until_ts) VALUES (?, ?, ?, ?)', [$port, $mode, $size, time() + RESERVE_SECS]);
     }
     return $port;
+}
+
+// ---------- Mit Freunden: private Räume mit Raumcode (Dennis 20.12.) ----------
+// Wer einen Raum erstellt, bekommt einen freien Freundesraum (eigener Godot-Prozess) und einen
+// Code. Der Code wird erst hier kurz reserviert ("f:CODE"), danach meldet der Raum-Server ihn
+// selbst in seiner Statusdatei. Ohne passenden Code lässt der Server niemanden hinein.
+
+const FRIEND_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const FRIEND_CODE_LEN = 5;
+const FRIEND_RESERVE_SECS = 60;
+const ROOM_INVITE_SECS = 300;
+
+function friend_code_clean(string $code): string
+{
+    return strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code) ?? '');
+}
+
+function friend_reservations(): array
+{
+    q('DELETE FROM room_reservations WHERE until_ts < ?', [time()]);
+    $out = [];
+    foreach (q('SELECT * FROM room_reservations')->fetchAll() as $r) {
+        $out[(int)$r['port']][] = $r;
+    }
+    return $out;
+}
+
+// Raum-Port zu einem Code (null = gibt es nicht oder voll)
+function friend_room_port(string $code): ?int
+{
+    $code = friend_code_clean($code);
+    if (strlen($code) !== FRIEND_CODE_LEN) {
+        return null;
+    }
+    foreach (rooms_read() as $port => $r) {
+        if (($r['room'] ?? '') === 'friends' && (string)($r['code'] ?? '') === $code) {
+            return (int)($r['players'] ?? 0) < (int)($r['cap'] ?? 8) ? $port : null;
+        }
+    }
+    foreach (friend_reservations() as $port => $list) {
+        foreach ($list as $x) {
+            if ($x['mode'] === 'f:' . $code) {
+                return $port;
+            }
+        }
+    }
+    return null;
+}
+
+// Neuen Raum anlegen: [port, code] oder null, wenn alle Freundesräume belegt sind
+function friend_room_create(int $uid): ?array
+{
+    $res = friend_reservations();
+    $used = [];
+    $free = null;
+    $rooms = rooms_read();
+    ksort($rooms);
+    foreach ($rooms as $port => $r) {
+        if (($r['room'] ?? '') !== 'friends') {
+            continue;
+        }
+        if ((string)($r['code'] ?? '') !== '') {
+            $used[(string)$r['code']] = true;
+        }
+        if ($free === null && ($r['phase'] ?? '') === 'idle' && (int)($r['players'] ?? 0) === 0 && empty($res[$port])) {
+            $free = $port;
+        }
+    }
+    if ($free === null) {
+        return null;
+    }
+    foreach ($res as $list) {
+        foreach ($list as $x) {
+            $used[substr((string)$x['mode'], 2)] = true;
+        }
+    }
+    do {
+        $code = '';
+        for ($i = 0; $i < FRIEND_CODE_LEN; $i++) {
+            $code .= FRIEND_CODE_CHARS[random_int(0, strlen(FRIEND_CODE_CHARS) - 1)];
+        }
+    } while (isset($used[$code]));
+    q('INSERT INTO room_reservations (port, mode, size, until_ts) VALUES (?, ?, ?, ?)', [$free, 'f:' . $code, 1, time() + FRIEND_RESERVE_SECS]);
+    // Party-Leiter: Mitglieder kommen automatisch mit
+    $p = party_of($uid);
+    if ($p && (int)$p['leader_id'] === $uid) {
+        q('UPDATE parties SET go_port = ?, go_mode = ?, go_ts = ? WHERE id = ?', [$free, 'friends:' . $code, time(), $p['id']]);
+    }
+    return [$free, $code];
+}
+
+function room_invite(int $uid, string $name, string $code): ?string
+{
+    $code = friend_code_clean($code);
+    if (friend_room_port($code) === null) {
+        return 'Dein Raum ist nicht mehr offen.';
+    }
+    $to = q('SELECT id, username FROM users WHERE LOWER(username) = LOWER(?)', [trim($name)])->fetch();
+    if (!$to) {
+        return 'Keinen Fahrer mit diesem Namen gefunden.';
+    }
+    if ((int)$to['id'] === $uid) {
+        return 'Dich selbst musst du nicht einladen.';
+    }
+    if (!is_online((int)$to['id'])) {
+        return $to['username'] . ' ist gerade nicht im Spiel.';
+    }
+    q('DELETE FROM room_invites WHERE to_id = ? AND from_id = ?', [$to['id'], $uid]);
+    q('INSERT INTO room_invites (from_id, to_id, code, created_at) VALUES (?, ?, ?, ?)', [$uid, $to['id'], $code, now_utc()]);
+    return null;
+}
+
+// Einladung annehmen/ablehnen. Annehmen: ['port', 'code'] oder ['error']
+function room_invite_answer(int $uid, int $id, bool $accept): array
+{
+    $inv = q('SELECT * FROM room_invites WHERE id = ? AND to_id = ?', [$id, $uid])->fetch();
+    q('DELETE FROM room_invites WHERE id = ? AND to_id = ?', [$id, $uid]);
+    if (!$accept) {
+        return [];
+    }
+    if (!$inv) {
+        return ['error' => 'Die Einladung gibt es nicht mehr.'];
+    }
+    $port = friend_room_port((string)$inv['code']);
+    if ($port === null) {
+        return ['error' => 'Der Raum ist nicht mehr offen oder voll.'];
+    }
+    return ['port' => $port, 'code' => (string)$inv['code']];
+}
+
+function room_invites_json(int $uid): array
+{
+    $out = [];
+    $since = gmdate('Y-m-d H:i:s', time() - ROOM_INVITE_SECS);
+    q('DELETE FROM room_invites WHERE created_at < ?', [$since]);
+    foreach (q('SELECT i.id, i.code, u.username FROM room_invites i JOIN users u ON u.id = i.from_id WHERE i.to_id = ? ORDER BY i.id', [$uid])->fetchAll() as $i) {
+        $out[] = ['id' => (int)$i['id'], 'from' => $i['username'], 'code' => $i['code']];
+    }
+    return $out;
 }

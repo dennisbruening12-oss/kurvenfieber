@@ -52,7 +52,7 @@ Dort sollte `active (running)` stehen.
 Nur nötig, wenn in der Hetzner Cloud Console eine Firewall am Server hängt:
 Cloud Console → Projekt → **Firewalls** → die Firewall des Servers → **Eingehende Regel hinzufügen**:
 - Protokoll **UDP**, Port **24680-24690**, Quelle **Any IPv4** und **Any IPv6** → Speichern.
-  (24680 = Mit Freunden, 24681-24683 = Casual-Räume, 24690 = Testturniere)
+  (24680 und 24684-24686 = Freundesräume, 24681-24683 = Casual-Räume, 24690 = Testturniere)
 
 (Wenn dort keine Firewall eingerichtet ist, ist nichts zu tun. Die Firewall *auf* dem Server, `ufw`, stellt `install.sh` selbst ein, falls sie an ist.)
 
@@ -76,7 +76,8 @@ Du landest in der Lobby mit dem Abzeichen **LEITER** und kannst sofort starten (
 | Nicht mehr automatisch starten | `systemctl disable --now kurvenfieber` |
 | RAM-/CPU-Verbrauch | `systemctl status kurvenfieber` (Zeile *Memory*) |
 
-**Räume (seit Closed Alpha 0.8):** Neben `kurvenfieber` (Mit Freunden, UDP 24680) laufen
+**Räume (seit Closed Alpha 0.8):** Neben `kurvenfieber` (Freundesraum 1, UDP 24680) laufen
+`kurvenfieber-freunde@24684`, `@24685`, `@24686` (weitere Freundesräume mit Raumcode, seit 20.12.),
 `kurvenfieber-casual@24681`, `@24682`, `@24683` (Casual, Matchmaking über kurvenfieber.eu) und
 `kurvenfieber-turnier` (UDP 24690, Testturniere am 27.12.). Jeder Raum schreibt seinen Zustand nach
 `/var/lib/kurvenfieber/rooms/<port>.json`; die Homepage liest das fürs Matchmaking.

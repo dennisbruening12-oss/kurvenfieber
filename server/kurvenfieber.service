@@ -1,7 +1,7 @@
 # systemd-Dienst für den dedizierten Kurvenfieber-Server
 # Installiert von server/install.sh nach /etc/systemd/system/kurvenfieber.service
 [Unit]
-Description=Kurvenfieber dedizierter Server (UDP 24680)
+Description=Kurvenfieber Freundesraum 1 (UDP 24680)
 After=network-online.target
 Wants=network-online.target
 
@@ -10,7 +10,11 @@ Type=simple
 User=kurvenfieber
 Group=kurvenfieber
 WorkingDirectory=/opt/kurvenfieber/spiel
-ExecStart=/opt/kurvenfieber/godot --headless --path /opt/kurvenfieber/spiel res://scenes/server.tscn
+StateDirectory=kurvenfieber/rooms
+StateDirectoryMode=0755
+UMask=0022
+# Freundesraum 1 (Mit Freunden mit Raumcode). Weitere Freundesräume: kurvenfieber-freunde@<port>
+ExecStart=/opt/kurvenfieber/godot --headless --path /opt/kurvenfieber/spiel res://scenes/server.tscn -- --port=24680 --room=friends --rooms_dir=/var/lib/kurvenfieber/rooms
 Restart=always
 RestartSec=5
 # Sparsam bleiben: auf dem Server läuft noch anderes
