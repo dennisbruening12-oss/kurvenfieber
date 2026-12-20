@@ -9,7 +9,7 @@ declare(strict_types=1);
 //   POST api.php?a=feedback  {category, title, body} -> {"ok"} oder {"errors"}
 //   POST api.php?a=presence  {state}            -> {"party", "invites"} (alle paar Sekunden)
 //   POST api.php?a=party     {do: invite|accept|decline|leave, name?, id?} -> {"party", "invites"} oder {"error"}
-//   POST api.php?a=matchmake {mode, exclude: [ports]} -> {"port"} (Party-Leiter: alle folgen)
+//   POST api.php?a=matchmake {mode, exclude: [ports], wait} -> {"port"} oder {"wait": true} (Party-Leiter: alle folgen)
 //   POST api.php?a=friends   {do: create|join|invite|accept|decline, code?, name?, id?}
 //        create -> {"port", "code"}, join -> {"port", "code"}, invite -> {"ok"}, accept -> {"port", "code"}
 //   GET/POST api.php?a=stats  {stats}            -> Statistiken speichern/holen
@@ -143,7 +143,11 @@ if ($a === 'matchmake' && $method === 'POST') {
         }
     }
     $ex = array_values(array_filter(array_map('intval', (array)($in['exclude'] ?? []))));
-    $port = matchmake($mode, $size, $ex);
+    $wait = !empty($in['wait']);
+    $port = matchmake($mode, $size, $ex, $wait, $uid);
+    if ($port === 0) {
+        out(200, ['wait' => true]);   // noch kein Raum mit Mitspielern: das Spiel fragt gleich nochmal
+    }
     if ($port === null) {
         out(503, ['error' => 'Gerade sind alle Räume belegt. Bitte gleich nochmal versuchen.']);
     }

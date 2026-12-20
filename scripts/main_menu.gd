@@ -98,6 +98,15 @@ func _ready() -> void:
 		open("online_modes", "casual")
 		open("casual", null)
 		_skip_title()
+	elif Game.menu_return == "casual_search":   # Casual-Rennen vorbei, Spieler will das nächste suchen
+		var cm := str(Game.menu_arg) if Game.menu_arg != null else "einzel"
+		Game.menu_return = ""
+		Game.menu_arg = null
+		open("main", null, false)
+		open("online")
+		open("online_modes", "casual")
+		open("casual", {"mode": cm})
+		_skip_title()
 	elif Game.menu_return == "tournament":   # zurück aus einem Turnier-Rennen: Turnier-Übersicht
 		Game.menu_return = ""
 		open("main", null, false)

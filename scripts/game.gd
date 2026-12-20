@@ -48,6 +48,7 @@ var story_prolog := false # Prolog schon gesehen
 var story_last := {}      # letztes Story-Rennen {ch, place} für die Szene danach
 var story_phase := "in"   # Story-Szene: "in" vor dem Rennen, "out" danach
 var menu_return := ""     # Hauptmenü soll diese Seite öffnen (z. B. "story")
+var menu_arg = null        # Zusatz für menu_return (z. B. Casual-Modus bei "casual_search")
 var cup_best := {}        # Cup-Index -> bester Gesamtplatz
 var weather := "auto"     # auto, tag, abend, nacht, regen
 # ---------- Einstellungen: Steuerung, Audio, Video ----------

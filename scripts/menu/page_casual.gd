@@ -5,8 +5,14 @@ extends MenuPage
 ## automatisch (Server füllt mit Bots auf) -> danach wieder hier (neue Abstimmung bzw. nächstes Cup-Rennen).
 ## In einer Party sucht nur der Leiter, die anderen folgen automatisch.
 
+## Dennis 20.12.: Die Suche darf bis zu 30 s dauern, damit nicht jeder einen eigenen Raum aufmacht.
+## Solange wird nur ein Raum mit Mitspielern genommen, danach notfalls ein leerer.
+const SEARCH_TIME := 30.0
+const SEARCH_POLL := 2.5
+
 var mode := "einzel"
 var phase := "off"      # search, connect, room, off
+var search_t0 := 0.0
 var tries := 0
 var exclude: Array = []
 var box: Control
@@ -50,6 +56,7 @@ func enter(a) -> void:
 		return
 	tries = 0
 	exclude = []
+	search_t0 = _now()
 	if a is Dictionary and a.has("port"):
 		_connect(int(a["port"]))   # Party folgt dem Leiter
 	else:
@@ -92,17 +99,37 @@ func _status(txt: String) -> void:
 
 
 # ---------------------------------------------------------------- Suche
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
 func _search() -> void:
 	phase = "search"
-	_status("Suche einen Raum für %s auf dem Kurvenfieber-Server …" % Net.CASUAL_MODES[mode]["name"])
-	var r: Dictionary = await Account.matchmake(mode, exclude)
-	if phase != "search":
+	_status(_search_text())
+	if Account.in_party() and not Account.party_leader():
+		status_l.text = "Du bist in einer Party: Dein Party-Leiter sucht das Spiel, du folgst automatisch."
 		return
-	if r.has("error"):
-		status_l.text = str(r["error"])
-		phase = "off"
-		return
-	_connect(int(r["port"]))
+	while phase == "search":
+		var open_now := _now() - search_t0 >= SEARCH_TIME
+		var r: Dictionary = await Account.matchmake(mode, exclude, not open_now)
+		if phase != "search":
+			return
+		if r.has("error"):
+			status_l.text = str(r["error"])
+			phase = "off"
+			return
+		if r.has("port"):
+			_connect(int(r["port"]))
+			return
+		await get_tree().create_timer(SEARCH_POLL).timeout
+
+
+func _search_text() -> String:
+	var left := maxi(0, ceili(SEARCH_TIME - (_now() - search_t0)))
+	var nm: String = Net.CASUAL_MODES[mode]["name"]
+	if left > 0:
+		return "Suche Mitspieler für %s … noch höchstens %d s, dann geht es auf jeden Fall los." % [nm, left]
+	return "Öffne einen Raum für %s auf dem Kurvenfieber-Server …" % nm
 
 
 func _connect(port: int) -> void:
@@ -259,6 +286,8 @@ func _build_votes() -> void:
 
 
 func _process(_dt: float) -> void:
+	if phase == "search" and status_l != null and is_instance_valid(status_l) and not (Account.in_party() and not Account.party_leader()):
+		status_l.text = _search_text()
 	if phase != "room" or timer_l == null or not is_instance_valid(timer_l):
 		return
 	if Net.racing() or str(Net.settings.get("_phase", "")) == "race":

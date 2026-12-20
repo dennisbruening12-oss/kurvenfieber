@@ -13,6 +13,8 @@ const STRAND_TIME := 5.0  # Strafe bei leerem Tank
 const MISSED_STOP_PENALTY := 15.0
 const COLORS := [Color("f5c518"), Color("e5482f"), Color("2f7de5"), Color("2fbf71"), Color("b04be0"), Color("ff8a1f"), Color("19c3c9"), Color("f25fa8")]
 const NAMES := ["Du", "Funke", "Kolben", "Rost", "Turbine", "Nebel", "Schotter", "Flitz"]
+## Weitere Bot-Namen für große Felder (Casual Chaos: 16 Autos)
+const NAMES_EXTRA := ["Zündi", "Ventil", "Kupplung", "Auspuff", "Sprudel", "Felge", "Drossel", "Kurbel"]
 ## Gadgets (20.12., Dennis' Auswahl): 11 bisherige + 18 neue (Wirkung der neuen in scripts/gadgets.gd)
 const ITEM_NAMES := {"rakete": "Funkenrakete", "rakete3": "Funkenraketen", "jagd": "Jagdrakete", "oel": "Ölfleck",
 	"nagelband": "Nagelband", "nebel": "Nebelwand", "turbo": "Turbo", "turbo3": "Dreifach-Turbo",
@@ -321,6 +323,9 @@ var my_i := 0              # Index des eigenen Karts
 var quali_wait := 0.0      # Pause zwischen Quali-Ergebnis und Rennstart
 var quali_res: Array = []  # [[Kart-Index, Zeit], …] sortiert
 var online := false
+## Casual (Dennis 20.12.): nach dem Rennen Raum verlassen und selbst "Nächstes Spiel suchen".
+## Leer = kein Casual-Rennen; sonst der Modus (einzel, gesamt, chaos, cup). Cup nur nach Rennen 3.
+var casual_next := ""
 ## Splitscreen: je lokalem Spieler {k, cam, yaw, pos, look, dev, box (SubViewportContainer), vp, hud}; leer = 1 Spieler
 var views: Array = []
 var split_layer: CanvasLayer
@@ -553,6 +558,10 @@ func _close_note(code: String, txt: String) -> void:
 
 func _ready() -> void:
 	online = Game.is_online() and Net.active
+	if online and not Net.dedicated and str(Net.settings.get("_room", "")) == "casual":
+		var cm := str(Net.settings.get("mode", "einzel"))
+		if cm != "cup" or int(Net.settings.get("_cup_i", 0)) >= 2:
+			casual_next = cm
 	if not online:
 		Game.session = {}
 		if Game.mode == "online":
@@ -702,6 +711,9 @@ func _gift_test() -> void:
 	if OS.get_environment("XPDEMO") != "":
 		Game.rewards = [{"kind": "xp", "id": "340", "text": "Level 5 · noch 1.050 XP"}, {"kind": "level", "id": "5", "text": "+250 Credits + Loot-Box"},
 			{"kind": "aufgabe", "id": "d_win", "text": "Gewinne 1 Rennen"}, {"kind": "credits", "id": "500", "text": "+500 Credits"}]
+	if OS.get_environment("CASUALDEMO") != "":
+		online = true   # nur Foto: Ergebnis nach einem Casual-Rennen (Knopf "Nächstes Spiel suchen")
+		casual_next = OS.get_environment("CASUALDEMO")
 	hud.show_results()
 	var wait := float(OS.get_environment("GIFTWAIT")) if OS.get_environment("GIFTWAIT") != "" else 4.5
 	if OS.get_environment("GIFTCLOSE") != "":
@@ -3119,6 +3131,15 @@ func _place_on_grid(k: Kart, slot: int) -> void:
 	k.phy = k.hy
 
 
+## Bot-Name für Startplatz i (auch bei mehr als 8 Autos)
+static func bot_name(i: int) -> String:
+	if i < NAMES.size():
+		return NAMES[i]
+	var j := i - NAMES.size()
+	var nm: String = NAMES_EXTRA[j % NAMES_EXTRA.size()]
+	return nm if j < NAMES_EXTRA.size() else "%s %d" % [nm, j / NAMES_EXTRA.size() + 1]
+
+
 func make_kart(i: int) -> Kart:
 	var k := Kart.new()
 	var r: Dictionary = roster[i]
@@ -3132,7 +3153,7 @@ func make_kart(i: int) -> Kart:
 	elif online and r.has("name"):
 		k.nick = str(r["name"])   # Turnier: Bots behalten ihren Namen über alle Runden
 	else:
-		k.nick = Story.bot_name(Game.story_ch, i, NAMES[i]) if Game.is_story() else NAMES[i]
+		k.nick = Story.bot_name(Game.story_ch, i, bot_name(i)) if Game.is_story() else bot_name(i)
 	k.col = r.get("col", COLORS[i % COLORS.size()]) if k.human else COLORS[i % COLORS.size()]
 	_place_on_grid(k, grid_slot(i))
 	k.lane = rng.randf_range(-2.6, 2.6)
@@ -4014,6 +4035,11 @@ func _online_finish(order: Array) -> void:
 	var rk := str(Net.settings.get("_room", ""))
 	_record_stats(order, ("casual_" + str(Net.settings.get("mode", "einzel"))) if rk == "casual" else ("turnier" if rk == "tour" else "freunde"))
 	Game.save_settings()
+	if casual_next != "":
+		# Rennen ist für alle vorbei: Raum verlassen, sonst startet der Server dort gleich das
+		# nächste Rennen und holt uns aus der Ergebnisanzeige. Weiter geht's über die Suche.
+		_lost = true
+		Net.leave()
 	hud.show_results()
 
 

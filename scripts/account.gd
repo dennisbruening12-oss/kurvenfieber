@@ -220,9 +220,10 @@ func party(action: String, arg: Variant = null) -> String:
 	return str(r.data.get("error", "Fehler"))
 
 
-## Casual-Raum suchen; {"port"} oder {"error"}
-func matchmake(mode: String, exclude: Array = []) -> Dictionary:
-	var r := await _req("matchmake", HTTPClient.METHOD_POST, JSON.stringify({"mode": mode, "exclude": exclude}), true)
+## Casual-Raum suchen; {"port"}, {"wait": true} (noch niemand da, gleich nochmal fragen) oder {"error"}.
+## wait = true: nur einen Raum mit Mitspielern nehmen, noch keinen eigenen aufmachen.
+func matchmake(mode: String, exclude: Array = [], wait := false) -> Dictionary:
+	var r := await _req("matchmake", HTTPClient.METHOD_POST, JSON.stringify({"mode": mode, "exclude": exclude, "wait": wait}), true)
 	if r.code == 200:
 		return r.data
 	return {"error": str(r.data.get("error", "Keine Verbindung"))}
