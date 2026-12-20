@@ -651,8 +651,13 @@ func _gift_test() -> void:
 	state = "done"
 	for k in karts:
 		k.done = true
+	if OS.get_environment("XPDEMO") != "":
+		Challenges.last_race = {"xp": 340, "lvl0": 4, "f0": 0.7, "lvl1": 5, "f1": 0.25}
 	Game.rewards = [{"kind": "credits", "id": "500", "text": "+500 Credits"}, {"kind": "box", "id": "", "text": "Loot-Box für Platz 1"},
 		{"kind": "titel", "id": "drifter", "text": "Titel: Drift-König"}, {"kind": "skin", "id": "lack_feuer", "text": "Lack für dein Fahrzeug"}]
+	if OS.get_environment("XPDEMO") != "":
+		Game.rewards = [{"kind": "xp", "id": "340", "text": "Level 5 · noch 1.050 XP"}, {"kind": "level", "id": "5", "text": "+250 Credits + Loot-Box"},
+			{"kind": "aufgabe", "id": "d_win", "text": "Gewinne 1 Rennen"}, {"kind": "credits", "id": "500", "text": "+500 Credits"}]
 	hud.show_results()
 	var wait := float(OS.get_environment("GIFTWAIT")) if OS.get_environment("GIFTWAIT") != "" else 4.5
 	if OS.get_environment("GIFTCLOSE") != "":
