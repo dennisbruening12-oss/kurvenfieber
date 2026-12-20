@@ -13,13 +13,25 @@ const STRAND_TIME := 5.0  # Strafe bei leerem Tank
 const MISSED_STOP_PENALTY := 15.0
 const COLORS := [Color("f5c518"), Color("e5482f"), Color("2f7de5"), Color("2fbf71"), Color("b04be0"), Color("ff8a1f"), Color("19c3c9"), Color("f25fa8")]
 const NAMES := ["Du", "Funke", "Kolben", "Rost", "Turbine", "Nebel", "Schotter", "Flitz"]
-const ITEM_NAMES := {"rakete": "Funkenrakete", "oel": "Ölfleck", "turbo": "Turbo", "schild": "Schild", "mine": "Haftmine", "schock": "Schockwelle", "turbo3": "Dreifach-Turbo",
-	"reparatur": "Reparatur", "kanister": "Kanister", "nagelband": "Nagelband", "nebel": "Nebelwand", "feder": "Sprungfeder", "magnet": "Magnet",
-	"rakete3": "Funkenraketen", "jagd": "Jagdrakete", "geist": "Geisterfahrt"}
-const ITEM_COLS := {"rakete": Color("ff5a3c"), "oel": Color("8a8a99"), "turbo": Color("ffb347"), "schild": Color("8fd3ff"), "mine": Color("ff3a2f"),
-	"schock": Color("a98bff"), "turbo3": Color("ff8a1f"), "reparatur": Color("6fe38a"), "kanister": Color("f5c518"), "nagelband": Color("c0c0c8"),
-	"nebel": Color("d8dde6"), "feder": Color("7ff0e6"), "magnet": Color("ff6fae"),
-	"rakete3": Color("ff5a3c"), "jagd": Color("ff2f6d"), "geist": Color("c9b8ff")}
+## Gadgets (20.12., Dennis' Auswahl): 11 bisherige + 18 neue (Wirkung der neuen in scripts/gadgets.gd)
+const ITEM_NAMES := {"rakete": "Funkenrakete", "rakete3": "Funkenraketen", "jagd": "Jagdrakete", "oel": "Ölfleck",
+	"nagelband": "Nagelband", "nebel": "Nebelwand", "turbo": "Turbo", "turbo3": "Dreifach-Turbo",
+	"reparatur": "Reparatur", "kanister": "Kanister", "magnet": "Magnet",
+	"komet": "Kometenfahrt", "heli": "Heli-Lift", "fieber": "Fieberanfall", "taxi": "Taxi",
+	"boxpass": "Box-Pass", "schlauch": "Spritschlauch", "panzer": "Panzerplatten",
+	"emp": "EMP-Puls", "sat": "Satellitenschlag", "blitzer": "Blitzer",
+	"heck": "Heckschild", "spiegel": "Spiegel", "koeder": "Köder-Hologramm",
+	"fakebox": "Fake-Box", "reifen": "Riesenreifen", "blase": "Schutzblase",
+	"doppel": "Doppelbox", "bombe": "Zeitbombe"}
+const ITEM_COLS := {"rakete": Color("ff5a3c"), "rakete3": Color("ff5a3c"), "jagd": Color("ff2f6d"), "oel": Color("8a8a99"),
+	"nagelband": Color("c0c0c8"), "nebel": Color("d8dde6"), "turbo": Color("ffb347"), "turbo3": Color("ff8a1f"),
+	"reparatur": Color("6fe38a"), "kanister": Color("f5c518"), "magnet": Color("ff6fae"),
+	"komet": Color("ffd36f"), "heli": Color("9fd0ff"), "fieber": Color("ff7a4a"), "taxi": Color("ffd21f"),
+	"boxpass": Color("5fe0a0"), "schlauch": Color("f5a518"), "panzer": Color("a7b0bd"),
+	"emp": Color("6fb8ff"), "sat": Color("ff3a6a"), "blitzer": Color("f2f6ff"),
+	"heck": Color("8fd3ff"), "spiegel": Color("dfe8ff"), "koeder": Color("7ff0e6"),
+	"fakebox": Color("1ac2c9"), "reifen": Color("b08a6a"), "blase": Color("c99bff"),
+	"doppel": Color("ffe36f"), "bombe": Color("ff5a3c")}
 ## Mehrfach-Gadgets: Name beim Ziehen -> [Gadget beim Benutzen, Anzahl]
 const ITEM_PACKS := {"rakete3": ["rakete", 3], "turbo3": ["turbo3", 3]}
 const ROLL_TIME := 1.7    # so lange dreht das Geschenk-Rad, bevor man das Gadget nutzen kann
@@ -176,6 +188,33 @@ class Kart:
 	var spark_n: CPUParticles3D
 	var spark_mat: StandardMaterial3D
 	var body_n: Node3D
+	# --- neue Gadgets (scripts/gadgets.gd)
+	var rail := 0.0       # Schienenfahrt (Kometenfahrt, Taxi, Heli-Lift): Restzeit
+	var rail_kind := 0
+	var rail_t0 := 0.0
+	var rail_s := 0.0     # Fortschritt auf der Hauptlinie (mit Runden)
+	var rail_lat := 0.0
+	var rail_v := 0.0
+	var rail_goal := 0    # Kometenfahrt: Ziel-Platz (Index)
+	var rail_end := 0.0   # Heli-Lift: Ziel-Fortschritt
+	var star := 0.0       # Schutzblase (Superkraft)
+	var fever := 0.0      # Fieberanfall
+	var fever_cd := 0.0
+	var emp := 0.0        # EMP: keine Gadgets, kein Turbo
+	var frozen := 0.0     # Blitzer: Stillstand
+	var bomb := 0.0       # Zeitbombe: Restzeit
+	var bomb_cd := 0.0
+	var ram_cd := 0.0     # gerade gerammt / vom Reifen getroffen (nicht mehrfach)
+	var armor_end := -1.0 # Panzerplatten bis zu diesem Fortschritt
+	var box_pass := false
+	var heck := false
+	var mirror := false
+	var decoy := false
+	var dbl := false      # Doppelbox: zweiter Platz frei
+	var item2 := ""
+	var item2_n := 0
+	var item2_max := 1
+	var fx: Dictionary = {}
 
 
 class Shot:
@@ -190,6 +229,9 @@ class Shot:
 	var ti := 0
 	var o: Kart
 	var node: Node3D
+	var direct := false    # Jagdrakete gespiegelt / Satellit: Ziel festgehalten
+	var lat := 0.0         # Riesenreifen: Querversatz
+	var hits := 0
 
 
 class Oil:
@@ -248,6 +290,8 @@ var shot_frames := 0
 var laps_per_tank := 2.0
 var obst: Obstacles
 const TrafficScript := preload("res://scripts/traffic.gd")
+const GadgetsScript := preload("res://scripts/gadgets.gd")
+var gad = GadgetsScript.new(self)   # neue Gadgets (20.12.)
 var traffic   # scripts/traffic.gd (per preload, unabhängig vom class_name-Cache)
 var weather := "tag"     # tag, abend, nacht, regen (Game.weather_for)
 var grip_w := 1.0        # Regen: weniger Grip
@@ -316,7 +360,7 @@ func mark_code(k: Kart) -> String:
 ## 09.12.: Looping und Röhre. Physik bleibt auf der geraden Strecke; hier nur Spur-Einengung
 ## im Looping und "zu langsam"-Regeln (Looping: Absturz zurück vor die Einfahrt, Röhre: abrutschen).
 func _warp_phys(k: Kart, dt: float) -> void:
-	if k.path != T or T.warps.is_empty() or k.ti >= T.WARP.size() or T.WARP[k.ti] < 0 or air(k):
+	if k.path != T or T.warps.is_empty() or k.ti >= T.WARP.size() or T.WARP[k.ti] < 0 or air(k) or k.rail > 0.0:
 		k.wroll = 1.0
 		k.warp_v = -1.0
 		k.wband_ok = false
@@ -858,6 +902,7 @@ func step(dt: float) -> void:
 		_wrong_way(k, dt)
 		if k.ghost > 0.0:
 			k.ghost -= dt
+		gad.tick(k, dt)
 		k.roll = maxf(0.0, k.roll - dt)
 		k.slow = maxf(0.0, k.slow - dt)
 		k.magnet = maxf(0.0, k.magnet - dt)
@@ -871,17 +916,25 @@ func step(dt: float) -> void:
 					k.boost = maxf(k.boost, 1.0)
 					k.pad_cd = 0.6
 					say(k, "Boost-Panel!", 0.8)
-		if k.item == "" and not k.done and k.strand <= 0.0 and not air(k) and items_on():
+		var slot2: bool = k.item != "" and k.dbl and k.item2 == "" and k.roll <= 0.0
+		if (k.item == "" or slot2) and not k.done and k.strand <= 0.0 and not air(k) and k.rail <= 0.0 and items_on():
 			for b in boxes:
 				if b.cd <= 0.0 and k.pos.distance_to(b.pos) < 2.4 and absf(k.hy - b.y - 0.5) < 2.6:
 					b.cd = 3.0
 					var got := roll_item(k)
 					var pack: Array = ITEM_PACKS.get(got, [got, 1])
-					k.item = pack[0]
-					k.item_n = pack[1]
-					k.item_max = pack[1]
-					k.item_t = 0.0
-					k.roll = ROLL_TIME
+					if slot2:
+						# Doppelbox: zweites Gadget wartet, bis das erste verbraucht ist
+						k.item2 = pack[0]
+						k.item2_n = pack[1]
+						k.item2_max = pack[1]
+						say(k, "2. Gadget: %s" % ITEM_NAMES.get(pack[0], pack[0]), 1.2)
+					else:
+						k.item = pack[0]
+						k.item_n = pack[1]
+						k.item_max = pack[1]
+						k.item_t = 0.0
+						k.roll = ROLL_TIME
 					burst(b.pos, b.y + 1.0, Color("7ff0e6"), 14)
 					break
 	for b in boxes:
@@ -892,7 +945,7 @@ func step(dt: float) -> void:
 		o.t -= dt
 		o.arm -= dt
 		for k in karts:
-			if o.t <= 0.0 or k.ghost > 0.0 or air(k) or o.arm > 0.0:
+			if o.t <= 0.0 or k.ghost > 0.0 or air(k) or o.arm > 0.0 or k.rail > 0.0 or (k.star > 0.0 and o.kind != "nebel"):
 				continue
 			if o.kind == "nebel":
 				if k.pos.distance_to(o.pos) < 6.0 and absf(k.hy - o.y) < 4.0:
@@ -912,6 +965,11 @@ func step(dt: float) -> void:
 				o.t = 0.0
 			elif o.kind == "oel" and k.spin <= 0.0 and k.pos.distance_to(o.pos) < 2.0:
 				hit(k, 4.0, 0.7)
+				o.t = 0.0
+			elif o.kind == "fakebox" and k.pos.distance_to(o.pos) < 2.4 and absf(k.hy - o.y) < 2.6:
+				hit(k, 14.0, 0.9)
+				burst(o.pos, o.y + 1.0, Color("ff4a2f"), 26)
+				say(k, "Fake-Box! Reingefallen", 1.6)
 				o.t = 0.0
 			elif o.kind == "mine" and k.pos.distance_to(o.pos) < 2.6:
 				var away := (k.pos - o.pos).normalized() if k.pos.distance_to(o.pos) > 0.1 else Vector2.RIGHT
@@ -1078,7 +1136,7 @@ func _slipstream(k: Kart, dt: float) -> void:
 
 ## In der Luft (Absturz oder Kanonenflug): keine Kollisionen, Gadgets, Panels
 func air(k: Kart) -> bool:
-	return k.fall > 0.0 or k.fly >= 0.0
+	return k.fall > 0.0 or k.fly >= 0.0 or (k.rail > 0.0 and k.rail_kind == gad.RAIL_HELI)
 
 
 ## Punkt auf der Mittellinie bei Streckenposition s (interpoliert)
@@ -1175,10 +1233,22 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		if k.strand <= 0.0:
 			respawn_in_box(k)
 		return
+	if k.rail > 0.0:
+		gad.rail_step(k, dt)
+		return
 	if k.hold:
 		k.sp = 0.0
 		k.vel = Vector2.ZERO
 		return
+	if k.frozen > 0.0:
+		# Blitzer: Strafzettel, kurz stehen bleiben
+		k.frozen -= dt
+		k.sp = 0.0
+		k.vel = Vector2.ZERO
+		k.drift = false
+		return
+	if k.emp > 0.0:
+		k.boost = 0.0
 	var th: float = inp["th"]
 	var br: float = inp["br"]
 	var st: float = inp["st"]
@@ -1190,8 +1260,10 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		th = 0.0  # Motor aus: ausrollen
 	var mx: float = MAXSP * k.vs["top"] * (1.0 - 0.4 * k.dmg / 100.0)
 	mx *= k.rb
-	if k.off and not k.off_soft:
+	if k.off and not k.off_soft and k.star <= 0.0:
 		mx = minf(mx, OFFSP)
+	if k.star > 0.0:
+		mx *= gad.STAR_SP   # Schutzblase: langsame Flächen bremsen nicht
 	if k.boost > 0.0:
 		mx *= 1.35
 		k.boost -= dt
@@ -1200,9 +1272,9 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		sf = Track.SURF["sand"]  # Strand neben der Fahrbahn: wie Sand, kein Treibsand
 	elif k.path.SURFI[k.ti] == SAND_I and (k.boost > 0.0 or k.hop):
 		sf = [0.97, 0.85]   # Treibsand: mit Boost oder im Sprung kommt man drüber
-	if not k.hop:
+	if not k.hop and k.star <= 0.0:
 		mx *= sf[0]
-	if k.slow > 0.0:
+	if k.slow > 0.0 and k.star <= 0.0:
 		mx *= 0.62
 	if k.fog > 0.0:
 		mx *= 0.86
@@ -1213,7 +1285,7 @@ func physics(k: Kart, inp: Dictionary, dt: float) -> void:
 		mx = minf(mx, PITLIM)
 	# Unter Wasser: weniger Endtempo, träger, weniger Grip
 	k.wet = k.path.WATER[k.ti] and k.path.H[k.ti] < k.path.WATER_Y[k.ti] - 0.6
-	if k.wet:
+	if k.wet and k.star <= 0.0:
 		mx *= 0.8
 	# Drift: L1 halten + lenken bei Tempo. Loslassen gibt Mini-Turbo je nach Driftdauer.
 	if not k.drift and dr and absf(st) > 0.3 and k.sp > 12.0 and not (k.off and not k.off_soft) and k.spin <= 0.0:
@@ -1499,6 +1571,9 @@ func hit(k: Kart, d: float, spin: float, knock: Vector2 = Vector2.ZERO) -> void:
 		k.shield = 0.0
 		say(k, "Schild hat gehalten!")
 		return
+	if gad.blocks(k, knock):
+		return
+	d *= gad.dmg_scale(k)
 	var w: float = k.vs.get("weight", 1.0)
 	if k.ai and k != me:
 		d *= [1.0, 0.8, 0.65, 0.5][clampi(Game.difficulty, 0, 3)]   # stärkere Bots stecken mehr weg
@@ -1516,6 +1591,8 @@ func hit(k: Kart, d: float, spin: float, knock: Vector2 = Vector2.ZERO) -> void:
 
 
 func say(k: Kart, m: String, dur: float = 1.6) -> void:
+	if OS.get_environment("GADLOG") == "2":
+		print("SAY t=%.1f %s: %s" % [t, k.nick, m])
 	if k == me:
 		k.msg = m
 		k.msg_t = dur
@@ -1770,7 +1847,7 @@ func track_upd(k: Kart, dt: float) -> void:
 	var wall: float = pth.WR[i] if lat > 0.0 else pth.WL[i]
 	var fall_d: float = pth.FR[i] if lat > 0.0 else pth.FL[i]
 	k.off = d > (Track.PIT_HW + 0.3 if pth.is_pit else pth.hw)
-	if k.fly >= 0.0:
+	if k.fly >= 0.0 or k.rail > 0.0:
 		_laps(k, i, p)
 		return
 	if ((fall_d > 0.0 and d > fall_d) or pth.GAP[i]) and k.fall <= 0.0 and not k.hop and (k.ghost <= 0.0 or pth.GAP[i]):
@@ -1825,6 +1902,19 @@ func track_upd(k: Kart, dt: float) -> void:
 		var closed := k.pit_lap >= laps
 		if in_box and closed and not k.done:
 			say(k, "Letzte Runde: Box geschlossen", 0.5)
+		elif in_box and not k.serviced and k.box_pass and state == "race" and k.lap >= 1 and not k.done:
+			# Box-Pass: durchfahren, trotzdem voll getankt und repariert
+			k.fuel = 100.0
+			k.fuel_line = -1.0
+			k.dmg = 0.0
+			k.hold = false
+			k.serviced = true
+			k.stops += 1
+			k.pit_t = -1.0
+			k.box_pass = false
+			k.dbl = false
+			burst(k.pos, k.y + 1.0, Color("5fe0a0"), 24)
+			say(k, "Box-Pass: durchgewunken!", 1.4)
 		elif in_box and not k.serviced and state == "race" and k.lap >= 1 and not k.done and (k.hold or absf(k.sp) < 2.6):
 			if not k.hold:
 				k.hold = true
@@ -1839,6 +1929,7 @@ func track_upd(k: Kart, dt: float) -> void:
 				k.serviced = true
 				k.stops += 1
 				k.pit_t = -1.0
+				k.dbl = false   # Doppelbox gilt bis zur nächsten Box
 				say(k, "Fertig! Raus mit Boost")
 		elif in_box and not k.serviced and k.lap >= 1 and not k.done:
 			say(k, "Anhalten zum Tanken", 0.3)
@@ -1934,6 +2025,8 @@ func lap_done(k: Kart) -> void:
 		k.penalty = MISSED_STOP_PENALTY * (stops_req - k.stops) if k.stops < stops_req and laps >= 2 else 0.0
 		k.ftime = t + k.penalty
 		k.item = ""
+		k.item2 = ""
+		k.bomb = 0.0
 		if k.human and not online:
 			var all_in := true
 			for q in karts:
@@ -1994,6 +2087,8 @@ func collide() -> void:
 		for bi in range(ai + 1, karts.size()):
 			var A := karts[ai]
 			var B := karts[bi]
+			if gad.collide_pre(A, B):
+				continue
 			if A.ghost > 0.0 or B.ghost > 0.0 or A.strand > 0.0 or B.strand > 0.0 or air(A) or air(B):
 				continue
 			if A.pos.distance_squared_to(B.pos) > 36.0:
@@ -2073,12 +2168,19 @@ func roll_item(k: Kart) -> String:
 		return "kanister"   # nur Tests: harmloses Gadget
 	var ord := rank_order()
 	var n := ord.size()
-	var f := float(ord.find(k)) / float(n - 1) if n > 1 else 0.5
-	var w := {"rakete": 1.0 + 3.0 * f, "oel": 3.0 - 2.2 * f, "turbo": 1.0 + 2.0 * f, "schild": 2.6 - 1.8 * f,
-		"mine": 2.6 - 1.8 * f, "schock": 0.5 + 2.0 * f, "turbo3": 0.2 + 2.3 * f,
+	var idx := ord.find(k)
+	var f := float(idx) / float(n - 1) if n > 1 else 0.5
+	# f: 0 = Führender .. 1 = Letzter. Bisherige Gadgets (Schild, Haftmine, Schockwelle, Sprungfeder,
+	# Geisterfahrt am 20.12. gestrichen), dazu die neuen aus scripts/gadgets.gd
+	var w := {"rakete": 1.0 + 3.0 * f, "oel": 3.0 - 2.2 * f, "turbo": 1.0 + 2.0 * f, "turbo3": 0.2 + 2.3 * f,
 		"reparatur": 0.2 + k.dmg / 30.0, "kanister": 0.2 + (2.5 if k.fuel < 35.0 else 0.0),
-		"nagelband": 2.4 - 1.6 * f, "nebel": 1.6 - 0.6 * f, "feder": 1.4, "magnet": 0.3 + 2.4 * f,
-		"rakete3": 0.1 + 1.8 * f, "jagd": 2.2 * f * f, "geist": 0.4 + 1.2 * f}
+		"nagelband": 2.4 - 1.6 * f, "nebel": 1.6 - 0.6 * f, "magnet": 0.3 + 2.4 * f,
+		"rakete3": 0.1 + 1.8 * f, "jagd": 2.2 * f * f}
+	w.merge(gad.weights(k, idx, n, f))
+	if OS.get_environment("ITEM") != "":
+		# Test: nur dieses Gadget (z. B. ITEM=komet) oder zufällig aus einer Liste (ITEM=rakete,spiegel)
+		var only := OS.get_environment("ITEM").split(",")
+		return only[rng.randi() % only.size()]
 	var sum := 0.0
 	for key in w:
 		sum += w[key]
@@ -2091,7 +2193,18 @@ func roll_item(k: Kart) -> String:
 
 
 func use_item(k: Kart) -> void:
-	if k.item == "" or k.roll > 0.0:
+	if k.item == "" or k.roll > 0.0 or k.rail > 0.0:
+		return
+	if k.emp > 0.0:
+		say(k, "EMP: Gadgets gestört", 0.8)
+		return
+	if OS.get_environment("GADLOG") != "":
+		print("GAD t=%.1f %s benutzt %s (Platz %d)" % [t, k.nick, k.item, rank_order().find(k) + 1])
+	var g: int = gad.use(k)
+	if g == 2:
+		return
+	if g == 1:
+		_item_used(k)
 		return
 	var dir := Vector2(cos(k.a), sin(k.a))
 	match k.item:
@@ -2111,7 +2224,7 @@ func use_item(k: Kart) -> void:
 			sh.node = make_shot_node()
 			add_child(sh.node)
 			shots.append(sh)
-		"oel", "mine":
+		"oel":
 			var o := Oil.new()
 			o.kind = k.item
 			o.pos = k.pos - dir * 2.8
@@ -2134,14 +2247,6 @@ func use_item(k: Kart) -> void:
 		"kanister":
 			k.fuel = minf(100.0, k.fuel + 40.0)
 			say(k, "Nachgetankt!", 1.0)
-		"feder":
-			if not k.hop and not air(k):
-				k.hop = true
-				k.hv = HOP_SP
-				k.air_t = 0.0
-				k.jumps += 1
-				k.drift = false
-				say(k, "Hopp!", 0.8)
 		"magnet":
 			# sofort klauen: nächster mit Gadget vor dir, sonst nächster dahinter. Magnet ist danach weg.
 			var mt := _magnet_victim(k)
@@ -2156,6 +2261,7 @@ func use_item(k: Kart) -> void:
 				k.roll = 0.0
 				mt.item = ""
 				mt.item_n = 0
+				_promote2(mt)
 				k.magnet_tgt = mt
 				k.mag_fx = 0.6
 				say(k, "%s von %s geklaut!" % [ITEM_NAMES.get(ITEM_PACKS[got][0] if ITEM_PACKS.has(got) else got, got), mt.nick], 1.8)
@@ -2182,10 +2288,6 @@ func use_item(k: Kart) -> void:
 			shots.append(js)
 			say(k, "Jagdrakete auf %s!" % lead.nick, 1.4)
 			say(lead, "Achtung: Jagdrakete kommt!", 2.0)
-		"geist":
-			k.ghost = maxf(k.ghost, 4.0)
-			k.shield = maxf(k.shield, 4.0)
-			say(k, "Geisterfahrt: 4 s unverwundbar", 1.2)
 		"nagelband", "nebel":
 			var o2 := Oil.new()
 			o2.kind = k.item
@@ -2199,22 +2301,26 @@ func use_item(k: Kart) -> void:
 			o2.node = oil_node(o2.kind, o2.pos, o2.y, o2.a)
 			add_child(o2.node)
 			oils.append(o2)
-		"schild":
-			k.shield = 6.0
-			say(k, "Schild aktiv", 1.0)
-		"schock":
-			for q in karts:
-				var d := q.pos.distance_to(k.pos)
-				if q != k and d < 14.0 and q.fall <= 0.0 and q.ghost <= 0.0:
-					var away := (q.pos - k.pos) / maxf(0.1, d)
-					hit(q, 8.0, 0.5, away * (16.0 - d * 0.6))
-					k.hits_dealt += 1
-			burst(k.pos, k.y + 0.8, Color("8fd3ff"), 40)
-			say(k, "Schockwelle!", 1.0)
+	_item_used(k)
+
+
+## Gadget verbraucht: Packgröße runterzählen, bei Doppelbox rückt das zweite nach
+func _item_used(k: Kart) -> void:
 	k.item_n -= 1
 	if k.item_n <= 0:
 		k.item = ""
+		_promote2(k)
 	k.item_t = 0.0
+
+
+func _promote2(k: Kart) -> void:
+	if k.item == "" and k.item2 != "":
+		k.item = k.item2
+		k.item_n = k.item2_n
+		k.item_max = k.item2_max
+		k.item2 = ""
+		k.item2_n = 0
+		k.item_t = 0.0
 
 
 func _update_shots(dt: float) -> void:
@@ -2222,6 +2328,8 @@ func _update_shots(dt: float) -> void:
 		sh.t -= dt
 		if sh.kind == "jagd":
 			_jagd_step(sh, dt)
+			continue
+		if gad.shot_step(sh, dt):
 			continue
 		var va := sh.vel.angle()
 		var tg: Kart = null
@@ -2252,6 +2360,8 @@ func _update_shots(dt: float) -> void:
 			burst(sh.pos, 0.8, Color("ff7a2f"), 12)
 		for k in karts:
 			if k != sh.o and sh.t > 0.0 and k.ghost <= 0.0 and not air(k) and k.pos.distance_to(sh.pos) < 2.0:
+				if gad.intercept(sh, k):
+					continue
 				hit(k, 18.0, 0.9, sh.vel.normalized() * 7.0)
 				if sh.o != null:
 					sh.o.hits_dealt += 1
@@ -2323,7 +2433,14 @@ func _jagd_step(sh: Shot, dt: float) -> void:
 		return
 	var ds := fposmod(tg.s - sh.s, T.L)
 	var old := sh.pos
-	if ds > 22.0:
+	if sh.direct:
+		# vom Spiegel zurückgeworfen: direkt auf den Absender zu
+		var to2 := tg.pos - sh.pos
+		sh.pos += to2.normalized() * minf(to2.length(), 82.0 * dt)
+		sh.path = tg.path
+		sh.ti = tg.ti
+		sh.s = tg.s - 1.0
+	elif ds > 22.0:
 		sh.s += 82.0 * dt
 		sh.path = T
 		sh.ti = T.idx_at(sh.s)
@@ -2338,6 +2455,8 @@ func _jagd_step(sh: Shot, dt: float) -> void:
 		sh.ti = tg.ti
 	sh.vel = (sh.pos - old) / maxf(dt, 0.001)
 	if sh.pos.distance_to(tg.pos) < 2.4 and not air(tg):
+		if gad.intercept(sh, tg):
+			return
 		hit(tg, 20.0, 1.3, sh.vel.normalized() * 6.0)
 		if sh.o != null:
 			sh.o.hits_dealt += 1
@@ -2550,16 +2669,13 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 		o["th"] = 0.0
 		o["br"] = 1.0
 		o["st"] = -o["st"]
-	if k.item != "" and not k.done and k.roll <= 0.0:
+	if k.item != "" and not k.done and k.roll <= 0.0 and k.emp <= 0.0 and k.rail <= 0.0:
 		k.item_t += dt
 		match k.item:
 			"reparatur":
 				o["use"] = k.dmg > 30.0 or k.item_t > 12.0
 			"kanister":
 				o["use"] = k.fuel < 60.0 or k.item_t > 12.0
-			"feder":
-				var ahead_sand := k.path.SURFI[k.path.idx_at(fposmod(k.bs + 8.0, k.path.L))] == SAND_I
-				o["use"] = (ahead_sand and k.boost <= 0.0) or k.item_t > 14.0
 			"magnet":
 				var tg := _magnet_victim(k)
 				o["use"] = (tg != null and k.item_t > 1.0) or k.item_t > 15.0
@@ -2569,26 +2685,8 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 						o["use"] = true
 				if k.item_t > 8.0:
 					o["use"] = true
-			"schild":
-				o["use"] = k.item_t > 0.6
-			"jagd":
-				o["use"] = k.item_t > 1.0 and rank_order()[0] != k
-			"geist":
-				var danger := k.item_t > 8.0
-				if obst != null:
-					for ob in obst.list:
-						var dso := fposmod(ob.s - k.s, T.L)
-						if dso < 40.0 and dso > 5.0 and (ob.active or ob.soon < 2.0):
-							danger = true
-				o["use"] = danger
 			"turbo", "turbo3":
 				o["use"] = k.item_t > 1.0 and curv < 0.25 and tsp >= MAXSP * 0.9 and k.boost <= 0.0 and not k.in_pit
-			"schock":
-				for q in karts:
-					if q != k and q.pos.distance_to(k.pos) < 11.0:
-						o["use"] = true
-				if k.item_t > 10.0:
-					o["use"] = true
 			"rakete":
 				for q in karts:
 					if q != k and q.pos.distance_to(k.pos) < 45.0 and absf(ad((q.pos - k.pos).angle(), k.a)) < 0.22:
@@ -2598,12 +2696,15 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 						o["back"] = true
 				if k.item_t > 9.0:
 					o["use"] = true
-			"oel", "mine":
+			"oel":
 				for q in karts:
 					if q != k and q.pos.distance_to(k.pos) < 23.0 and absf(ad((q.pos - k.pos).angle(), k.a)) > 2.4:
 						o["use"] = true
 				if k.item_t > 7.0:
 					o["use"] = true
+			_:
+				o["use"] = gad.ai_use(k, curv)
+	gad.ai_bomb_steer(k, o)
 	return o
 
 
@@ -2680,7 +2781,8 @@ func _process(delta: float) -> void:
 			k.spark_mat.emission = sc
 			k.spark_n.position.z = 0.9 * k.drift_dir
 		k.body_n.rotation.x = lerpf(k.body_n.rotation.x, clampf(-k.vel.dot(Vector2(-sin(k.a), cos(k.a))) * 0.02, -0.12, 0.12), 0.2)
-		k.shield_n.visible = k.shield > 0.0
+		k.shield_n.visible = k.shield > 0.0 or k.star > 0.0
+		gad.update_fx(k, tt, delta)
 		k.flame_n.visible = k.boost > 0.0
 		k.flame_n.scale = Vector3.ONE * (0.8 + randf() * 0.5)
 		k.smoke_n.emitting = (k.dmg > 45.0 or k.strand > 0.0) and not k.wet
@@ -2692,6 +2794,8 @@ func _process(delta: float) -> void:
 			b.node.position.y = b.y + 1.0 + sin(tt * 2.0 + b.pos.x) * 0.15
 	for sh in shots:
 		sh.node.position = Vector3(sh.pos.x, sh.path.height_at(sh.pos, sh.ti) + 0.7, sh.pos.y)
+		if sh.vel.length() > 0.5:
+			sh.node.rotation.y = -sh.vel.angle()
 	_magnet_beams()
 	pit_block.visible = me.lap >= laps and not me.done
 	if obst != null:
@@ -2986,7 +3090,7 @@ func make_kart(i: int) -> Kart:
 
 ## Kart für den Rennstart nach der Quali zurücksetzen (alle Werte frisch, Knoten bleiben)
 const KEEP_FIELDS := ["i", "ai", "nick", "col", "veh", "vs", "skill", "lane", "human", "peer", "qtime",
-	"node", "shield_n", "flame_n", "smoke_n", "spark_n", "spark_mat", "body_n"]
+	"node", "shield_n", "flame_n", "smoke_n", "spark_n", "spark_mat", "body_n", "fx"]
 
 func _reset_kart(k: Kart, slot: int) -> void:
 	var f := Kart.new()
@@ -3073,6 +3177,7 @@ func _make_kart_node(k: Kart, tag: String) -> void:
 		l.position = Vector3(0, 2.2, 0)
 		l.modulate = Color(1, 1, 1, 0.9)
 		root.add_child(l)
+	gad.build_fx(k, root)
 	add_child(root)
 	k.node = root
 	k.body_n = body
@@ -3081,8 +3186,30 @@ func _make_kart_node(k: Kart, tag: String) -> void:
 	k.smoke_n = smoke
 
 
-func make_shot_node() -> Node3D:
+func make_shot_node(kind: String = "rakete") -> Node3D:
 	var n := Node3D.new()
+	if kind == "sat":
+		# Zielkreis am Boden und Strahl von oben
+		var rm := mat(Color(1.0, 0.2, 0.35, 0.8), 0.3, 0.0, 4.0)
+		var ring := TorusMesh.new()
+		ring.inner_radius = gad.SAT_R - 0.35
+		ring.outer_radius = gad.SAT_R
+		n.add_child(mesh_inst(ring, rm, Vector3(0, -0.5, 0)))
+		var bmat := mat(Color(1.0, 0.3, 0.4, 0.25), 0.3, 0.0, 3.0)
+		bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		n.add_child(mesh_inst(_cyl(0.5, 0.5, 60.0), bmat, Vector3(0, 29.5, 0)))
+		return n
+	if kind == "reifen":
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.7
+		tm.outer_radius = 1.6
+		var t3 := mesh_inst(tm, mat(Color("151515"), 0.85), Vector3(0, 0.95, 0))
+		t3.rotation.x = PI / 2.0
+		n.add_child(t3)
+		var hub := mesh_inst(_cyl(0.7, 0.7, 0.5), mat(Color("b8bcc4"), 0.3, 0.9), Vector3(0, 0.95, 0))
+		hub.rotation.x = PI / 2.0
+		n.add_child(hub)
+		return n
 	n.add_child(mesh_inst(_sphere(0.35), mat(Color("ff7a2f"), 0.4, 0.0, 4.0)))
 	var l := OmniLight3D.new()
 	l.light_color = Color("ff9a2f")
@@ -3574,6 +3701,15 @@ func oil_node(kind: String, pos: Vector2, y: float, a: float) -> Node3D:
 	if kind == "oel":
 		return mesh_inst(_cyl(1.8, 1.8, 0.03), mat(Color("0d0d12"), 0.1, 0.4), Vector3(pos.x, y + 0.06, pos.y))
 	var n := Node3D.new()
+	if kind == "fakebox":
+		# sieht aus wie eine echte Überraschungsbox
+		n.position = Vector3(pos.x, y + 1.0, pos.y)
+		n.rotation = Vector3(0.4, a, 0.3)
+		if ResourceLoader.exists(GIFT_SCENE):
+			n.add_child((load(GIFT_SCENE) as PackedScene).instantiate())
+		else:
+			n.add_child(mesh_inst(_box(1.3, 1.3, 1.3), mat(Color(0.1, 0.76, 0.79, 0.85), 0.2, 0.0, 1.2)))
+		return n
 	if kind == "mine":
 		n.position = Vector3(pos.x, y + 0.25, pos.y)
 		n.add_child(mesh_inst(_sphere(0.45), mat(Color("2a2a30"), 0.4, 0.6)))

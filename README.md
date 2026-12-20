@@ -73,7 +73,14 @@ Menü einzeln testen (ohne Rennen): Projekt in Godot öffnen und `scenes/main_me
 - **Schaden:** Rammen, Wandtreffer und Gadgets. Bis zu 40 % weniger Höchsttempo, ab 45 % raucht das Kart.
 - **Boxenstopp:** Lange Einfahrt (ca. 40 m) mit Schild „BOX“ und Pfeilen. Im gelben Feld anhalten, Tanken und Reparieren laufen gleichzeitig (max. ca. 2,3 s). Beim Rausfahren gibt es 1,5 s Boost. In der letzten Runde ist die Einfahrt zu.
 - **Pflichtstopp:** Mindestens ein Boxenstopp pro Rennen, sonst +15 s auf die Endzeit.
-- **Gadgets** aus den Überraschungsboxen: Funkenrakete (leicht zielsuchend, stößt weg), Ölfleck, Haftmine, Schockwelle (stößt alle in der Nähe weg, auch von der Brücke), Turbo, Dreifach-Turbo, Schild. Wer hinten liegt, bekommt eher Angriff und Turbo.
+- **Gadgets** aus den Überraschungsboxen (Stand 20.12., Dennis' Auswahl, 29 Stück). Wer hinten liegt, bekommt eher Angriff und Aufholhilfen, vorne eher Schutz und Fallen:
+  - bisher: Funkenrakete (auch ×3), Jagdrakete, Ölfleck, Nagelband, Nebelwand, Turbo, Dreifach-Turbo, Reparatur, Kanister, Magnet
+  - Aufholen: Kometenfahrt (nur ab Platz 6, holt 4 Plätze auf), Heli-Lift (hinter Platz 4), Taxi (6 s Autopilot), Fieberanfall (jede Kurve Mini-Turbo)
+  - Box/Sprit: Box-Pass (nächster Stopp ohne Anhalten), Spritschlauch (25 % Sprit vom Vordermann), Panzerplatten (eine Runde halber Schaden)
+  - Angriff: EMP-Puls, Satellitenschlag (ausweichbar), Blitzer (1,5 s Stillstand für den Führenden), Zeitbombe (durch Rammen weitergeben, 15 s)
+  - Schutz/Fallen: Heckschild, Spiegel, Köder-Hologramm, Fake-Box, Riesenreifen, Schutzblase (Superkraft: unverwundbar, ignoriert langsame Flächen, rammt weg), Doppelbox
+  - Wirkung der neuen in `scripts/gadgets.gd`, Werte als Konstanten oben in der Datei. Gadgets mit Runden-/Rennwirkung zeigen ein Badge unter der Gadget-Anzeige.
+  - Test: `ITEM=komet,spiegel GADLOG=1 godot --headless --path . res://scenes/race.tscn -- --autopilot --autotest=120 --bots=7 --track=0` (nur diese Gadgets, Log jeder Benutzung; `GADLOG=2` zeigt alle Meldungen). Symbole: `python3 tools/item_icons.py <name> …`.
 - **KI-Gegner** fahren Ideallinie mit Abweichung, nutzen Gadgets, fahren selbst an die Box.
 
 ## 0.8: Online mit Freunden + Qualifying

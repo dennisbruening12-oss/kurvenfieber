@@ -13,17 +13,19 @@ const DELAY := 0.08          # Interpolationspuffer der Clients (s)
 const OWN_AHEAD := 0.15      # eigenes Auto höchstens so weit vorausrechnen (s)
 const INPUT_EVERY := 2       # Eingabe jede 2. Physik-Runde senden (60 Hz)
 const USE_HOLD := 3          # Gadget-Druck so viele Sendungen lang halten (geht nicht verloren)
-const VER := 2               # 2: Verkehr im Snapshot
+const VER := 3               # 2: Verkehr im Snapshot, 3: neue Gadgets (20.12.)
 
 ## Fließkomma-Felder je Kart (nach pos/vel/Pfad)
 const KF := ["a", "hy", "hv", "sp", "s", "bs", "lat", "fuel", "dmg", "boost", "shield", "spin", "spin_dir",
 	"drift_t", "drift_dir", "steer", "slip", "fly", "fly_off", "fly_h0", "fall", "air_t", "ghost", "strand",
 	"roll", "slip_t", "wrong_t", "box_hold", "ftime", "penalty", "best", "last", "msg_t", "wroll", "fog",
-	"slow", "pit_t", "magnet", "mag_fx", "lap_start", "qtime"]
+	"slow", "pit_t", "magnet", "mag_fx", "lap_start", "qtime",
+	"rail", "rail_t0", "star", "fever", "emp", "frozen", "bomb", "armor_end"]
 ## Ganzzahl-Felder
-const KI := ["place", "lap", "ti", "stops", "item_n", "item_max", "fly_c", "strands", "falls"]
+const KI := ["place", "lap", "ti", "stops", "item_n", "item_max", "fly_c", "strands", "falls", "rail_kind"]
 ## Ja/Nein-Felder (als Bits)
-const KB := ["drift", "hop", "done", "box_short", "wet", "in_pit", "hold", "off", "off_soft", "aim_back", "ai"]
+const KB := ["drift", "hop", "done", "box_short", "wet", "in_pit", "hold", "off", "off_soft", "aim_back", "ai",
+	"box_pass", "heck", "mirror", "decoy", "dbl"]
 const STATES := ["loading", "wait", "preview", "count", "race", "qdone", "done", "ceremony"]
 
 var race   # race.gd
@@ -116,7 +118,7 @@ func pack() -> PackedByteArray:
 			if k.get(KB[j]):
 				bits |= 1 << j
 		kf.append(bits)
-		strs.append([k.item, k.msg if k.msg_t > 0.0 else "", k.box_why])
+		strs.append([k.item, k.msg if k.msg_t > 0.0 else "", k.box_why, k.item2])
 	var sh := []
 	for s in r.shots:
 		sh.append([s.nid, s.kind, s.pos.x, s.pos.y, s.ti, _path_id(s.path)])
@@ -322,6 +324,7 @@ func _apply_karts(da: Array, db: Array, u: float, dn: Array, age: float, delta: 
 		k.item = st[0]
 		k.msg = st[1]
 		k.box_why = st[2]
+		k.item2 = st[3] if st.size() > 3 else ""
 		# Aufprall: Geräusch und Rumble aus dem Schadenssprung
 		var pd: float = prev_dmg.get(k.i, k.dmg)
 		if k.dmg > pd + 2.5 and r.sfx != null:
@@ -346,7 +349,7 @@ func _apply_objects(d: Array) -> void:
 		seen[nid] = true
 		var nd: Node3D = shot_nodes.get(nid)
 		if nd == null:
-			nd = r.make_shot_node()
+			nd = r.make_shot_node(str(s[1]))
 			r.add_child(nd)
 			shot_nodes[nid] = nd
 		var pth = r.all_paths[clampi(int(s[5]), 0, r.all_paths.size() - 1)]

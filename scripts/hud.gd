@@ -28,6 +28,7 @@ var icons := {}          # Gadget-Symbole (assets/ui/items/<item>.png vom Grafik
 var roll_last := -1
 var item_p: HudUI.Skew
 var item_box: Control
+var badge_p: Array = []   # kleine Chips unter dem Gadget: Gadgets, die eine Runde/das Rennen halten (20.12.)
 var fuel_bar: HudUI.Bar
 var dmg_bar: HudUI.Bar
 var fuel_v: Label
@@ -156,6 +157,15 @@ class MiniMap extends Control:
 ## Gadget-Anzeige mit Drehrad: nach dem Einsammeln laufen die Gadgets durch und werden langsamer,
 ## bis das echte stehen bleibt (race.ROLL_TIME)
 func _item_display(me) -> void:
+	var bad: Array = race.gad.badges(me)
+	for bi in badge_p.size():
+		var bp: HudUI.Skew = badge_p[bi][0]
+		bp.visible = bi < bad.size()
+		if bp.visible:
+			var bl: Label = badge_p[bi][1]
+			bl.text = bad[bi][0]
+			bp.accent = bad[bi][1]
+			bl.add_theme_color_override("font_color", Color(bad[bi][1]).lightened(0.3))
 	var it: String = me.item
 	item_box.pivot_offset = item_box.size * 0.5
 	if it == "":
@@ -383,6 +393,19 @@ func _build_race_hud() -> void:
 	item_l.size = Vector2(290, 36)
 	item_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	item_box.add_child(item_l)
+	for bi in 6:
+		var bp := HudUI.Skew.new()
+		bp.mirror = true
+		bp.size = Vector2(240, 34)
+		bp.edge = 4.0
+		bp.position = Vector2(REF.x - 36 - 240, 32 + 176 + 8 + bi * 40)
+		bp.visible = false
+		items.add_child(bp)
+		var bl := HudUI.lbl("", 17, MenuUI.TEXT, "b")
+		bl.position = Vector2(26, 6)
+		bl.size = Vector2(200, 24)
+		bp.add_child(bl)
+		badge_p.append([bp, bl])
 
 	# ---- unten links: Tacho, Sprit, Schaden
 	speedo = HudUI.Speedo.new()
