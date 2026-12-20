@@ -22,11 +22,11 @@ const KF := ["a", "hy", "hv", "sp", "s", "bs", "lat", "fuel", "dmg", "boost", "s
 	"slow", "pit_t", "magnet", "mag_fx", "lap_start", "qtime"]
 ## Ganzzahl-Felder
 const KI := ["place", "lap", "ti", "stops", "item_n", "item_max", "fly_c", "strands", "falls"]
-## Zähler für Herausforderungen (Ganzzahl, nach KI)
-const KX := ["hits_dealt", "ghits", "pickups", "branches"]
 ## Ja/Nein-Felder (als Bits)
 const KB := ["drift", "hop", "done", "box_short", "wet", "in_pit", "hold", "off", "off_soft", "aim_back", "ai"]
 const STATES := ["loading", "wait", "preview", "count", "race", "qdone", "done", "ceremony"]
+## Zähler für Herausforderungen (Ganzzahl, nach KI)
+const KX := ["hits_dealt", "ghits", "pickups", "branches"]
 
 var race   # race.gd
 var host := false
