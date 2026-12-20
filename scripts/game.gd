@@ -81,7 +81,7 @@ const TITLES := {"neuling": "Neuling", "kurvenkratzer": "Kurvenkratzer", "boxenp
 	"kometenjaeger": "Kometenjäger", "fieberroute": "Fieberroute gefahren", "komet": "Der neue Komet",
 	"turnier_0": "Bronze-Turniersieger", "turnier_1": "Silber-Turniersieger", "turnier_2": "Gold-Turniersieger", "turnier_3": "Platin-Turniersieger",
 	"turnier_4": "Diamant-Turniersieger", "turnier_5": "Champion-Turniersieger", "turnier_6": "Fieber-Legende",
-	"testturnier_sieger": "Testturnier-Sieger"}
+	"testturnier_sieger": "Testturnier-Sieger", "alpha_veteran": "Alpha-Veteran"}
 ## Online-Ränge (Ranked und Turnier-Stufen). Turniersieg = Titel der Stufe, danach spielt man die nächste Stufe.
 const RANKS := ["Bronze", "Silber", "Gold", "Platin", "Diamant", "Champion", "Fieber-Legende"]
 const RANK_COLS := ["c8814a", "c9d3de", "ffc93c", "4fd6c8", "7fb2ff", "ff5a7a", "ff6a1f"]
@@ -506,6 +506,7 @@ func reset_profile() -> void:
 	weekly = {}
 	tour_claimed = []
 	stats = {}
+	prog = {}
 	if FileAccess.file_exists(AVATAR_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(AVATAR_PATH))
 	inventory = []
@@ -614,6 +615,8 @@ const STAT_MODES := {"story": "Story", "single": "Einzelrennen (lokal)", "cup": 
 	"casual_einzel": "Casual · Einzelrennen", "casual_gesamt": "Casual · Gesamtrennen", "casual_chaos": "Casual · Chaos",
 	"casual_cup": "Casual · Cup", "freunde": "Mit Freunden", "turnier": "Rennturniere", "ranked": "Ranked"}
 var stats := {}
+## Level, XP und Herausforderungen (scripts/challenges.gd)
+var prog := {}
 
 
 func _stat_dict(key: String) -> Dictionary:
@@ -1104,6 +1107,7 @@ func save_settings() -> void:
 	c.set_value("profile", "banners", banners_owned)
 	c.set_value("shop", "weekly", weekly)
 	c.set_value("profile", "stats", stats)
+	c.set_value("profile", "progress", prog)
 	c.set_value("online", "tour_tier", tour_tier)
 	c.set_value("online", "tour_claimed", tour_claimed)
 	c.set_value("online", "last_ip", last_ip)
@@ -1165,6 +1169,8 @@ func load_settings() -> void:
 		banners_owned = c.get_value("profile", "banners", [])
 		weekly = c.get_value("shop", "weekly", {})
 		stats = c.get_value("profile", "stats", {})
+		var pg = c.get_value("profile", "progress", {})
+		prog = pg if pg is Dictionary else {}
 		tour_tier = clampi(int(c.get_value("online", "tour_tier", 0)), 0, RANKS.size() - 1)
 		tour_claimed = c.get_value("online", "tour_claimed", [])
 		last_ip = str(c.get_value("online", "last_ip", ""))

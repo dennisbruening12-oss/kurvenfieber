@@ -27,6 +27,8 @@ const KI := ["place", "lap", "ti", "stops", "item_n", "item_max", "fly_c", "stra
 const KB := ["drift", "hop", "done", "box_short", "wet", "in_pit", "hold", "off", "off_soft", "aim_back", "ai",
 	"box_pass", "heck", "mirror", "decoy", "dbl"]
 const STATES := ["loading", "wait", "preview", "count", "race", "qdone", "done", "ceremony"]
+## Zähler für Herausforderungen (Ganzzahl, nach KI)
+const KX := ["hits_dealt", "ghits", "pickups", "branches"]
 
 var race   # race.gd
 var host := false
@@ -111,7 +113,7 @@ func pack() -> PackedByteArray:
 		kf.append(k.magnet_tgt.i if k.magnet_tgt != null else -1)
 		for f in KF:
 			kf.append(float(k.get(f)))
-		for f in KI:
+		for f in KI + KX:
 			kf.append(float(k.get(f)))
 		var bits := 0
 		for j in KB.size():
@@ -256,7 +258,7 @@ func _apply_karts(da: Array, db: Array, u: float, dn: Array, age: float, delta: 
 	var fa: PackedFloat32Array = da[1]
 	var fb: PackedFloat32Array = db[1]
 	var fn: PackedFloat32Array = dn[1]
-	var per := 6 + KF.size() + KI.size() + 1
+	var per := 6 + KF.size() + KI.size() + KX.size() + 1
 	if fb.size() != per * r.karts.size() or fa.size() != fb.size():
 		return
 	for k in r.karts:
@@ -298,7 +300,7 @@ func _apply_karts(da: Array, db: Array, u: float, dn: Array, age: float, delta: 
 		for f in KF:
 			k.set(f, src[j])
 			j += 1
-		for f in KI:
+		for f in KI + KX:
 			k.set(f, int(src[j]))
 			j += 1
 		var bits := int(src[j])

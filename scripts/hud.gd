@@ -49,6 +49,10 @@ var res_rows: VBoxContainer
 var res_title: Label
 var res_crumb: Label
 var res_sub: Label
+var res_xp: HBoxContainer   # Level-Abzeichen + XP-Leiste im Ergebnis
+var res_xp_badge: LevelUI.Badge
+var res_xp_bar: LevelUI.Bar
+var res_xp_l: Label
 var pause_first: Button
 var res_first: MenuEntry
 var gift_p: Control
@@ -590,6 +594,21 @@ func _build_results(root: Control) -> void:
 	v.add_child(res_title)
 	res_sub = HudUI.lbl("", 26, MenuUI.TEXT, "s")
 	v.add_child(res_sub)
+	res_xp = MenuUI.hbox(14)
+	res_xp_badge = LevelUI.badge(1, 52)
+	res_xp.add_child(res_xp_badge)
+	res_xp_bar = LevelUI.bar(420, 18, 0.0)
+	res_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	res_xp.add_child(res_xp_bar)
+	res_xp_l = HudUI.lbl("", 24, MenuUI.GOLD, "b")
+	res_xp.add_child(res_xp_l)
+	res_xp.visible = false
+	v.add_child(res_xp)
+	res_xp_bar.wrapped.connect(func() -> void:
+		res_xp_badge.set_level(res_xp_badge.level + 1, true)
+		res_xp_l.text = "LEVEL UP!"
+		if race.sfx:
+			MenuUI.sfx(res_xp, "ok"))
 	v.add_child(MenuUI.spacer(10))
 	res_rows = MenuUI.vbox(5)
 	v.add_child(res_rows)
@@ -835,6 +854,7 @@ func show_results() -> void:
 		_bt(res_menu, "ONLINE-SPIEL VERLASSEN")
 	if Game.last_credits > 0:
 		res_sub.text += "  ·  +%s Credits" % MenuUI.num(Game.last_credits)
+	_show_xp()
 	cup_panel.visible = cup_title.text != ""
 	res_p.visible = true
 	res_p.modulate.a = 0.0
@@ -852,8 +872,8 @@ func show_results() -> void:
 var _gift_cards: Array = []
 var _gift_tw: Tween
 var _gift_busy := false
-const KIND_HEAD := {"credits": "CREDITS", "box": "LOOT-BOX", "titel": "NEUER TITEL", "veh": "NEUES FAHRZEUG", "skin": "NEUER SKIN", "story": "STORY"}
-const KIND_COL := {"credits": Color("ffc93c"), "box": Color("b35bff"), "titel": Color("1fd1c1"), "veh": Color("ff5a3c"), "skin": Color("37d67a"), "story": Color("ffb437")}
+const KIND_HEAD := {"xp": "ERFAHRUNG", "level": "LEVEL UP!", "aufgabe": "HERAUSFORDERUNG", "credits": "CREDITS", "box": "LOOT-BOX", "titel": "NEUER TITEL", "veh": "NEUES FAHRZEUG", "skin": "NEUER SKIN", "story": "STORY"}
+const KIND_COL := {"xp": Color("ff8a2f"), "level": Color("ffc93c"), "aufgabe": Color("37d67a"), "credits": Color("ffc93c"), "box": Color("b35bff"), "titel": Color("1fd1c1"), "veh": Color("ff5a3c"), "skin": Color("37d67a"), "story": Color("ffb437")}
 
 
 func _build_gifts() -> void:
@@ -887,6 +907,31 @@ func _build_gifts() -> void:
 	gift_ok = _entry(bb, 0, "WEITER", _gift_ok, 520)
 
 
+## XP-Leiste im Ergebnis: läuft vom alten auf den neuen Stand, bei Level-Up springt das Abzeichen
+func _show_xp() -> void:
+	var lr: Dictionary = Challenges.last_race
+	res_xp.visible = not lr.is_empty() and int(lr.get("xp", 0)) > 0
+	if not res_xp.visible:
+		return
+	res_xp_badge.set_level(int(lr["lvl0"]))
+	res_xp_l.text = "+%s XP" % MenuUI.num(int(lr["xp"]))
+	res_xp_bar.frac = float(lr["f0"])
+	_xp_pending = lr
+	Challenges.last_race = {}
+	if Game.rewards.is_empty():
+		_run_xp()   # sonst erst nach dem Belohnungs-Fenster
+
+
+var _xp_pending := {}
+
+func _run_xp() -> void:
+	if _xp_pending.is_empty():
+		return
+	var lr := _xp_pending
+	_xp_pending = {}
+	res_xp_bar.animate(float(lr["f0"]), float(lr["f1"]), int(lr["lvl1"]) - int(lr["lvl0"]), 0.5)
+
+
 func _gift_val(rw: Dictionary) -> Array:
 	var kind := str(rw["kind"])
 	var txt := str(rw["text"])
@@ -895,6 +940,12 @@ func _gift_val(rw: Dictionary) -> Array:
 			return ["", txt.replace("+%s Credits" % str(rw["id"]), "").replace(":", "").strip_edges()]
 		"box":
 			return ["+1", txt]
+		"xp":
+			return ["+%s XP" % MenuUI.num(int(rw["id"])), txt]
+		"level":
+			return ["LEVEL %s" % str(rw["id"]), txt]
+		"aufgabe":
+			return ["GESCHAFFT!", txt + " · Im Hauptmenü abholen"]
 		"titel":
 			return [str(Game.TITLES.get(str(rw["id"]), txt)).to_upper(), "Im Profil auswählbar"]
 		"veh":
@@ -1056,6 +1107,7 @@ func _close_gifts() -> void:
 		gift_p.visible = false
 		res_p.visible = true
 		res_p.modulate.a = 1.0
+		_run_xp()
 		res_first.grab_focus())
 
 

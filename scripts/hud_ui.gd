@@ -463,6 +463,31 @@ class RewardCard extends Control:
 				draw_arc(c + Vector2(s * 0.8, -s * 0.45), s * 0.32, -PI * 0.5, PI * 0.5, 16, MenuUI.GOLD, 7.0, true)
 				draw_rect(Rect2(c.x - s * 0.12, c.y + s * 0.1, s * 0.24, s * 0.45), MenuUI.GOLD.darkened(0.2))
 				draw_rect(Rect2(c.x - s * 0.5, c.y + s * 0.55, s, s * 0.22), MenuUI.GOLD.darkened(0.3))
+			"xp":
+				# Blitz in einem Kreis
+				draw_circle(c, s, Color("6a2a08"))
+				draw_arc(c, s * 0.92, 0, TAU, 48, Color("ff8a2f"), 6.0, true)
+				var bolt := PackedVector2Array([c + Vector2(s * 0.12, -s * 0.78), c + Vector2(-s * 0.42, s * 0.12), c + Vector2(-s * 0.02, s * 0.12),
+					c + Vector2(-s * 0.16, s * 0.78), c + Vector2(s * 0.42, -s * 0.14), c + Vector2(s * 0.02, -s * 0.14)])
+				draw_colored_polygon(bolt, MenuUI.GOLD)
+			"level":
+				var hex := PackedVector2Array()
+				for i in 6:
+					var a := PI / 6.0 + i * TAU / 6.0
+					hex.append(c + Vector2(cos(a), sin(a)) * s * (1.0 + 0.06 * sin(_t * 4.0)))
+				draw_colored_polygon(hex, MenuUI.GOLD)
+				var hx2 := PackedVector2Array()
+				for i in 6:
+					var a := PI / 6.0 + i * TAU / 6.0
+					hx2.append(c + Vector2(cos(a), sin(a)) * s * 0.8)
+				draw_colored_polygon(hx2, Color("2a1a04"))
+				var arrow := PackedVector2Array([c + Vector2(0, -s * 0.55), c + Vector2(s * 0.45, -s * 0.05), c + Vector2(s * 0.16, -s * 0.05),
+					c + Vector2(s * 0.16, s * 0.5), c + Vector2(-s * 0.16, s * 0.5), c + Vector2(-s * 0.16, -s * 0.05), c + Vector2(-s * 0.45, -s * 0.05)])
+				draw_colored_polygon(arrow, MenuUI.GOLD)
+			"aufgabe":
+				draw_circle(c, s, Color("0f3a22"))
+				draw_arc(c, s * 0.92, -PI / 2.0, -PI / 2.0 + TAU * clampf(_t * 1.5, 0.0, 1.0), 48, MenuUI.GREEN, 7.0, true)
+				draw_polyline(PackedVector2Array([c + Vector2(-s * 0.45, 0), c + Vector2(-s * 0.1, s * 0.38), c + Vector2(s * 0.5, -s * 0.36)]), MenuUI.GREEN, 10.0, true)
 			"veh", "skin":
 				var body2 := PackedVector2Array([c + Vector2(-s, s * 0.2), c + Vector2(-s * 0.85, -s * 0.15), c + Vector2(-s * 0.35, -s * 0.2), c + Vector2(-s * 0.1, -s * 0.55),
 					c + Vector2(s * 0.5, -s * 0.55), c + Vector2(s * 0.8, -s * 0.15), c + Vector2(s, -s * 0.05), c + Vector2(s, s * 0.2)])

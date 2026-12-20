@@ -192,7 +192,7 @@ func _collide(c: Car) -> void:
 		c.hits += 1
 		if OS.get_environment("DBG") != "":
 			print("VERKEHR %s dir=%d s=%.0f clat=%.1f klat=%.1f lane=%.1f rel=%.0f" % [k.nick, c.dir, c.s, c.lat, k.lat, k.lane, rel])
-		race.hit(k, clampf(rel * 0.7, 6.0, 18.0), 0.8, (k.pos - c.pos).normalized() * 8.0)
+		race.bump_hit(k, clampf(rel * 0.7, 6.0, 18.0), 0.8, (k.pos - c.pos).normalized() * 8.0)
 		race.say(k, "Unfall mit dem Verkehr!", 1.4)
 		k.sp *= 0.45
 

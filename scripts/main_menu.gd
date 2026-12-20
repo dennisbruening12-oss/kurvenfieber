@@ -27,6 +27,7 @@ const PAGES := {
 	"casual": "res://scripts/menu/page_casual.gd",
 	"stats": "res://scripts/menu/page_stats.gd",
 	"feedback": "res://scripts/menu/page_feedback.gd",
+	"challenges": "res://scripts/menu/page_challenges.gd",
 }
 const VERSION := "Closed Alpha · 0.8"
 
@@ -46,6 +47,9 @@ var credits_l: Label
 var boxes_l: Label
 var prof_name: Label
 var prof_title: Label
+var prof_lvl: LevelUI.Badge
+var prof_bar: LevelUI.Bar
+var _shown_level := -1
 var prof_pic: TextureRect
 var foot: HBoxContainer
 var overlay: Control
@@ -195,12 +199,19 @@ func _build_frame() -> void:
 	prof_pic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pic_bg.add_child(prof_pic)
 	ph.add_child(pic_bg)
+	# Level (Dennis 20.12.): Abzeichen neben dem Bild, XP-Leiste unter Name und Titel
+	prof_lvl = LevelUI.badge(Challenges.level(), 44)
+	prof_lvl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ph.add_child(prof_lvl)
 	var pv := MenuUI.vbox(-6)
 	pv.alignment = BoxContainer.ALIGNMENT_CENTER
 	prof_name = MenuUI.lbl("", 22, MenuUI.TEXT, "b")
 	prof_title = MenuUI.lbl("", 16, MenuUI.ORANGE_HI, "s")
 	pv.add_child(prof_name)
 	pv.add_child(prof_title)
+	pv.add_child(MenuUI.spacer(9))
+	prof_bar = LevelUI.bar(170, 7, Challenges.frac())
+	pv.add_child(prof_bar)
 	ph.add_child(pv)
 	top_right.add_child(pc)
 	# Seitentitel
@@ -259,6 +270,33 @@ func refresh_top() -> void:
 	prof_name.text = Game.player_name()
 	prof_title.text = str(Game.TITLES.get(Game.profile.get("title", "neuling"), "")).to_upper()
 	prof_pic.texture = ProfilePages.my_avatar()
+	var lv := Challenges.level()
+	if _shown_level >= 0 and lv != _shown_level:
+		prof_bar.animate(0.0, Challenges.frac(), 0, 0.2)
+	else:
+		prof_bar.frac = Challenges.frac()
+	prof_lvl.set_level(lv, _shown_level >= 0 and lv != _shown_level)
+	_shown_level = lv
+	_show_news()
+
+
+## Level-Ups und fertige Aufgaben aus Challenges.news als Meldung zeigen
+func _show_news() -> void:
+	if Challenges.news.is_empty() or overlay == null:
+		return
+	var items: Array = Challenges.news.duplicate()
+	Challenges.news.clear()
+	var dly := 0.0
+	for n in items:
+		var msg := ""
+		var col := MenuUI.GOLD
+		if str(n.get("kind", "")) == "level":
+			msg = "LEVEL %d ERREICHT!  +%d Credits%s" % [int(n["level"]), int(n["cr"]), " + Loot-Box" if bool(n.get("box", false)) else ""]
+		else:
+			msg = ("Season-Aufgabe geschafft: " if bool(n.get("season", false)) else "Aufgabe geschafft: ") + str(n["text"])
+			col = MenuUI.GREEN
+		get_tree().create_timer(dly).timeout.connect(toast.bind(msg, col))
+		dly += 2.6
 
 
 func _pop(c: Control) -> void:
@@ -766,6 +804,13 @@ func _test_shot(spec: String) -> void:
 			if id == "tournament":
 				open("online")
 			open(id, a)
+		"challenges", "home_ch":
+			Challenges.test_fill()
+			refresh_top()
+			if id == "challenges":
+				open("challenges", a)
+			else:
+				cur.enter(null)
 		"netlobby":
 			open("online")
 			if a == "host":
