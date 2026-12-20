@@ -21,7 +21,7 @@ const KF := ["a", "hy", "hv", "sp", "s", "bs", "lat", "fuel", "dmg", "boost", "s
 	"roll", "slip_t", "wrong_t", "box_hold", "ftime", "penalty", "best", "last", "msg_t", "wroll", "fog",
 	"slow", "pit_t", "magnet", "mag_fx", "lap_start", "qtime"]
 ## Ganzzahl-Felder
-const KI := ["place", "lap", "ti", "stops", "item_n", "item_max", "fly_c", "strands", "falls"]
+const KI := ["place", "lap", "ti", "stops", "item_n", "item_max", "fly_c", "strands", "falls", "hits_dealt", "ghits", "pickups", "branches"]
 ## Ja/Nein-Felder (als Bits)
 const KB := ["drift", "hop", "done", "box_short", "wet", "in_pit", "hold", "off", "off_soft", "aim_back", "ai"]
 const STATES := ["loading", "wait", "preview", "count", "race", "qdone", "done", "ceremony"]

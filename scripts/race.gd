@@ -71,6 +71,8 @@ class Kart:
 	var strands := 0
 	var branches := 0     # Story-Bonusziel: so oft eine Abkürzung genommen
 	var hits_dealt := 0   # Story-Bonusziel: Gegner mit Gadgets getroffen
+	var ghits := 0        # Herausforderungen: selbst von Gadgets getroffen
+	var pickups := 0      # Herausforderungen: Überraschungsboxen eingesammelt
 	var ppos := Vector2.ZERO   # Position im vorigen Simulationsschritt (Interpolation fürs Bild)
 	var pa := 0.0
 	var rpos := Vector2.ZERO   # interpolierte Position fürs Bild
@@ -588,6 +590,8 @@ func _ready() -> void:
 		_autotest.call_deferred()
 	elif "--gifts" in OS.get_cmdline_user_args():
 		_gift_test.call_deferred()
+	elif "--xprace" in OS.get_cmdline_user_args():
+		_xp_test.call_deferred()
 	elif "--ceremony" in OS.get_cmdline_user_args():
 		autopilot = true
 		me.ai = true
@@ -658,6 +662,32 @@ func _gift_test() -> void:
 	await get_tree().create_timer(wait).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(Game.shot_path)
+	get_tree().quit()
+
+
+## Nur Tests: Rennen per Autopilot ohne Bild zu Ende fahren, dann Ergebnis mit XP-Leiste
+## und Belohnungskarten fotografieren (--xprace --shotpath=x.png -> x.png und x_karten.png)
+func _xp_test() -> void:
+	autopilot = true
+	me.ai = true
+	set_physics_process(false)
+	var n := 0
+	while state != "done" and n < 120 * 900:
+		step(1.0 / 120.0)
+		n += 1
+	print("XPTEST Platz=%d Level=%d XP=%d Karten=%d letztes=%s" % [rank_order().find(me) + 1, Challenges.level(), Challenges.xp(), hud._gift_cards.size(), str(Challenges.last_race)])
+	if OS.get_environment("XPCARDS") != "":
+		await get_tree().create_timer(3.0).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(Game.shot_path)
+	hud.gift_p.visible = false
+	hud.res_p.visible = true
+	hud.res_p.modulate.a = 1.0
+	hud._run_xp()
+	await get_tree().create_timer(4.0).timeout
+	print("XPTEST Foto Ergebnis")
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(Game.shot_path.replace(".png", "_ergebnis.png"))
 	get_tree().quit()
 
 
@@ -778,9 +808,33 @@ func _record_stats(order: Array, mode_key: String) -> void:
 	if Game.autotest > 0.0 or me == null:
 		return
 	var place: int = order.find(me.i) + 1
+	_record_progress(order, mode_key, place)
 	Game.record_race({"mode": mode_key, "place": place, "field": order.size(), "track": track_id, "veh": Game.vehicle,
 		"overtakes": overtakes, "hits": me.hits_dealt, "stops": me.stops, "falls": me.falls, "credits": Game.last_credits,
 		"laps": mini(me.lap, laps), "km": mini(me.lap, laps) * T.L / 1000.0, "time": me.ftime if me.done else t, "start": start_place})
+
+
+## Level/XP und Herausforderungen nach dem Rennen (scripts/challenges.gd)
+const CITY_TRACKS := ["altstadt", "innenstadt", "hauptstadt", "hafen"]
+
+func _record_progress(order: Array, mode_key: String, place: int) -> void:
+	var humans := 0
+	for k in karts:
+		if not k.ai or k.peer != 0:
+			humans += 1
+	var tid := str(Track.LAYOUTS[track_id]["id"]) if track_id >= 0 and track_id < Track.LAYOUTS.size() else str(track_id)
+	var ev := {"mode": mode_key, "place": place, "field": order.size(), "finished": me.done and not me.elim,
+		"online": online, "humans": humans, "diff": Game.difficulty, "time_trial": Game.is_time_trial(),
+		"laps": mini(me.lap, laps), "km": mini(me.lap, laps) * T.L / 1000.0, "stops": me.stops, "overtakes": overtakes,
+		"hits": me.hits_dealt, "ghits": me.ghits, "pickups": me.pickups, "branches": me.branches, "dmg": me.dmg,
+		"start": start_place, "track": tid, "city": CITY_TRACKS.has(tid), "veh": Game.vehicle}
+	if not online and Game.is_cup() and Game.cup_log.size() >= Game.cup_tracks().size():
+		ev["cup_done"] = true
+		var std: Array = Game.standings()
+		ev["cup_win"] = not std.is_empty() and int(std[0]) == me.i and order.size() >= 4
+		ev["cup_id"] = Game.cup_sel
+	Challenges.after_race(ev)
+	Game.stats["progress"] = Challenges.summary()
 
 
 func step(dt: float) -> void:
@@ -876,6 +930,7 @@ func step(dt: float) -> void:
 				if b.cd <= 0.0 and k.pos.distance_to(b.pos) < 2.4 and absf(k.hy - b.y - 0.5) < 2.6:
 					b.cd = 3.0
 					var got := roll_item(k)
+					k.pickups += 1
 					var pack: Array = ITEM_PACKS.get(got, [got, 1])
 					k.item = pack[0]
 					k.item_n = pack[1]
@@ -906,16 +961,19 @@ func step(dt: float) -> void:
 				else:
 					k.slow = 2.6
 					k.dmg = minf(100.0, k.dmg + 5.0)
+					k.ghits += 1
 					say(k, "Platte Reifen!", 1.4)
 					if k == me:
 						Game.rumble(0.5, 0.3, 0.3)
 				o.t = 0.0
 			elif o.kind == "oel" and k.spin <= 0.0 and k.pos.distance_to(o.pos) < 2.0:
 				hit(k, 4.0, 0.7)
+				k.ghits += 1
 				o.t = 0.0
 			elif o.kind == "mine" and k.pos.distance_to(o.pos) < 2.6:
 				var away := (k.pos - o.pos).normalized() if k.pos.distance_to(o.pos) > 0.1 else Vector2.RIGHT
 				hit(k, 12.0, 0.8, away * 11.0)
+				k.ghits += 1
 				burst(o.pos, o.y + 0.5, Color("ff4a2f"), 24)
 				o.t = 0.0
 	for idx in range(oils.size() - 1, -1, -1):
@@ -2209,6 +2267,7 @@ func use_item(k: Kart) -> void:
 					var away := (q.pos - k.pos) / maxf(0.1, d)
 					hit(q, 8.0, 0.5, away * (16.0 - d * 0.6))
 					k.hits_dealt += 1
+					q.ghits += 1
 			burst(k.pos, k.y + 0.8, Color("8fd3ff"), 40)
 			say(k, "Schockwelle!", 1.0)
 	k.item_n -= 1
@@ -2253,6 +2312,7 @@ func _update_shots(dt: float) -> void:
 		for k in karts:
 			if k != sh.o and sh.t > 0.0 and k.ghost <= 0.0 and not air(k) and k.pos.distance_to(sh.pos) < 2.0:
 				hit(k, 18.0, 0.9, sh.vel.normalized() * 7.0)
+				k.ghits += 1
 				if sh.o != null:
 					sh.o.hits_dealt += 1
 				sh.t = 0.0
@@ -2339,6 +2399,7 @@ func _jagd_step(sh: Shot, dt: float) -> void:
 	sh.vel = (sh.pos - old) / maxf(dt, 0.001)
 	if sh.pos.distance_to(tg.pos) < 2.4 and not air(tg):
 		hit(tg, 20.0, 1.3, sh.vel.normalized() * 6.0)
+		tg.ghits += 1
 		if sh.o != null:
 			sh.o.hits_dealt += 1
 		say(tg, "Von der Jagdrakete erwischt!", 1.6)

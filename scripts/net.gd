@@ -26,7 +26,7 @@ signal chat(txt: String)
 
 const PORT := 24680
 const MAX_PLAYERS := 8
-const PROTO := 4               # Netzwerk-Version: Host und Client müssen gleich sein
+const PROTO := 5               # Netzwerk-Version: Host und Client müssen gleich sein
 
 var active := false            # Online-Sitzung läuft (Host oder Client)
 var hosting := false

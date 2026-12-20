@@ -30,6 +30,8 @@ const LIST := {
 	"bn_pfeile_gruen": {"name": "Grüne Welle", "rarity": 0, "style": 17, "c1": "2fbf71"},
 	"bn_regenbogen": {"name": "Prisma", "rarity": 3, "style": 18, "c1": "ffffff"},
 	"bn_ozean": {"name": "Küstenwelle", "rarity": 1, "style": 19, "c1": "0d5a8a", "c2": "1fd1c1"},
+	# Belohnung: alle 20 Season-Aufgaben der Closed Alpha (nicht kaufbar, nicht aus Boxen)
+	"bn_alpha_veteran": {"name": "Alpha-Veteran", "rarity": 3, "style": 5, "c1": "ffc93c", "c2": "ff6a1f", "c3": "ffffff", "exclusive": true},
 }
 ## bewegte Stile (für Kennzeichnung)
 const ANIMATED := [4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19]
