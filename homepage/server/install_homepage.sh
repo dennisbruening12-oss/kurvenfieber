@@ -36,7 +36,7 @@ if [[ ! -f "$DEST/config.php" ]]; then
   mysql -e "CREATE DATABASE IF NOT EXISTS $DB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
             CREATE USER IF NOT EXISTS '$DB'@'localhost' IDENTIFIED BY '$PASS';
             ALTER USER '$DB'@'localhost' IDENTIFIED BY '$PASS';
-            GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, INDEX ON $DB.* TO '$DB'@'localhost';
+            GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, INDEX, ALTER ON $DB.* TO '$DB'@'localhost';
             FLUSH PRIVILEGES;"
   sed -e "s#'HIER_STARKES_PASSWORT'#'$PASS'#" \
       -e "s#'https://kurvenfieber.io'#'https://$DOMAIN'#" \
@@ -46,6 +46,8 @@ if [[ ! -f "$DEST/config.php" ]]; then
 else
   echo "   config.php gibt es schon, bleibt wie sie ist."
 fi
+# ALTER-Recht auch für ältere Installationen nachreichen (neue Spalten bei Updates)
+mysql -e "GRANT ALTER ON $DB.* TO '$DB'@'localhost'; FLUSH PRIVILEGES;"
 chown root:www-data "$DEST/config.php"
 chmod 640 "$DEST/config.php"
 KF_CONFIG="$DEST/config.php" php "$DEST/tools/setup.php" tabellen
