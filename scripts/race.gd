@@ -816,6 +816,15 @@ func _record_stats(order: Array, mode_key: String) -> void:
 
 ## Level/XP und Herausforderungen nach dem Rennen (scripts/challenges.gd)
 const CITY_TRACKS := ["altstadt", "innenstadt", "hauptstadt", "hafen"]
+var _bump := false   # hit() kommt von Wand, Kollision, Verkehr oder Hindernis (kein Gadget-Treffer)
+
+
+## Schaden ohne Gadget (zählt nicht als Gadget-Treffer für die Herausforderungen)
+func bump_hit(k: Kart, d: float, spin: float, knock: Vector2 = Vector2.ZERO) -> void:
+	_bump = true
+	hit(k, d, spin, knock)
+	_bump = false
+
 
 func _record_progress(order: Array, mode_key: String, place: int) -> void:
 	var humans := 0
@@ -968,12 +977,10 @@ func step(dt: float) -> void:
 				o.t = 0.0
 			elif o.kind == "oel" and k.spin <= 0.0 and k.pos.distance_to(o.pos) < 2.0:
 				hit(k, 4.0, 0.7)
-				k.ghits += 1
 				o.t = 0.0
 			elif o.kind == "mine" and k.pos.distance_to(o.pos) < 2.6:
 				var away := (k.pos - o.pos).normalized() if k.pos.distance_to(o.pos) > 0.1 else Vector2.RIGHT
 				hit(k, 12.0, 0.8, away * 11.0)
-				k.ghits += 1
 				burst(o.pos, o.y + 0.5, Color("ff4a2f"), 24)
 				o.t = 0.0
 	for idx in range(oils.size() - 1, -1, -1):
@@ -1548,7 +1555,7 @@ func wall_hit(k: Kart, vn: float) -> void:
 	k.sp *= 0.72
 	var d := maxf(0.0, vn - 10.5) * 0.4
 	if d > 0.0:
-		hit(k, d, 0.0)
+		bump_hit(k, d, 0.0)
 		burst(k.pos, k.y + 0.6, Color("ffd27a"), 8)
 
 
@@ -1564,6 +1571,8 @@ func hit(k: Kart, d: float, spin: float, knock: Vector2 = Vector2.ZERO) -> void:
 	if sfx:
 		sfx.impact(k, d)
 	k.vel += knock / w
+	if not _bump and d > 0.0:
+		k.ghits += 1   # Herausforderungen: von Gadget getroffen (Wand, Kollision, Hindernis zählen nicht)
 	k.drift = false
 	if spin > 0.0:
 		k.spin = spin
@@ -2091,16 +2100,16 @@ func collide() -> void:
 					if bots_only:
 						pass
 					elif -rv > 6.0 and n.dot(fb) > 0.6 and B.spin <= 0.0:
-						hit(B, dm * 0.5, 0.55)
+						bump_hit(B, dm * 0.5, 0.55)
 						say(B, "Von hinten gerammt!", 1.0)
 						dm = 0.0
 					elif -rv > 6.0 and (-n).dot(fa) > 0.6 and A.spin <= 0.0:
-						hit(A, dm * 0.5, 0.55)
+						bump_hit(A, dm * 0.5, 0.55)
 						say(A, "Von hinten gerammt!", 1.0)
 						dm = 0.0
 					if dm > 0.0:
-						hit(A, dm, 0.0)
-						hit(B, dm, 0.0)
+						bump_hit(A, dm, 0.0)
+						bump_hit(B, dm, 0.0)
 					if -rv > 5.25:
 						burst((A.pos + B.pos) * 0.5, 0.7, Color("ffd27a"), 10)
 
@@ -2267,7 +2276,6 @@ func use_item(k: Kart) -> void:
 					var away := (q.pos - k.pos) / maxf(0.1, d)
 					hit(q, 8.0, 0.5, away * (16.0 - d * 0.6))
 					k.hits_dealt += 1
-					q.ghits += 1
 			burst(k.pos, k.y + 0.8, Color("8fd3ff"), 40)
 			say(k, "Schockwelle!", 1.0)
 	k.item_n -= 1
@@ -2312,7 +2320,6 @@ func _update_shots(dt: float) -> void:
 		for k in karts:
 			if k != sh.o and sh.t > 0.0 and k.ghost <= 0.0 and not air(k) and k.pos.distance_to(sh.pos) < 2.0:
 				hit(k, 18.0, 0.9, sh.vel.normalized() * 7.0)
-				k.ghits += 1
 				if sh.o != null:
 					sh.o.hits_dealt += 1
 				sh.t = 0.0
@@ -2399,7 +2406,6 @@ func _jagd_step(sh: Shot, dt: float) -> void:
 	sh.vel = (sh.pos - old) / maxf(dt, 0.001)
 	if sh.pos.distance_to(tg.pos) < 2.4 and not air(tg):
 		hit(tg, 20.0, 1.3, sh.vel.normalized() * 6.0)
-		tg.ghits += 1
 		if sh.o != null:
 			sh.o.hits_dealt += 1
 		say(tg, "Von der Jagdrakete erwischt!", 1.6)

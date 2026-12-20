@@ -204,7 +204,7 @@ func _trap_step(tr: Trap, dt: float) -> void:
 				# wer beim Umfallen darunter ist: Treffer, aber nicht eingeklemmt (fährt durch)
 				for k in race.karts:
 					if _in_block(tr, k, 0.0):
-						race.hit(k, 9.0, 0.5)
+						race.bump_hit(k, 9.0, 0.5)
 						race.say(k, "Erwischt!", 1.0)
 						k.ghost = maxf(k.ghost, 1.0)
 						tr.cd[k.i] = 1.5
@@ -252,7 +252,7 @@ func _trap_collide(tr: Trap) -> void:
 			continue
 		tr.cd[k.i] = 1.2
 		tr.hits += 1
-		race.hit(k, 7.0, 0.4)
+		race.bump_hit(k, 7.0, 0.4)
 		race.say(k, "In die Falle gekracht!", 1.2)
 		k.sp *= 0.45
 
@@ -330,16 +330,16 @@ func _collide(o: Obst) -> void:
 		match o.kind:
 			"zug", "tram", "bus":
 				var dir := signf(o.lat) if absf(o.lat) > 0.1 else 1.0
-				race.hit(k, 16.0, 0.9, o.n * 14.0)
+				race.bump_hit(k, 16.0, 0.9, o.n * 14.0)
 				race.say(k, {"zug": "Vom Zug erwischt!", "tram": "Straßenbahn!", "bus": "Bus!"}[o.kind], 1.4)
 			"kran":
-				race.hit(k, 10.0, 0.6, o.n * signf(ly) * 9.0)
+				race.bump_hit(k, 10.0, 0.6, o.n * signf(ly) * 9.0)
 			"felsbrocken":
-				race.hit(k, 22.0, 1.3, o.n * 12.0)
+				race.bump_hit(k, 22.0, 1.3, o.n * 12.0)
 				race.say(k, "Felsbrocken!", 1.4)
 				k.sp *= 0.5
 			"schranke":
-				race.hit(k, 5.0, 0.0)
+				race.bump_hit(k, 5.0, 0.0)
 		k.sp *= 0.5
 
 
