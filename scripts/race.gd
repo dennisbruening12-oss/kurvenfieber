@@ -3062,7 +3062,7 @@ func _make_kart_node(k: Kart, tag: String) -> void:
 	root.add_child(spark)
 	k.spark_n = spark
 	k.spark_mat = smat
-	if tag != "":
+	if tag != "" and not "--tr_notags" in OS.get_cmdline_user_args():   # Trailer/Ladebilder ohne Namensschilder
 		var l := Label3D.new()
 		l.text = tag
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
