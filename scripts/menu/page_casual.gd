@@ -201,16 +201,41 @@ func _show_room() -> void:
 func _refresh() -> void:
 	if players_box == null or not is_instance_valid(players_box):
 		return
+	var fo := get_viewport().gui_get_focus_owner()
+	var had := str(fo.get_meta("key", "")) if fo != null and players_box.is_ancestor_of(fo) else ""
 	for c in players_box.get_children():
 		c.queue_free()
 	var ids := Net.players.keys()
+	var refocus: Control = null
 	for id in ids:
 		var p: Dictionary = Net.players[id]
 		var h := MenuUI.hbox(10)
-		var col := MenuUI.ORANGE_HI if int(id) == Net.my_id else MenuUI.TEXT
-		h.add_child(MenuUI.lbl(str(p.get("name", "?")), 24, col, "b"))
+		var me := int(id) == Net.my_id
+		var col := MenuUI.ORANGE_HI if me else MenuUI.TEXT
+		var pname := str(p.get("name", "?"))
+		h.add_child(MenuUI.lbl(pname, 24, col, "b"))
 		h.add_child(MenuUI.lbl(str(Vehicles.LIST[clampi(int(p.get("veh", 0)), 0, Vehicles.LIST.size() - 1)]["name"]), 18, MenuUI.FAINT, "s"))
-		players_box.add_child(h)
+		if me:
+			players_box.add_child(h)
+			continue
+		# andere Fahrer auswählbar: Freundschaftsanfrage / meiden (Dennis 20.12.)
+		h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if Account.is_friend(pname):
+			h.add_child(MenuUI.badge("FREUND", MenuUI.BLUE))
+		elif Account.is_avoided(pname):
+			h.add_child(MenuUI.badge("GEMIEDEN", MenuUI.RED, false))
+		var b := FriendsUI.row(h, 46)
+		b.set_meta("key", "p:" + pname)
+		b.pressed.connect(func() -> void: FriendsUI.player_menu(m, pname))
+		players_box.add_child(b)
+		if had != "" and "p:" + pname == had:
+			refocus = b
+	if had != "":
+		(func() -> void:
+			if refocus != null and is_instance_valid(refocus):
+				refocus.grab_focus()
+			else:
+				focus_default()).call_deferred()
 	var field := int(Net.CASUAL_MODES.get(mode, {}).get("field", 8))
 	var bots := maxi(0, field - ids.size())
 	info_l.text = "%d von %d Plätzen mit Fahrern belegt. %s" % [ids.size(), field, ("Beim Start füllen %d Bots auf." % bots) if bots > 0 else "Voll!"]
@@ -295,6 +320,11 @@ func _process(_dt: float) -> void:
 		return
 	var left := maxf(0.0, Net.room_end - Time.get_ticks_msec() / 1000.0)
 	timer_l.text = "START IN %d" % ceili(left)
+
+
+func social_changed() -> void:
+	if phase == "room":
+		_refresh()
 
 
 func prompts() -> Array:

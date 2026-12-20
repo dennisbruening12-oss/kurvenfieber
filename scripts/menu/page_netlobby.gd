@@ -287,12 +287,18 @@ func _show_lobby() -> void:
 		var ch := MenuUI.hbox(18)
 		ch.add_child(MenuUI.lbl("RAUMCODE", 22, MenuUI.MUTED, "b"))
 		code_l = MenuUI.title(str(Net.settings.get("_code", Net.room_code)), 56)
-		code_l.custom_minimum_size.x = 250
+		code_l.custom_minimum_size.x = 200
 		ch.add_child(code_l)
-		var inv := MenuEntry.make(0, "EINLADEN", "", "", 300, 64)
+		var inv := MenuEntry.make(0, "EINLADEN", "", "", 205, 64)
 		inv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		inv.pressed.connect(_invite)
 		ch.add_child(inv)
+		var fr := MenuEntry.make(0, "FREUNDE", "", "", 205, 64)
+		fr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		fr.pressed.connect(func() -> void:
+			MenuUI.sfx(fr, "ok")
+			m.open("friends"))
+		ch.add_child(fr)
 		lv.add_child(ch)
 	lv.add_child(MenuPage.section("Fahrer"))
 	list_box = MenuUI.vbox(8)
@@ -326,6 +332,20 @@ func _show_lobby() -> void:
 	_fill_card()
 	m.set_prompts(prompts())
 	_focus_later()
+	_send_pending_invite()
+
+
+## Aus der Freundesliste "Zum Rennen einladen" ohne eigenen Raum: Raum ist jetzt da, Einladung schicken
+func _send_pending_invite() -> void:
+	var nm: String = m.pending_invite
+	if nm == "" or not Net.on_server():
+		return
+	m.pending_invite = ""
+	var r: Dictionary = await Account.friends("invite", [nm, str(Net.settings.get("_code", Net.room_code))])
+	if r.has("error"):
+		m.deny(str(r["error"]))
+	else:
+		m.toast("Einladung an %s geschickt" % nm, MenuUI.GREEN)
 
 
 func _build_rows() -> void:
@@ -380,13 +400,25 @@ func _fill_card() -> void:
 func _fill_list() -> void:
 	if list_box == null or not is_instance_valid(list_box):
 		return
+	var fo := get_viewport().gui_get_focus_owner()
+	var had := str(fo.get_meta("key", "")) if fo != null and list_box.is_ancestor_of(fo) else ""
 	for c in list_box.get_children():
 		c.queue_free()
 	var ids := Net.players.keys()
 	ids.sort()
+	var refocus: Control = null
 	for id in ids:
 		var p: Dictionary = Net.players[id]
-		list_box.add_child(_player_row(int(id), p))
+		var row := _player_row(int(id), p)
+		list_box.add_child(row)
+		if had != "" and str(row.get_meta("key", "")) == had:
+			refocus = row
+	if had != "":
+		(func() -> void:
+			if refocus != null and is_instance_valid(refocus):
+				refocus.grab_focus()
+			else:
+				focus_default()).call_deferred()
 	for i in range(ids.size(), Net.MAX_PLAYERS):
 		var e := PanelContainer.new()
 		e.add_theme_stylebox_override("panel", MenuUI.box(Color(1, 1, 1, 0.03), 12, 2, Color(1, 1, 1, 0.08), 12))
@@ -405,12 +437,20 @@ func _fill_list() -> void:
 
 func _player_row(id: int, p: Dictionary) -> Control:
 	var me := id == Net.my_id
-	var c := PanelContainer.new()
-	var st := MenuUI.box(Color(MenuUI.ORANGE, 0.16) if me else Color(0.03, 0.05, 0.08, 0.8), 12, 2, MenuUI.ORANGE if me else Color(1, 1, 1, 0.1), 12)
-	c.add_theme_stylebox_override("panel", st)
-	c.custom_minimum_size = Vector2(0, 58)
 	var h := MenuUI.hbox(14)
-	c.add_child(h)
+	var c: Control
+	if me or not Net.on_server():
+		c = PanelContainer.new()
+		var st := MenuUI.box(Color(MenuUI.ORANGE, 0.16) if me else Color(0.03, 0.05, 0.08, 0.8), 12, 2, MenuUI.ORANGE if me else Color(1, 1, 1, 0.1), 12)
+		c.add_theme_stylebox_override("panel", st)
+		c.custom_minimum_size = Vector2(0, 58)
+		c.add_child(h)
+	else:
+		# andere Fahrer: auswählbar -> Freundschaftsanfrage / meiden (Dennis 20.12.)
+		var pname := str(p.get("name", ""))
+		c = FriendsUI.row(h)
+		c.set_meta("key", "p:%d" % id)
+		(c as Button).pressed.connect(func() -> void: FriendsUI.player_menu(m, pname))
 	var av := MenuUI.tex_rect(ProfilePages.my_avatar() if me else ProfilePages.avatar_tex(int(p.get("avatar", 0))), false)
 	av.custom_minimum_size = Vector2(40, 40)
 	h.add_child(av)
@@ -429,7 +469,14 @@ func _player_row(id: int, p: Dictionary) -> Control:
 		h.add_child(MenuUI.badge("BEREIT", MenuUI.GREEN))
 	else:
 		h.add_child(MenuUI.lbl("nicht bereit", 18, MenuUI.FAINT, "s"))
+	if not me and Account.is_friend(str(p.get("name", ""))):
+		h.add_child(MenuUI.badge("FREUND", MenuUI.BLUE))
 	return c
+
+
+func social_changed() -> void:
+	if view == "lobby":
+		_fill_list()
 
 
 func _toggle_ready() -> void:

@@ -15,6 +15,7 @@ var ch_timer: Label
 var ch_count: Label
 var ch_badge: PanelContainer
 var ch_chest_l: Label
+var online_bub: PanelContainer   # offene Freundschaftsanfragen (Dennis 20.12.)
 
 
 func build() -> void:
@@ -41,6 +42,10 @@ func build() -> void:
 		track_focus(e)
 		col.add_child(e)
 		entries.append(e)
+		if it[0] == "ONLINE":
+			online_bub = FriendsUI.bubble(0, 20)
+			online_bub.position = Vector2(250, 14)
+			e.add_child(online_bub)
 		# Einflug beim ersten Aufbau
 		e.modulate.a = 0.0
 		var tw := e.create_tween()
@@ -204,7 +209,12 @@ func _tick_timer() -> void:
 	ch_timer.text = "Neue Dailys in %02d:%02d:%02d" % [s / 3600, (s % 3600) / 60, s % 60]
 
 
+func social_changed() -> void:
+	FriendsUI.set_bubble(online_bub, Account.friend_requests().size())
+
+
 func enter(_a) -> void:
+	social_changed()
 	m.stage.show_vehicle(Game.vehicle)
 	var vd: Dictionary = Vehicles.LIST[Game.vehicle]
 	veh_name.text = str(vd["name"]).to_upper()

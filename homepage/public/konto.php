@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/../app/bootstrap.php';
 require __DIR__ . '/../app/layout.php';
 require __DIR__ . '/../app/game_profile.php';
+require __DIR__ . '/../app/social.php';
 
 $u = require_login();
 $errors = [];
@@ -75,6 +76,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect('/konto.php#spielprofil');
             }
         }
+    } elseif (str_starts_with($action, 'freund_')) {
+        // Freundesliste (gleiche Daten wie im Spiel)
+        [$err, $msg] = friends_action((int)$u['id'], substr($action, 7), $_POST);
+        if ($err) {
+            $errors[] = $err;
+        } else {
+            flash('ok', $msg);
+            redirect('/konto.php#freunde');
+        }
     } elseif ($action === 'passwort') {
         $old = (string)($_POST['old'] ?? '');
         $new = (string)($_POST['new'] ?? '');
@@ -98,6 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = 'Zum Löschen bitte dein Passwort eingeben.';
         } else {
             q('DELETE FROM feedback WHERE user_id = ?', [$u['id']]);
+            friends_delete_user((int)$u['id']);
             q('DELETE FROM users WHERE id = ?', [$u['id']]);
             $_SESSION = [];
             session_regenerate_id(true);
@@ -118,6 +129,7 @@ $bnC2 = $gp['banner_id'] !== '' ? (GAME_BANNERS[$gp['banner_id']]['c2'] ?? $bnC1
 $feedback = q('SELECT * FROM feedback WHERE user_id = ? ORDER BY created_at DESC', [$u['id']])->fetchAll();
 $rewards = array_filter($feedback, fn($f) => $f['status'] === 'belohnt');
 $released = is_released();
+$fr = friends_json((int)$u['id']);
 $status = $u['alpha_status'];
 
 page_head('Mein Konto');
@@ -172,6 +184,76 @@ page_head('Mein Konto');
           <p class="small muted">Belohnungen werden deinem Fahrernamen im Spiel gutgeschrieben.</p>
         <?php endif; ?>
       </div>
+    </div>
+
+    <div class="card" id="freunde">
+      <h2>Freunde<?php if ($fr['requests']): ?> <span class="count-dot"><?= count($fr['requests']) ?></span><?php endif; ?></h2>
+      <p class="muted">Gleiche Liste wie im Spiel (<em>Online → Freunde</em>). Freunde, die online sind, lädst du im Spiel mit einem Knopfdruck in deinen Raum oder deine Party ein.</p>
+      <form method="post" class="inline-form">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="freund_request">
+        <label>Fahrername <input name="name" maxlength="20" required placeholder="z. B. TurboTom"></label>
+        <button class="btn" type="submit">Anfrage senden</button>
+      </form>
+      <?php if ($fr['requests']): ?>
+        <h3>Anfragen an dich</h3>
+        <ul class="friend-list">
+          <?php foreach ($fr['requests'] as $r): ?>
+            <li><strong><?= e($r['from']) ?></strong> möchte dein Freund sein
+              <span class="friend-actions">
+                <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="freund_accept"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn btn-small" type="submit">Annehmen</button></form>
+                <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="freund_decline"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn btn-ghost btn-small" type="submit">Ablehnen</button></form>
+              </span>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+      <h3>Deine Freunde (<?= count($fr['list']) ?>)</h3>
+      <?php if (!$fr['list']): ?>
+        <p class="muted">Noch keine. Schick eine Anfrage per Fahrername oder im Spiel direkt aus der Lobby.</p>
+      <?php else: ?>
+        <ul class="friend-list">
+          <?php foreach ($fr['list'] as $f): ?>
+            <li><span class="dot dot-<?= e($f['state']) ?>"></span><strong><?= e($f['name']) ?></strong>
+              <span class="small muted"><?= $f['state'] === 'menu' ? 'online im Menü' : ($f['state'] === 'race' ? 'fährt gerade' : ($f['seen'] !== '' ? 'zuletzt ' . e(de_time($f['seen'])) : 'offline')) ?></span>
+              <span class="friend-actions">
+                <form method="post" onsubmit="return confirm('<?= e($f['name']) ?> aus der Freundesliste entfernen?')"><?= csrf_field() ?><input type="hidden" name="action" value="freund_remove"><input type="hidden" name="name" value="<?= e($f['name']) ?>"><button class="btn btn-ghost btn-small" type="submit">Entfernen</button></form>
+              </span>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+      <?php if ($fr['sent']): ?>
+        <h3>Deine offenen Anfragen</h3>
+        <ul class="friend-list">
+          <?php foreach ($fr['sent'] as $r): ?>
+            <li><strong><?= e($r['to']) ?></strong> <span class="small muted">wartet auf Antwort</span>
+              <span class="friend-actions">
+                <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="freund_withdraw"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn btn-ghost btn-small" type="submit">Zurückziehen</button></form>
+              </span>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+      <h3>Gemiedene Spieler</h3>
+      <p class="small muted">Wen du meidest, mit dem landest du in Casual-Spielen möglichst nicht mehr im selben Raum (nur wenn sonst kein Raum frei ist). Im Spiel geht das direkt in der Lobby.</p>
+      <?php if ($fr['avoid']): ?>
+        <ul class="friend-list">
+          <?php foreach ($fr['avoid'] as $n): ?>
+            <li><strong><?= e($n) ?></strong>
+              <span class="friend-actions">
+                <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="freund_unavoid"><input type="hidden" name="name" value="<?= e($n) ?>"><button class="btn btn-ghost btn-small" type="submit">Nicht mehr meiden</button></form>
+              </span>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+      <form method="post" class="inline-form">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="freund_avoid">
+        <label>Fahrername <input name="name" maxlength="20" required></label>
+        <button class="btn btn-ghost" type="submit">Meiden</button>
+      </form>
     </div>
 
     <div class="card" id="feedback">

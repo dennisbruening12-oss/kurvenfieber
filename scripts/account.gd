@@ -80,6 +80,7 @@ func logout() -> void:
 	user_name = ""
 	alpha_status = ""
 	pic_url = ""
+	social = {"party": null, "invites": []}
 	_save()
 	changed.emit("Abgemeldet", true)
 
@@ -193,7 +194,8 @@ func _presence() -> void:
 
 func _set_social(d: Dictionary) -> void:
 	var old := JSON.stringify(social)
-	social = {"party": d.get("party", null), "invites": d.get("invites", []), "room_invites": d.get("room_invites", [])}
+	social = {"party": d.get("party", null), "invites": d.get("invites", []), "room_invites": d.get("room_invites", []),
+		"friends": d.get("friends", social.get("friends", {}))}
 	if JSON.stringify(social) != old:
 		social_changed.emit()
 
@@ -245,6 +247,62 @@ func friends(action: String, arg: Variant = null) -> Dictionary:
 	if r.code == 200:
 		return r.data
 	return {"error": str(r.data.get("error", "Keine Verbindung"))}
+
+
+## Freundesliste (Dennis 20.12.), gleiche Daten wie auf kurvenfieber.eu (Konto > Freunde).
+## action: request/remove/avoid/unavoid (Fahrername), accept/decline/withdraw (Anfrage-id).
+## Rückgabe: {"msg"} oder {"error"}. Die Liste selbst kommt mit jeder Anwesenheitsmeldung (social.friends).
+func buddies(action: String, arg: Variant = null) -> Dictionary:
+	var body := {"do": action}
+	if action in ["accept", "decline", "withdraw"]:
+		body["id"] = int(arg)
+	else:
+		body["name"] = str(arg)
+	var r := await _req("buddies", HTTPClient.METHOD_POST, JSON.stringify(body), true)
+	if r.code == 200:
+		var d: Dictionary = r.data
+		if d.get("friends") is Dictionary:
+			var old := JSON.stringify(social)
+			social["friends"] = d["friends"]
+			if JSON.stringify(social) != old:
+				social_changed.emit()
+		return {"msg": str(d.get("msg", ""))}
+	return {"error": str(r.data.get("error", "Keine Verbindung"))}
+
+
+func friends_data() -> Dictionary:
+	var f = social.get("friends", {})
+	return f if f is Dictionary else {}
+
+
+func friend_list() -> Array:
+	return friends_data().get("list", [])
+
+
+## Offene Freundschaftsanfragen an mich (Zahl im Menü)
+func friend_requests() -> Array:
+	return friends_data().get("requests", [])
+
+
+func is_friend(n: String) -> bool:
+	for f in friend_list():
+		if str(f.get("name", "")).to_lower() == n.to_lower():
+			return true
+	return false
+
+
+func request_sent(n: String) -> bool:
+	for f in friends_data().get("sent", []):
+		if str(f.get("to", "")).to_lower() == n.to_lower():
+			return true
+	return false
+
+
+func is_avoided(n: String) -> bool:
+	for a in friends_data().get("avoid", []):
+		if str(a).to_lower() == n.to_lower():
+			return true
+	return false
 
 
 func push_stats(st: Dictionary) -> void:

@@ -7,6 +7,8 @@ const ALPHA_TXT := "STARTET NACH DER CLOSED ALPHA"
 var tiles: Array[MenuTile] = []
 var tour_badge: Label
 var party: HBoxContainer
+var friends_btn: MenuEntry
+var friends_bub: PanelContainer
 
 
 func build() -> void:
@@ -20,6 +22,18 @@ func build() -> void:
 	party.position = Vector2(96, 232)
 	add_child(party)
 	_party_bar()
+	# Freunde (Dennis 20.12.): Liste, Anfragen, Einladen; rote Zahl = offene Anfragen
+	friends_btn = MenuEntry.make(0, "FREUNDE", "", "players", 330, 62)
+	friends_btn.position = Vector2(1080, 226)
+	friends_btn.pressed.connect(func() -> void:
+		MenuUI.sfx(friends_btn, "ok")
+		m.open("friends"))
+	track_focus(friends_btn)
+	add_child(friends_btn)
+	friends_bub = FriendsUI.bubble(0, 20)
+	friends_bub.position = Vector2(300, -10)
+	friends_btn.add_child(friends_bub)
+	_friends_info()
 	# Spielerkarte rechts
 	var card := MenuUI.panel(22, 18)
 	card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -95,10 +109,25 @@ func build() -> void:
 
 func enter(_a) -> void:
 	_party_bar()
+	_friends_info()
 
 
 func social_changed() -> void:
 	_party_bar()
+	_friends_info()
+
+
+func _friends_info() -> void:
+	if friends_btn == null:
+		return
+	var on := 0
+	for f in Account.friend_list():
+		if str(f.get("state", "offline")) != "offline":
+			on += 1
+	friends_btn.sub = "%d online" % on if on > 0 else ""
+	friends_btn.show_sub = on > 0
+	friends_btn.queue_redraw()
+	FriendsUI.set_bubble(friends_bub, Account.friend_requests().size())
 
 
 func _party_bar() -> void:
@@ -160,6 +189,10 @@ func on_input(e: InputEvent) -> bool:
 	if is_alt(e):
 		_invite()
 		return true
+	if is_rb(e):
+		MenuUI.sfx(self, "ok")
+		m.open("friends")
+		return true
 	if is_extra(e) and Account.in_party():
 		m.ask("Party verlassen?", "Du fährst dann wieder allein.", "VERLASSEN", func() -> void:
 			await Account.party("leave")
@@ -169,7 +202,7 @@ func on_input(e: InputEvent) -> bool:
 
 
 func prompts() -> Array:
-	var p := [["ok", "Auswählen"], ["alt", "Einladen"]]
+	var p := [["ok", "Auswählen"], ["alt", "Einladen"], ["rb", "Freunde"]]
 	if Account.in_party():
 		p.append(["extra", "Party verlassen"])
 	p.append(["back", "Zurück"])
