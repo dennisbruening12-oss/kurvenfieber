@@ -1286,9 +1286,9 @@ static func werbetafel(v: int) -> ArrayMesh:
 				return Vector3(cos(w) * t, 4.67 + sin(w) * t, -0.02)
 			b.tri(Vector3(0, 4.67, -0.02), f.call(a), f.call(a1), Vector3(0, 0, -1), Vector3(0, 0, -1), Vector3(0, 0, -1))
 		b.set_col(CREME, N, 1.1)
-		StilHaus.schrift(b, ["VELA COLA", "FIEBER FM", "TURBOTTO", "ORBIT"][v], Vector3(-1.6 if v != 2 else -1.3, 7.6, -0.06), 1.7)
+		_schrift(b, ["VELA COLA", "FIEBER FM", "TURBOTTO", "ORBIT"][v], Vector3(-1.7, 7.6, -0.06), 1.7, 7.4)
 		b.set_col(Color("2f3550") if v == 2 else CREME)
-		StilHaus.schrift(b, ["EISKALT VORNE", "100,7 VOLLGAS", "TANKT DICH VOLL", "REIFEN MIT BISS"][v], Vector3(-1.6, 5.7, -0.06), 0.72)
+		_schrift(b, ["EISKALT VORNE", "100,7 VOLLGAS", "TANKT DICH VOLL", "REIFEN MIT BISS"][v], Vector3(-1.7, 5.7, -0.06), 0.72, 7.2)
 		match v:      # Bild links (vom Fahrer aus rechts)
 			0:
 				b.set_col(Color("5a1f1f"), LK)
@@ -1475,8 +1475,8 @@ static func bau(v: int) -> ArrayMesh:
 				b.set_col(Color("20a5b8"), S)
 				b.quad(Vector3(-3.4, 4.3, -0.02), Vector3(1.1, 4.3, -0.02), Vector3(1.1, 9.4, -0.02), Vector3(-3.4, 9.4, -0.02), Vector3(0, 0, -1))
 				b.set_col(CREME)
-				StilHaus.schrift(b, "NOVA", Vector3(-1.15, 7.2, -0.1), 1.3)
-				StilHaus.schrift(b, "BAUT FÜR DICH", Vector3(-1.15, 5.7, -0.1), 0.55)
+				_schrift(b, "NOVA", Vector3(-1.15, 7.2, -0.1), 1.3, 3.9)
+				_schrift(b, "BAUT FÜR DICH", Vector3(-1.15, 5.7, -0.1), 0.55, 3.9)
 			11:
 				for k in 3:
 					var x := -4.2 + k * 4.2
@@ -1601,7 +1601,7 @@ static func diner(v: int) -> ArrayMesh:
 		b.set_col(Color("20a5b8"))
 		b.box(Vector3(4.6, 5.4, 0.2), Vector3(6.3, 1.4, 0.3), 0.1, true)
 		b.set_col(CREME, N, 1.8)
-		StilHaus.schrift(b, ["LUNA BAR", "BURGER ECK"][v], Vector3(4.6, 5.4, 0.0), 0.95)
+		_schrift(b, ["LUNA BAR", "BURGER ECK"][v], Vector3(4.6, 5.4, 0.0), 0.95, 5.7)
 		var o := Vector3(-3.4, 7.3, 2.6)
 		if v == 0:
 			var R := 2.2
@@ -1651,6 +1651,11 @@ static func diner(v: int) -> ArrayMesh:
 	)
 
 
+## Schrift, die höchstens "breit" Meter breit wird
+static func _schrift(b: StilMesh, s: String, p: Vector3, hoehe: float, breit: float) -> void:
+	StilHaus.schrift(b, s, p, hoehe * minf(1.0, breit / maxf(StilHaus.text(s, hoehe).get_aabb().size.x, 0.1)))
+
+
 ## Hoher Rasthof-Mast mit Sternen und Tafeln
 static func totem() -> ArrayMesh:
 	return _hol("totem", func(b: StilMesh) -> void:
@@ -1666,7 +1671,7 @@ static func totem() -> ArrayMesh:
 			b.set_col(CREME, N, 1.8)
 			for w in 2:
 				b.m = Transform3D(Basis(Vector3.UP, w * PI), Vector3(0, t[2], 0))
-				StilHaus.schrift(b, t[0], Vector3(0, 0, -0.36), t[4])
+				_schrift(b, t[0], Vector3(0, 0, -0.36), t[4], float(t[3]) - 0.9)
 			b.m = Transform3D.IDENTITY
 		b.set_col(Color("ffcf3c"), N, 2.4)
 		for w: float in [-0.12, 0.12]:

@@ -235,6 +235,7 @@ func _run() -> void:
 	_start_tor()
 	_box()
 	_wasser()
+	_gabelungen()
 	_bruecken()
 	_tunnel()
 	_baustelle()
@@ -511,9 +512,12 @@ func _bogenbruecke() -> void:
 	var s1: float = BOGEN[1]
 	var n := 26
 	var hoch := 13.5
+	var weit := 0.0
+	for i in range(T.idx_at(s0), T.idx_at(s1)):
+		weit = maxf(weit, maxf(T.WL[i], T.WR[i]))
 	var P := func(t: float, sg: float, y: float, rein: float) -> Vector3:
 		var i := T.idx_at(lerpf(s0, s1, t))
-		var e: float = (T.WL[i] if sg < 0.0 else T.WR[i]) + 1.35 - rein
+		var e: float = minf(weit, 12.5) + 1.35 - rein
 		var m := T.normal_at(i) * sg
 		return Vector3(T.P[i].x + m.x * e, T.H[i] + y, T.P[i].y + m.y * e)
 	var Y := func(t: float) -> float: return -1.6 + (hoch + 1.6) * (1.0 - pow(2.0 * t - 1.0, 2.0))
@@ -614,7 +618,9 @@ func _tunnel() -> void:
 		welt(b, false)
 		if not alt.is_empty():
 			for c: Node3D in alt:
-				if c is MeshInstance3D and c.material_override != S._rock_face_mat():
+				if c is MeshInstance3D and c.material_override == S._rock_face_mat():
+					c.visible = false      # Stirnwand: dafür _tunnelhuegel()
+				elif c is MeshInstance3D:
 					c.visible = false
 		# Portale: Bogensteine und Name
 		for e: int in [ids[0], ids[-1]]:
@@ -638,11 +644,206 @@ func _tunnel() -> void:
 			g.set_col(Color("2b3f8f"))
 			g.box(Vector3(0, 11.4, -0.4), Vector3(13.0, 2.2, 0.5), 0.2, true)
 			g.set_col(Color("ffcf4a"), StilMesh.NEON, 2.2)
-			StilHaus.schrift(g, "STERNENTUNNEL", Vector3(0, 11.4, -0.75), 1.35)
+			StilLand._schrift(g, "STERNENTUNNEL", Vector3(0, 11.4, -0.75), 1.35, 11.4)
 			g.set_col(Color("fff6e6"))
 			for sx: float in [-6.7, 6.7]:
 				g.lathe(Vector3(sx, 9.4, -0.3), [Vector2(0.5, 0), Vector2(0.5, 3.6), Vector2(0.75, 3.8), Vector2(0, 4.6)], 12)
 			put("portal%d" % e, g.done(), xf_n(T.P[e], T.H[e], f))
+			_tunnelhuegel(e, ids, f)
+
+
+## Am Portal ist das Gelände ausgeschnitten: Hügelkappe mit Felsstirn darüberlegen, damit niemand in den Berg hineinsieht
+func _tunnelhuegel(e: int, ids: Array, f: Vector2) -> void:
+	const TIEF := 21
+	const BREIT := 17
+	const M := 1.9
+	var q := T.normal_at(e)
+	var w := Scenery.TUN_W + 2.6
+	var ho := T.H[e]
+	var P := func(a: int, k: int) -> Vector3:      # a = quer, k = in den Berg hinein
+		var lat := (a - BREIT) * M
+		var tief := maxf(k * M - 0.4, -0.4)
+		var i: int = clampi(T.idx_at(T.SS[e] + tief * (1.0 if f.dot(richt(e)) > 0.0 else -1.0)), mini(ids[0], ids[-1]), maxi(ids[0], ids[-1]))
+		var c := T.P[i] + T.normal_at(i) * lat
+		if k == 0:
+			c = T.P[e] + q * lat - f * 0.4
+		var g := h_an(c)
+		var kuppe := lerpf(3.4, 1.4, clampf(k / 6.0, 0.0, 1.0)) + S.detail.get_noise_2d(c.x * 2.0, c.y * 2.0) * 0.9
+		var y: float
+		if absf(lat) < w:
+			y = T.H[i] + 4.6 + (Scenery.TUN_H - 4.6 + kuppe) * sqrt(1.0 - pow(lat / w, 2.0) * 0.75)
+		else:
+			y = T.H[i] + 4.6 + (Scenery.TUN_H - 4.6 + kuppe) * 0.5 - (absf(lat) - w) * 1.35
+		y = maxf(g + 0.05, y)
+		# Abzweig neben dem Tunnel nicht zudecken
+		for b in T.branches:
+			var n: Array = b.nearest(c)
+			var bd: float = b.P[n[0]].distance_to(c)
+			if bd < b.hw + 6.0:
+				y = minf(y, b.H[n[0]] - 0.35 + maxf(0.0, bd - b.hw - 2.6) * 1.6)
+		if k >= TIEF - 1 or a == 0 or a == BREIT * 2:
+			y = minf(y, g - 0.4)
+		return Vector3(c.x, y, c.y)
+	var g: Array = []
+	for k in TIEF:
+		var z: Array = []
+		for a in BREIT * 2 + 1:
+			z.append(P.call(a, k))
+		g.append(z)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_color(Color(0, 0, 0, 0))
+	st.set_smooth_group(0)
+	for k in TIEF - 1:
+		for a in BREIT * 2:
+			var v := [g[k][a], g[k][a + 1], g[k + 1][a + 1], g[k + 1][a]]
+			var o := [0, 1, 2, 0, 2, 3]
+			if (v[1] - v[0]).cross(v[2] - v[0]).y > 0.0:      # im Uhrzeigersinn = Vorderseite
+				o = [0, 2, 1, 0, 3, 2]
+			for m: int in o:
+				st.add_vertex(v[m])
+	st.generate_normals()
+	var kappe := MeshInstance3D.new()
+	kappe.mesh = st.commit()
+	kappe.material_override = boden_mat()
+	kappe.add_to_group("dressing")
+	race.add_child(kappe)
+	# Felsstirn
+	st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_color(Color(0, 0, 0, 0))
+	st.set_normal(Vector3(-f.x, 0.15, -f.y).normalized())
+	var unten := func(p: Vector3, lat: float) -> Vector3:
+		var rr := Scenery.TUN_W + 1.4
+		var y := h_an(Vector2(p.x, p.z)) - 1.0
+		if absf(lat) < rr:
+			y = ho + 4.6 + (Scenery.TUN_H - 4.6 + 1.2) * sqrt(1.0 - pow(lat / rr, 2.0))
+		elif absf(lat) < rr + 9.0:      # neben dem Bogen fehlt das Gelände: bis unter die Fahrbahn schließen
+			y = minf(y, ho - 1.0)
+		return Vector3(p.x, minf(y, p.y), p.z)
+	for a in BREIT * 2:
+		for t in 4:
+			var l0 := (a - BREIT + t * 0.25) * M
+			var l1 := (a - BREIT + (t + 1) * 0.25) * M
+			var o0: Vector3 = g[0][a].lerp(g[0][a + 1], t * 0.25)
+			var o1: Vector3 = g[0][a].lerp(g[0][a + 1], (t + 1) * 0.25)
+			var u0: Vector3 = unten.call(o0, l0)
+			var u1: Vector3 = unten.call(o1, l1)
+			# Vorderseite zeigt aus dem Berg heraus (gegen f), egal ob Ein- oder Ausgang
+			var vorn := (o1 - o0).cross(u1 - o0).dot(Vector3(f.x, 0, f.y)) > 0.0
+			for v: Vector3 in ([o0, o1, u1, o0, u1, u0] if vorn else [o0, u1, o1, o0, u0, u1]):
+				st.add_vertex(v)
+	var stirn := MeshInstance3D.new()
+	stirn.mesh = st.commit()
+	var fm := boden_mat()
+	fm.set_shader_parameter("nur_fels", 1.0)
+	stirn.material_override = fm
+	stirn.add_to_group("dressing")
+	race.add_child(stirn)
+	# Felsbrocken und Büsche an der Kante
+	for a in range(1, BREIT * 2):
+		var lat := (a - BREIT) * M
+		var p: Vector3 = g[0][a]
+		var c := Vector2(p.x, p.z)
+		if D.road_dist(c) > 8.0 and absf(lat) > w + 1.0 and D.road_clear(c - f * 1.2) > 1.6:
+			var u := h_an(c - f * 1.2)
+			put("fels%d" % (a % 3), StilNatur.fels(a % 3), xf(c - f * 0.8, u - 0.3, a * 1.7, rng.randf_range(1.0, 1.9)))
+		if absf(lat) < w - 1.0 and a % 3 == 0:
+			var p2: Vector3 = g[2][a]
+			put("busch%d" % (1 + a % 2), StilNatur.busch(1 + a % 2), xf(Vector2(p2.x, p2.z), p2.y - 0.2, a, rng.randf_range(0.9, 1.4)))
+	for k in range(0, TIEF, 4):      # hier keine Pflanzen aus dem Zufallsstreuer (Gelände fehlt)
+		var m: Vector3 = g[k][BREIT]
+		platz(Vector2(m.x, m.z), 17.0)
+
+
+## Randsteine und Gehwege, die an den Gabelungen in die Fahrbahn des anderen Astes ragen, herausschneiden
+func _gabelungen() -> void:
+	var ras := {}
+	for o: Track in T.paths():
+		for i in o.N:
+			var k := Vector2i(floori(o.P[i].x / 8.0), floori(o.P[i].y / 8.0))
+			if not ras.has(k):
+				ras[k] = []
+			ras[k].append([o, i])
+	# Abstand zur Fahrbahnkante eines nahen Astes, negativ = liegt auf der Fahrbahn
+	var sd := func(v: Vector3) -> float:
+		var p := Vector2(v.x, v.z)
+		var z := Vector2i(floori(p.x / 8.0), floori(p.y / 8.0))
+		var best := 9.0
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				for q: Array in ras.get(z + Vector2i(dx, dy), []):
+					var o: Track = q[0]
+					var i: int = q[1]
+					var rel := p - o.P[i]
+					if rel.length_squared() < 81.0 and absf(v.y - o.H[i]) < 1.0 and absf(rel.dot(Vector2(cos(o.TA[i]), sin(o.TA[i])))) < o.L / o.N * 0.5 + 0.12:
+						best = minf(best, absf(rel.dot(o.normal_at(i))) - o.hw + 0.3)
+		return best
+	var weg_n := 0
+	for c in race.get_children():
+		if not (c is MeshInstance3D and (c.is_in_group("kerbs") or c.is_in_group("road_edge")) and c.mesh is ArrayMesh):
+			continue
+		var neu := ArrayMesh.new()
+		for sf in c.mesh.get_surface_count():
+			var md := MeshDataTool.new()
+			if md.create_from_surface(c.mesh, sf) != OK:
+				continue
+			var ecken: Array = []
+			for i in md.get_vertex_count():
+				ecken.append([md.get_vertex(i), md.get_vertex_normal(i), md.get_vertex_uv(i), md.get_vertex_color(i), md.get_vertex_uv2(i), sd.call(md.get_vertex(i))])
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var stapel: Array = []
+			for t in md.get_face_count():
+				stapel.append([ecken[md.get_face_vertex(t, 0)], ecken[md.get_face_vertex(t, 1)], ecken[md.get_face_vertex(t, 2)], 0])
+			while not stapel.is_empty():
+				var d: Array = stapel.pop_back()
+				var naechste := minf(d[0][5], minf(d[1][5], d[2][5]))
+				var lang := maxf((d[0][0] - d[1][0]).length(), maxf((d[1][0] - d[2][0]).length(), (d[2][0] - d[0][0]).length()))
+				if naechste > lang or naechste >= 8.9:      # weit weg von jeder fremden Fahrbahn
+					_ecken(st, d[0], d[1], d[2])
+					continue
+				if lang > 1.1 and d[3] < 5:      # lange Dreiecke erst teilen
+					var m: Array = []
+					for k in 3:
+						var h := _mitte(d[k], d[(k + 1) % 3], 0.5)
+						h[5] = sd.call(h[0])
+						m.append(h)
+					for u: Array in [[d[0], m[0], m[2]], [m[0], d[1], m[1]], [m[2], m[1], d[2]], [m[0], m[1], m[2]]]:
+						stapel.append([u[0], u[1], u[2], d[3] + 1])
+					continue
+				# an der Fahrbahnkante abschneiden
+				var poly: Array = []
+				for k in 3:
+					var a: Array = d[k]
+					var b: Array = d[(k + 1) % 3]
+					if a[5] >= 0.0:
+						poly.append(a)
+					if (a[5] >= 0.0) != (b[5] >= 0.0):
+						poly.append(_mitte(a, b, a[5] / (a[5] - b[5])))
+				if poly.size() < 3:
+					weg_n += 1
+				for k in range(1, poly.size() - 1):
+					_ecken(st, poly[0], poly[k], poly[k + 1])
+			st.index()
+			st.commit(neu)
+			if neu.get_surface_count() > 0:
+				neu.surface_set_material(neu.get_surface_count() - 1, c.mesh.surface_get_material(sf))
+		c.mesh = neu
+	print("STIL autobahn Gabelungen bereinigt ", weg_n)
+
+
+func _mitte(a: Array, b: Array, t: float) -> Array:
+	return [a[0].lerp(b[0], t), a[1].lerp(b[1], t), a[2].lerp(b[2], t), a[3].lerp(b[3], t), a[4].lerp(b[4], t), lerpf(a[5], b[5], t)]
+
+
+func _ecken(st: SurfaceTool, a: Array, b: Array, c: Array) -> void:
+	for v: Array in [a, b, c]:
+		st.set_normal(v[1])
+		st.set_uv(v[2])
+		st.set_color(v[3])
+		st.set_uv2(v[4])
+		st.add_vertex(v[0])
 
 
 # ---------- Baustelle ----------
@@ -974,7 +1175,7 @@ func _windpark() -> void:
 	var orte := [Vector2(330, -40), Vector2(372, 20), Vector2(350, 170), Vector2(392, 235), Vector2(345, 300), Vector2(310, 400), Vector2(-160, 190), Vector2(-205, 60), Vector2(-150, 395), Vector2(-215, 465), Vector2(-60, 520), Vector2(60, 575), Vector2(200, 560), Vector2(90, 370), Vector2(120, -170), Vector2(-40, -185), Vector2(260, -160)]
 	for k in orte.size():
 		var p: Vector2 = orte[k]
-		if not frei(p, 4.0, 14.0):
+		if not frei(p, 4.0, 14.0) or fluss_abstand(p) < 8.0:
 			continue
 		var y := h_an(p)
 		var yaw := 0.55 + rng.randf_range(-0.12, 0.12)
@@ -1022,7 +1223,7 @@ func _hoefe() -> void:
 		for k in int(q[1]) * 4:
 			var a := k * 2.4
 			var p := m + Vector2(cos(a), sin(a)) * (12.0 + sqrt(k) * 6.2)
-			if not frei(p, 6.5, 5.0) or hang(p, 5.0) > 6.0:
+			if not frei(p, 6.5, 5.0) or hang(p, 5.0) > 4.5 or h_an(p) < 0.8 or fluss_abstand(p) < 11.0:
 				continue
 			var h := _haus_an(rng.randi() % StilLand.HAUS_N)
 			var nn := -_zur_strecke(p).rotated((rng.randi() % 4) * PI * 0.5 + rng.randf_range(-0.2, 0.2))
@@ -1190,6 +1391,8 @@ func _fruechte() -> void:
 						continue
 					p += Vector2(rng.randf_range(-0.16, 0.16), rng.randf_range(-0.16, 0.16))
 					var f := feld_an(p)
+					if hang(p) > 3.2:
+						continue
 					if f[2] < 2.9 or f[0] != a or absf(f[1] - f_dat[o + 3]) > 0.01 or p.distance_to(c) > 60.0:
 						continue
 					if not _platz_frei(p):
@@ -1280,7 +1483,10 @@ func _baeume() -> void:
 		var am_rand: bool = f[2] < 4.2 and f[2] > 1.9
 		var wald := S.detail.get_noise_2d(p.x * 0.35 + 400.0, p.y * 0.35) > 0.32 and d > 34.0
 		var ufer := fluss_abstand(p) < 11.0 if d < 130.0 else false
-		var steil := hang(p) > 2.6
+		var hg := hang(p)
+		if hg > 6.0:
+			continue
+		var steil := hg > 2.6
 		if not (am_rand or wald or ufer or steil or m.b < 0.3) or (not wald and rng.randf() < 0.35):
 			continue
 		if D.road_clear(p) < 2.6 or not D._free(p, 1.5 if not wald else 1.2, 0.0):
@@ -1328,7 +1534,7 @@ func _randstreifen() -> void:
 					if absf(h - pth.H[i]) > 3.0 or D.road_clear(p) < 0.35 or not _platz_frei(p):
 						continue
 					var m := S.mask_at(p.x, p.y)
-					if m.r > 0.3 or m.a > 0.3:
+					if m.r > 0.3 or m.a > 0.3 or hang(p) > 6.0:
 						continue
 					var blume := S.detail.get_noise_2d(p.x * 1.4, p.y * 1.4) > 0.05
 					put("halm%d" % (5 if blume else 6), StilLand.halm(5 if blume else 6), xf(p, h - 0.03, rng.randf() * TAU, rng.randf_range(0.8, 1.35)), Color(0, 0, 0, 0), null, false, 75.0)

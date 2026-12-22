@@ -6,6 +6,7 @@ uniform sampler2D noise_a : filter_linear_mipmap, repeat_enable;
 uniform sampler2D felder : filter_nearest, repeat_disable;
 uniform vec2 f_org; uniform float f_zelle = 60.0; uniform ivec2 f_n = ivec2(1, 1);
 uniform float nacht = 0.0;
+uniform float nur_fels = 0.0;
 varying vec3 wpos; varying vec3 wn; varying vec4 vm;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize(mat3(MODEL_MATRIX) * NORMAL); vm = COLOR; }
 float N(vec2 p) { return texture(noise_a, p).r; }
@@ -79,7 +80,7 @@ void fragment() {
 	vec3 pl = mix(lin(vec3(0.72, 0.7, 0.7)), lin(vec3(0.66, 0.63, 0.65)), fract(sin(dot(floor(pq), vec2(12.98, 78.23))) * 4375.5)) * mix(1.0, 0.8, fug);
 	g = mix(g, pl, smoothstep(0.42, 0.58, vm.r + (n3 - 0.5) * 0.06));
 	float fw = smoothstep(0.26, 0.38, slope + (n2 - 0.5) * 0.12) * (1.0 - smoothstep(0.42, 0.58, vm.r));
-	g = mix(g, fels, fw);
+	g = mix(g, fels, max(fw, nur_fels));
 	ALBEDO = g;
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.2;
