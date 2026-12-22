@@ -340,6 +340,8 @@ static func boden() -> ShaderMaterial:
 
 
 static func gelaende(meer: float) -> ShaderMaterial:
+	if daten.has("gelaende_mat"):      # eigener Boden der Strecke
+		return (daten["gelaende_mat"] as Callable).call()
 	if art == "gipfelsturm":
 		return KulisseGipfelsturm.mat("gelaende")
 	var m := ShaderMaterial.new()
@@ -369,7 +371,9 @@ static func wasser() -> ShaderMaterial:
 
 
 ## Dämme, Brückenseiten: glatte Farbe
-static func sockel() -> StandardMaterial3D:
+static func sockel() -> Material:
+	if daten.has("sockel_mat"):
+		return (daten["sockel_mat"] as Callable).call()
 	var m := StandardMaterial3D.new()
 	m.albedo_color = info("sockel", Color("e3b791") if art != "stadt" else Color("4f4a80"))
 	m.roughness = 0.9
