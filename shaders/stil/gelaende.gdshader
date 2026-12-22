@@ -13,6 +13,7 @@ uniform vec3 platz_a : source_color = vec3(0.86, 0.76, 0.66);
 uniform vec3 platz_b : source_color = vec3(0.76, 0.64, 0.56);
 uniform float meer = -100.0;     // Meeresspiegel: darunter Riffboden mit Lichtmustern, darüber nasser Sand
 uniform float nacht = 0.0;
+uniform float waldboden = 0.0;   // Stärke von Laub und Nadeln am Boden (Vertexfarbe b)
 varying vec3 wpos; varying vec3 wn; varying vec4 vm;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize(mat3(MODEL_MATRIX) * NORMAL); vm = COLOR; }
 float N(vec2 p) { return texture(noise_a, p).r; }
@@ -43,6 +44,10 @@ void fragment() {
 	float pid = fract(sin(dot(floor(pq), vec2(12.98, 78.23))) * 4375.5);
 	vec3 pl = mix(platz_a, platz_b, pid * 0.6 + n2 * 0.4) * mix(1.0, 0.72, fug * smoothstep(120.0, 20.0, -VERTEX.z));
 	vec3 g = gras;
+	if (waldboden > 0.0) {
+		vec3 lb = mix(vec3(0.33, 0.24, 0.1), vec3(0.62, 0.34, 0.11), smoothstep(0.42, 0.6, n3));
+		g = mix(g, lb, smoothstep(0.45, 0.75, vm.b + (n2 - 0.5) * 0.7) * waldboden);
+	}
 	g = mix(g, sand, smoothstep(0.35, 0.6, vm.g + (n2 - 0.5) * 0.35));
 	g = mix(g, pl, smoothstep(0.42, 0.58, vm.r + (n3 - 0.5) * 0.12));
 	float fw = smoothstep(0.2, 0.32, slope + (n2 - 0.5) * 0.12) * (1.0 - smoothstep(0.42, 0.58, vm.r));

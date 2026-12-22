@@ -11,6 +11,7 @@ uniform vec3 holz_b : source_color = vec3(0.6, 0.38, 0.25);
 uniform vec3 beton : source_color = vec3(0.8, 0.78, 0.76);
 uniform vec3 gras : source_color = vec3(0.5, 0.75, 0.26);
 uniform vec3 fels : source_color = vec3(0.86, 0.68, 0.52);
+uniform float weg = 0.0;   // 1 = Untergrund "holz/erde" als Waldweg statt Bohlen
 uniform float wet = 0.0; uniform float rain = 0.0;
 varying vec3 wpos; varying vec3 wn; varying flat float kind;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; kind = UV2.x; wn = normalize(mat3(MODEL_MATRIX) * NORMAL); if (wn.y < 0.0) { wn = -wn; } NORMAL = wn; }
@@ -31,6 +32,17 @@ void fragment() {
 		float e = length(max(f - 0.3, 0.0)) / 0.2;
 		c = mix(pflaster_a, pflaster_b, id * 0.75 + (n1 - 0.5) * 0.7);
 		c *= mix(1.0, mix(1.04, 0.62, smoothstep(0.55, 1.0, e)), nah);
+	} else if (k == 1 && weg > 0.5) {
+		// Waldweg: festgefahrene Spuren, Mittelstreifen mit Gras, Moosrand, eingestreute Blätter
+		float l = abs(UV.x);
+		c = mix(sand_a, sand_b, smoothstep(0.3, 0.7, n1 * 0.5 + n2 * 0.5));
+		float spur = smoothstep(1.0, 0.3, abs(l - 1.7)) + smoothstep(1.0, 0.3, abs(l - 4.6));
+		c *= 1.0 - 0.2 * spur * (0.7 + 0.6 * (n2 - 0.5));
+		c = mix(c, gras * 0.8, smoothstep(0.5, 0.62, n2 + 0.2 - l * 0.35) * 0.7 * step(l, 1.2));
+		vec2 bc = floor(q * 1.3); vec2 bf = fract(q * 1.3) - 0.5 - (vec2(h(bc), h(bc + 7.0)) - 0.5) * 0.6;
+		float bl = step(0.72, h(bc + 3.0)) * smoothstep(0.13, 0.09, length(bf * vec2(1.0, 1.7)));
+		c = mix(c, mix(vec3(0.8, 0.3, 0.06), vec3(0.9, 0.6, 0.1), h(bc + 5.0)), bl * nah);
+		r = 0.95;
 	} else if (k == 1) {
 		float pl = UV.y * 2.6;
 		float id = h(vec2(floor(pl), 3.0));

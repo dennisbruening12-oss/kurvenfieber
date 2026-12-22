@@ -5,7 +5,7 @@ extends RefCounted
 ## Alles nutzt ein gemeinsames Material (shaders/stil/stil.gdshader), darum passt es zusammen.
 ## Vergleich mit dem alten Look: Umgebungsvariable KF_STIL=0.
 
-const STRECKEN := {"kueste": "kueste", "innenstadt": "stadt"}
+const STRECKEN := {"kueste": "kueste", "innenstadt": "stadt", "waldpass": "wald"}
 
 ## Erfundene Marken aus Velaria (nichts Echtes)
 const MARKEN := ["VELA COLA", "NOVA", "FIEBER FM", "TURBOTTO", "LUNA BAR", "KAI & CO", "ORBIT", "ZITRO", "PIXELHAUS", "MOTORINO", "SOLÉA", "BOXENSTOPP"]
@@ -20,6 +20,11 @@ const PAL := {
 		"wand": ["5a4f8c", "3f5a94", "7a4a86", "2f6f8f", "8a4f6e", "4a4680", "35507a", "6a5aa8", "a35a78"],
 		"akzent": ["ff3f8e", "21d4fd", "ffb52e", "9b5cff", "2dffb3", "ff6a3d", "4f8dff", "fff2d8"],
 		"holz": "6a4a5a", "stein": "7d7aa6",
+	},
+	"wald": {
+		"wand": ["c98a52", "b5713f", "d9a066", "a8623a", "e0b27a", "8f5a3c", "c27a4a", "d18f5a"],
+		"akzent": ["e8743b", "f2b53a", "d9483b", "2f9a8a", "4f9f45", "3f7fc0", "f0923a", "fff0d6"],
+		"holz": "9a6a42", "stein": "a8a4ac",
 	},
 }
 
@@ -230,6 +235,9 @@ static func strasse(hw: float, pit: bool) -> ShaderMaterial:
 		m.set_shader_parameter("linie_mitte", Color("ffb52e"))
 		m.set_shader_parameter("leucht", 0.5 if nacht else 0.0)
 		m.set_shader_parameter("wet", 0.55 if nacht else 0.0)   # spiegelt die Leuchtreklamen
+	elif art == "wald":
+		m.set_shader_parameter("belag", Color("77767f"))
+		m.set_shader_parameter("belag2", Color("86858c"))
 	else:
 		m.set_shader_parameter("belag", Color("85827f"))
 		m.set_shader_parameter("belag2", Color("94908b"))
@@ -245,6 +253,13 @@ static func boden() -> ShaderMaterial:
 			m.set_shader_parameter("pflaster_a", Color("7a74a8"))
 			m.set_shader_parameter("pflaster_b", Color("5d5790"))
 			m.set_shader_parameter("beton", Color("6c688f"))
+		elif art == "wald":
+			# Waldwege: warme Erde statt Holzbohlen, Moosränder
+			m.set_shader_parameter("weg", 1.0)
+			m.set_shader_parameter("sand_a", Color("c99a66"))
+			m.set_shader_parameter("sand_b", Color("a87448"))
+			m.set_shader_parameter("gras", Color("7fb03e"))
+			m.set_shader_parameter("fels", Color("a5a2aa"))
 		_mats["boden"] = m
 	return _mats["boden"]
 
@@ -262,6 +277,16 @@ static func gelaende(meer: float) -> ShaderMaterial:
 		m.set_shader_parameter("platz_b", Color("57527f"))
 		m.set_shader_parameter("fels_a", Color("7a6f9c"))
 		m.set_shader_parameter("fels_b", Color("5a4f80"))
+	elif art == "wald":
+		m.set_shader_parameter("meer", KulisseWaldpass.SEE_U)
+		m.set_shader_parameter("gras_a", Color("4f9a3a"))
+		m.set_shader_parameter("gras_b", Color("93c648"))
+		m.set_shader_parameter("sand_a", Color("e8d2a4"))
+		m.set_shader_parameter("sand_b", Color("c4a47a"))
+		m.set_shader_parameter("fels_a", Color("bdb8ba"))
+		m.set_shader_parameter("fels_b", Color("8f8d9e"))
+		m.set_shader_parameter("fels_c", Color("6a6c88"))
+		m.set_shader_parameter("waldboden", 0.75)
 	return m
 
 
@@ -277,7 +302,7 @@ static func wasser() -> ShaderMaterial:
 ## Dämme, Brückenseiten: glatte Farbe
 static func sockel() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color("e3b791") if art == "kueste" else Color("4f4a80")
+	m.albedo_color = Color("e3b791") if art == "kueste" else (Color("9a8f8a") if art == "wald" else Color("4f4a80"))
 	m.roughness = 0.9
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
@@ -303,6 +328,16 @@ static func kante(bt: String, k: int, n: int, u: float) -> Array:
 				if bt != "boxenmauer" and bt != "bande" and k == 3 or bt == "bande" and k == 5:
 					return [Color("21d4fd") if int(u / 24.0) % 2 == 0 else Color("ff3f8e"), StilMesh.NEON, 2.2]
 				return [Color("5a5590") if oben else Color("454078"), StilMesh.MATT, 0.0]
+	if art == "wald":
+		match bt:
+			"hecke":
+				return [Color("4f9a3c").lerp(Color("86b83e"), 0.5 + 0.5 * sin(u * 0.31)), StilMesh.LAUB, 0.0]
+			"bande", "leitplanke":
+				if k >= 3 and k <= 5:
+					return [Color("e8743b") if int(u / 2.2) % 2 == 0 else Color("fff6e2"), StilMesh.LACK, 0.0]
+				return [Color("a8744a"), StilMesh.MATT, 0.0]
+			"boxenmauer":
+				return [Color("2f8a7a") if int(u / 3.0) % 2 == 0 else Color("fff6e2"), StilMesh.MATT, 0.0]
 	match bt:
 		"hecke":
 			return [Color("5cab42"), StilMesh.LAUB, 0.0]

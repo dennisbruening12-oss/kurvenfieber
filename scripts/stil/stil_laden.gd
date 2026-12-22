@@ -7,9 +7,10 @@ const DAUER := 3.6      # Sekunden je Bild
 const BLENDE := 1.1
 const TIPPS := {
 	"kueste": ["Bei Flut führt die Strecke durchs Riff. Bei Ebbe liegt sie trocken.", "Wer eine Sekunde im Windschatten bleibt, bekommt einen kleinen Schub.", "Halte an den Klippen die Augen offen: In der Bucht springen Delfine."],
+	"waldpass": ["Auf der Staumauer lohnt ein Blick nach links: Dort liegt die Burg im See.", "Der Holzfällerweg ist kürzer, aber eng.", "Im Wald ist der Boden rutschig. Früh bremsen, sauber herausbeschleunigen."],
 	"innenstadt": ["Hinter den Neonschildern öffnet sich die Unterführung am Fluss.", "Das Parkhaus ist eine Abkürzung, aber eng.", "Wer eine Sekunde im Windschatten bleibt, bekommt einen kleinen Schub."],
 }
-const FARBE := {"kueste": ["0c4a5e", "ffcf4a"], "innenstadt": ["1a1045", "ff4f9a"]}
+const FARBE := {"kueste": ["0c4a5e", "ffcf4a"], "innenstadt": ["1a1045", "ff4f9a"], "waldpass": ["123a2c", "ffb347"]}
 
 var bilder: Array[TextureRect] = []
 var t := 0.0
