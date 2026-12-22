@@ -89,3 +89,31 @@ function twitch_is_live(): bool
     @file_put_contents($cache, json_encode(['t' => time(), 'live' => $live]), LOCK_EX);
     return $live;
 }
+
+// Geplante Streams: am selben Tag (deutsche Zeit) auf der Seite angekündigt,
+// bis 4 Stunden nach dem geplanten Start.
+function twitch_planned_today(): ?array
+{
+    $tz = new DateTimeZone(cfg('timezone', 'Europe/Berlin'));
+    $now = new DateTimeImmutable('now', $tz);
+    $dayEnd = $now->setTime(23, 59, 59)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    $from = gmdate('Y-m-d H:i:s', time() - 4 * 3600);
+    try {
+        $row = q('SELECT * FROM streams WHERE start_at >= ? AND start_at <= ? ORDER BY start_at ASC LIMIT 1', [$from, $dayEnd])->fetch();
+    } catch (Throwable $e) {
+        return null;
+    }
+    if (!$row) {
+        return null;
+    }
+    $start = (new DateTimeImmutable($row['start_at'], new DateTimeZone('UTC')))->setTimezone($tz);
+    if ($start->format('Y-m-d') !== $now->format('Y-m-d')) {
+        return null;
+    }
+    return [
+        'time' => $start->format('H:i'),
+        'title' => $row['title'],
+        'info' => $row['info'],
+        'started' => $start->getTimestamp() <= time(),
+    ];
+}

@@ -266,3 +266,14 @@ textarea { resize: vertical; }
 .twitch-card { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; padding: 16px 20px; }
 .twitch-card label { margin: 0; min-width: 220px; }
 .twitch-card strong { width: 100%; }
+.plan-banner { display: flex; align-items: center; justify-content: center; gap: 10px 14px; flex-wrap: wrap; padding: 10px 16px; background: #1b1530; border-bottom: 1px solid #9146ff66; color: var(--text); text-decoration: none; text-align: center; }
+.plan-banner:hover { background: #241a42; color: var(--text); }
+.plan-banner strong { color: #c9a8ff; }
+.plan-banner [data-plan-info] { color: #d6d9e6; }
+.plan-cta { color: #c9a8ff; text-decoration: underline; white-space: nowrap; }
+.plan-banner[hidden] { display: none; }
+.stream-list { list-style: none; padding: 0; margin: 6px 0 0; width: 100%; }
+.stream-list li { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--line); }
+.stream-form { padding: 0; width: 100%; }
+.stream-form label { min-width: 160px; }
+.stream-form label:nth-of-type(4) { flex: 1; min-width: 260px; }

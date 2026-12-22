@@ -8,4 +8,5 @@ session_write_close();
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: public, max-age=30');
 $live = twitch_is_live();
-echo json_encode(['live' => $live, 'url' => $live ? twitch_url() : '']);
+$plan = twitch_channel() !== '' && twitch_mode() !== 'aus' ? twitch_planned_today() : null;
+echo json_encode(['live' => $live, 'url' => twitch_url(), 'plan' => $plan]);
