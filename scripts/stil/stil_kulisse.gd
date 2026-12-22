@@ -61,6 +61,11 @@ func _strecke() -> void:
 		_stadt()
 
 
+## Aussehen eines Hindernisses oder einer Falle anpassen (n = fertiger Knoten, Ablauf bleibt gleich)
+static func hindernis(_art: String, _n: Node3D) -> void:
+	pass
+
+
 ## Farben und Einstellungen, siehe Stil.setup
 static func stil() -> Dictionary:
 	return {}

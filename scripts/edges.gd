@@ -299,6 +299,8 @@ func _encode_kinds(mi: MeshInstance3D) -> void:
 		arr[Mesh.ARRAY_TEX_UV2] = kinds
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	mi.mesh = am
+	if Stil.on():
+		return
 	# Dämme/Brückenseiten: Naturstein
 	var rock := StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/rock.png"):
@@ -431,7 +433,7 @@ func _finish(pth: Track, side: float, bt: String, run: Array) -> void:
 			_extrude(pth, side, bt, run)
 		"hecke", "mauer", "boxenmauer", "bande":
 			_extrude(pth, side, bt, run)
-			if bt == "hecke":
+			if bt == "hecke" and Stil.info("heckenblatt", true):
 				_hedge_cards(pth, side, run)
 		"zaun", "feld", "strand":
 			if not Stil.info("eigener_zaun", false):
@@ -524,7 +526,8 @@ func _extrude(pth: Track, side: float, bt: String, run: Array) -> void:
 					st.set_uv2(Vector2(sk[1], sk[2]))
 				else:
 					st.set_color(col)
-				st.set_uv(Vector2(vv[1], vv[2]))
+				# Laub: UV.y ist die Beweglichkeit im Wind (0..1). Mit Metern statt 0..1 wehte die Hecke auf die Fahrbahn
+				st.set_uv(Vector2(vv[1], minf(vv[2] * 0.12, 0.45) if stil and sk[1] == StilMesh.LAUB else vv[2]))
 				st.add_vertex(vv[0])
 
 
