@@ -112,7 +112,7 @@ func _run() -> void:
 	_distance_field()
 	_heights()
 	if Stil.skript != null:
-		Stil.skript.call("gelaende", self)   # Seen, Dämme und Berge der stilisierten Strecke
+		Stil.skript.call("gelaende_formen", self)   # Seen, Klippen, Plätze der Strecke
 	_terrain_mesh()
 	for pth in all_paths:
 		_tunnels(pth)

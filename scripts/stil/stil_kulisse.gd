@@ -61,11 +61,6 @@ func _strecke() -> void:
 		_stadt()
 
 
-## Gelände der Strecke nachformen (Höhen und Masken), bevor das Netz gebaut wird
-static func gelaende(_s: Scenery) -> void:
-	pass
-
-
 ## Aussehen eines Hindernisses oder einer Falle anpassen (n = fertiger Knoten, Ablauf bleibt gleich)
 static func hindernis(_art: String, _n: Node3D) -> void:
 	pass
@@ -79,6 +74,11 @@ static func stil() -> Dictionary:
 ## Farbe eines Bandenabschnitts wie Stil.kante, [] = Standard
 static func kante(_bt: String, _k: int, _n: int, _u: float) -> Array:
 	return []
+
+
+## Gelände der Strecke verändern (S.hgt, S.mask), bevor das Netz gebaut wird
+static func gelaende_formen(_s: Scenery) -> void:
+	pass
 
 
 # ---------- Helfer ----------

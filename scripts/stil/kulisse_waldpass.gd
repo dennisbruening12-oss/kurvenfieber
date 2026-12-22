@@ -81,7 +81,7 @@ static func _sdf(p: Vector2, kreise: Array) -> float:
 
 
 # ---------- Gelände: Seebecken und Staumauer (von Scenery aufgerufen, bevor das Netz entsteht) ----------
-static func gelaende(s: Scenery) -> void:
+static func gelaende_formen(s: Scenery) -> void:
 	var tr := s.T
 	for z in s.nz:
 		var wz := s.z0 + z * Scenery.CELL

@@ -436,7 +436,8 @@ func _finish(pth: Track, side: float, bt: String, run: Array) -> void:
 			if bt == "hecke" and Stil.info("heckenblatt", true):
 				_hedge_cards(pth, side, run)
 		"zaun", "feld", "strand":
-			_fence(pth, side, run, bt == "strand")
+			if not Stil.info("eigener_zaun", false):
+				_fence(pth, side, run, bt == "strand")
 		"fels":
 			if not Stil.on():
 				_rocks(pth, side, run)
