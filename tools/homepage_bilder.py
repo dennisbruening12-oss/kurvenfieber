@@ -15,6 +15,7 @@ WAHL = {
     "kueste": (1, 0.62),
     "innenstadt": (1, 0.55),
     "hauptstadt": (1, 0.35),
+    "hafen": (1, 0.3),
 }
 STANDARD = (1, 0.55)
 ALLE = ["bergdorf", "waldpass", "felsenschlucht", "kueste", "hafen", "autobahn",

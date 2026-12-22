@@ -276,12 +276,15 @@ func _container() -> void:
 	D._container_deck()
 	D._jump_screens()
 	D._container_yards()
+	for nm: String in S.stil_container:
+		for t: Transform3D in S.stil_container[nm]:
+			_belegen(t, 12.2 if NAMEN[nm] < 6 else 6.1)
 	for key: String in D.batches:
 		var nm := key.get_slice("|", 1)
 		var m := Props.mesh("port", nm)
 		if m == null or not NAMEN.has(nm):
 			continue
-		D.batches[key] = (D.batches[key] as Array).filter(_neben_fahrbahn)
+		D.batches[key] = (D.batches[key] as Array).filter(_nehmen.bind(12.2 if NAMEN[nm] < 6 else 6.1))
 		D._register_solids("port", nm, m.get_aabb(), D.batches[key])
 		_setze(nm, D.batches[key])
 	for nm: String in S.stil_container:
@@ -316,6 +319,41 @@ func _unter_fahrbahn(t: Transform3D) -> Transform3D:
 	if tief > 0.0 and tief < 3.0:
 		t.origin.y -= tief
 	return t
+
+
+## Belegte Stellen aller Container (Stützpunkte im 3-m-Raster), damit sich keine zwei durchdringen
+var _belegt := {}
+var _doppelt := 0
+func _platz_frei(t: Transform3D, lang: float) -> bool:
+	for lx: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+		for lz: float in [-0.8, 0.8]:
+			var q := t * Vector3(lx * (lang * 0.5 - 0.4), 1.4, lz)
+			var z := Vector3i((q / 3.0).floor())
+			for dx in range(-1, 2):
+				for dy in range(-1, 2):
+					for dz in range(-1, 2):
+						for o: Array in _belegt.get(z + Vector3i(dx, dy, dz), []):
+							# liegt der Punkt im anderen Container?
+							var l: Vector3 = (o[0] as Transform3D).affine_inverse() * q
+							if absf(l.x) < float(o[1]) * 0.5 and absf(l.z) < 1.2 and l.y > 0.1 and l.y < 2.6:
+								return false
+	return true
+
+
+func _belegen(t: Transform3D, lang: float) -> void:
+	for k in 5:
+		var q := t * Vector3((k - 2) * lang * 0.24, 1.4, 0.0)
+		_belegt.get_or_add(Vector3i((q / 3.0).floor()), []).append([t, lang])
+
+
+func _nehmen(t: Transform3D, lang: float) -> bool:
+	if not _neben_fahrbahn(t):
+		return false
+	if not _platz_frei(t, lang):
+		_doppelt += 1
+		return false
+	_belegen(t, lang)
+	return true
 
 
 func _setze(nm: String, lagen: Array) -> void:
@@ -703,6 +741,10 @@ func _lager() -> void:
 				var y := minf(hoehe(p + f * 6.0), hoehe(p - f * 6.0)) - 0.06
 				if absf(hoehe(p + f * 6.0) - hoehe(p - f * 6.0)) > 1.2:
 					continue
+				if not _platz_frei(xf(p, y, yaw), 12.2) or not _platz_frei(xf(p, y + 2.9, yaw), 12.2):
+					_doppelt += 1
+					continue
+				_belegen(xf(p, y, yaw), 12.2)
 				gebaut += 1
 				var farb := akz()
 				for l in 1 + rng.randi() % 4:
@@ -724,6 +766,7 @@ func _lager() -> void:
 
 # ---------- Bodenmarkierungen ----------
 func _markierungen() -> void:
+	print("STIL Hafen: Container ausgelassen (Platz belegt) ", _doppelt)
 	var b := StilMesh.new()
 	var st := func(a: Vector2, e: Vector2, br: float, c: Color) -> void:
 		var L := a.distance_to(e)
