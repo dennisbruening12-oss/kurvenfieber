@@ -747,7 +747,7 @@ func _wasserfall(p: Vector2, r: Vector2, breite: float, y1: float, lang: float) 
 				st.add_vertex((e[0] as Vector3) + q3 * (float(e[1]) * 2.0 - 1.0))
 		weg += l
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/stil/wasserfall.gdshader")
+	m.shader = load("res://shaders/stil/schlucht_fall.gdshader")
 	m.set_shader_parameter("noise_a", Stil.rausch())
 	m.set_shader_parameter("nacht", 1.0 if Stil.nacht else 0.0)
 	m.set_shader_parameter("hoehe", weg)

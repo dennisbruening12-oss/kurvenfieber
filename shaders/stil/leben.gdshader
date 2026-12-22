@@ -109,7 +109,7 @@ void vertex() {
 		}
 		float u = t * 0.35 + ph;
 		float sp = floor(u) + smoothstep(0.75, 1.0, fract(u));
-		p.y += sin(smoothstep(0.75, 1.0, fract(u)) * 3.1416) * 0.12;
+		p.y += sin(smoothstep(0.75, 1.0, fract(u)) * 3.1416) * 0.12 * step(0.01, R);
 		mat3 r = rotY(sp * 2.4 + ph);
 		p = r * p + vec3(cos(sp * 1.9) * R, 0.0, sin(sp * 2.7) * R); nn = r * nn;
 	} else if (art == 11) {

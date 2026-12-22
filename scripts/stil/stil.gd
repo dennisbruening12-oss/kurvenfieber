@@ -29,6 +29,8 @@ const PAL := {
 
 const NAH := 110.0         # bis hierhin (Mitte der Kachel) die volle Form, danach die Fernfassung
 
+const NAH_KLEIN := 80.0    # dasselbe für Figuren und kleine Tiere
+
 static var art := ""        # "kueste" / "stadt" der laufenden Strecke, "" = alter Look
 static var nacht := false
 static var daten := {}     # stil() der laufenden Strecke
@@ -176,11 +178,12 @@ static func viele(parent: Node, mesh: Mesh, items: Array, mat_o: Material = null
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return
 	# Nah: volle Form. Fern: vereinfacht. Schatten kommen immer von der vereinfachten Form.
-	mi.visibility_range_end = NAH
+	var nah := NAH if mesh.get_aabb().size.length() > 4.0 else NAH_KLEIN
+	mi.visibility_range_end = nah
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mf := _multi(parent, fern, items, mat_o)
 	mf.extra_cull_margin = mi.extra_cull_margin
-	mf.visibility_range_begin = NAH
+	mf.visibility_range_begin = nah
 	mf.visibility_range_end = weit
 	mf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if schatten:
@@ -267,9 +270,10 @@ static func umgebung(env: Environment, sky: Sky, layout: Dictionary) -> void:
 	env.glow_intensity = 0.35 if not nacht else 0.75
 	env.glow_hdr_threshold = 1.3 if not nacht else 0.95
 	env.glow_bloom = 0.0 if not nacht else 0.04
-	var ed: Dictionary = info("env", {})
-	for k in ed:
-		env.set(k, ed[k])
+	for en: String in ["env", "env_" + tz]:      # env_tag, env_abend, env_regen, env_nacht nur zur jeweiligen Zeit
+		var ed: Dictionary = info(en, {})
+		for k in ed:
+			env.set(k, ed[k])
 
 
 static func sonne(sun: DirectionalLight3D, layout: Dictionary) -> void:
