@@ -274,6 +274,8 @@ static func umgebung(env: Environment, sky: Sky, layout: Dictionary) -> void:
 		var ed: Dictionary = info(en, {})
 		for k in ed:
 			env.set(k, ed[k])
+	if art == "gipfelsturm":
+		KulisseGipfelsturm.umgebung(env, sm, layout)
 
 
 static func sonne(sun: DirectionalLight3D, layout: Dictionary) -> void:
@@ -322,6 +324,8 @@ static func strasse(hw: float, pit: bool) -> ShaderMaterial:
 
 
 static func boden() -> ShaderMaterial:
+	if art == "gipfelsturm":
+		return KulisseGipfelsturm.mat("boden")
 	if not _mats.has("boden"):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/stil/boden.gdshader")
@@ -338,6 +342,8 @@ static func boden() -> ShaderMaterial:
 static func gelaende(meer: float) -> ShaderMaterial:
 	if daten.has("gelaende_mat"):      # eigener Boden der Strecke
 		return (daten["gelaende_mat"] as Callable).call()
+	if art == "gipfelsturm":
+		return KulisseGipfelsturm.mat("gelaende")
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/stil/gelaende.gdshader")
 	m.set_shader_parameter("noise_a", rausch())

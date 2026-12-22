@@ -625,7 +625,7 @@ func _ready() -> void:
 		Net.disconnected.connect(_on_net_lost)
 		Net.race_event.connect(_on_race_event)
 	cam = Camera3D.new()
-	cam.far = 800.0
+	cam.far = 800.0 if Stil.art != "gipfelsturm" else 2600.0   # Gipfelsturm: Bergkette am Horizont
 	cam.fov = 70.0
 	add_child(cam)
 	cam.current = true

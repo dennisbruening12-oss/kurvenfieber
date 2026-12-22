@@ -28,6 +28,8 @@ func _ready() -> void:
 	if is_instance_valid(race.prime_node):   # Vorwärm-Teile vor der Kamera (im Spiel vom Ladebildschirm verdeckt)
 		race.prime_node.free()
 	race.set_physics_process(false)
+	if is_instance_valid(race.get("prime_node")):
+		race.prime_node.visible = false      # Vorwärm-Teile aus dem Laden
 	var T: Track = race.T
 	if flut:      # höchster Wasserstand
 		for r in T.water_regions.size():

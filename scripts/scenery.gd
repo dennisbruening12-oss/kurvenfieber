@@ -272,6 +272,9 @@ func _far_distance() -> void:
 func _heights() -> void:
 	var eigen := Stil.skript != null and Stil.skript.has_method("hoehe")      # eigene Landschaft der Strecke
 	_far_distance()
+	var gipfel := Stil.art == "gipfelsturm"
+	if gipfel:
+		KulisseGipfelsturm.vorbereiten(T)
 	var cnt := nx * nz
 	hgt.resize(cnt)
 	mask.resize(cnt)
@@ -300,6 +303,8 @@ func _heights() -> void:
 				base = lerpf(base, avg_h, smoothstep(REACH - 45.0, REACH, d))
 			var ridge := noise.get_noise_2d(wx, wz) * 0.5 + 0.5
 			var mountain := (18.0 + ridge * ridge * 95.0 + minf(d, 400.0) * 0.12) * hm
+			if gipfel:
+				mountain = KulisseGipfelsturm.hoehe(wx, wz, d)
 			if terr > 0.0:
 				# Gesteinsstufen, aber ohne ganz flache Simse (die wirkten bei feinem Raster wie Scherben)
 				var stepped := floorf(mountain / terr) * terr + smoothstep(0.0, 1.0, fposmod(mountain, terr) / terr) * terr
@@ -315,7 +320,14 @@ func _heights() -> void:
 				mountain = maxf(mountain * 0.7, (14.0 + ridge * 8.0) * clampf(hm * 1.8, 0.45, 1.0))
 			var f := smoothstep(fz, fz + rp, d)
 			var in_tunnel := has and (fl & F_TUNNEL) != 0
-			if in_tunnel and d < 70.0:
+			if in_tunnel and gipfel:
+				f = 1.0
+				mountain = maxf(mountain, TUN_H + 10.0 + clampf(d - CORRIDOR, 0.0, 26.0) * 0.6 * KulisseGipfelsturm.tunnelberg(Vector2(wx, wz)))
+			elif gipfel:
+				f = maxf(f, KulisseGipfelsturm.tunnelberg(Vector2(wx, wz)) * smoothstep(CORRIDOR, 42.0, d))
+				if fl & F_FELS and d < 60.0:
+					f = lerpf(f, smoothstep(flat, flat + ramp, d), smoothstep(34.0, 60.0, d))
+			elif in_tunnel and d < 70.0:
 				f = 1.0
 				if city or hm < 0.45:
 					mountain = maxf(mountain, TUN_H + 2.5 + maxf(0.0, d - 30.0) * 0.2)
@@ -323,6 +335,8 @@ func _heights() -> void:
 					mountain = maxf(mountain, TUN_H + 10.0 + (d - CORRIDOR) * 0.6)
 			if fl & F_FLAT and not in_tunnel:
 				f = 0.0
+			if gipfel:
+				mountain = minf(mountain, KulisseGipfelsturm.deckel(Vector2(wx, wz)))
 			var h := base + f * mountain - 0.06
 			# offene Kante (ohne Meer): Böschung fällt ab
 			if has and (fl & F_OPEN) and not (fl & F_SEA) and not in_tunnel:
@@ -376,6 +390,8 @@ func _heights() -> void:
 				if parcels.get_noise_2d(wx, wz) > 0.35:
 					soil = maxf(soil, 0.85 * smoothstep(28.0, 40.0, d))
 			mask[k] = Color(paved, sand, soil, 0.0)
+	if gipfel:
+		KulisseGipfelsturm.glaetten(self)
 
 
 ## Geländehöhe an einer Weltposition (bilinear)
