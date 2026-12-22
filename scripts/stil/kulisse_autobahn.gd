@@ -31,7 +31,7 @@ static func stil() -> Dictionary:
 			"holz": "b27a4a", "stein": "eac9a0",
 		},
 		"geh": 2.4,
-		"boden_mat": KulisseAutobahn.boden_mat,
+		"gelaende_mat": KulisseAutobahn.boden_mat,
 		"lade": {
 			"tipps": ["Der Bergpfad umgeht den Sternentunnel. Er ist kürzer, aber nur eine Spur breit.", "In der Baustelle schwenkt ein Kran über die Strecke. Achte auf seinen Schatten.", "Im Gegenverkehr gilt: früh ausweichen. Camper und Laster bremsen nicht.", "Am Rastplatz führt eine zweite Spur an der Tankstelle vorbei."],
 			"farbe": ["1f4a2c", "ffc52e"],
@@ -263,7 +263,34 @@ func _strecke() -> void:
 	_himmel()
 	for k in leb:
 		_leben_setzen(leb[k])
+	if OS.get_environment("SOLCHK") != "":
+		_spur_pruefen()
 	print("STIL autobahn Leben ", leb.size(), " in ", Time.get_ticks_msec() - t0, " ms")
+
+
+## Test (SOLCHK=1): ragt ein aufgestelltes Teil mit seinem Fuß in eine Fahrspur?
+func _spur_pruefen() -> void:
+	var n := 0
+	for k: String in sets:
+		if k.begins_with("sbr") or k.begins_with("portal") or k.begins_with("kette") or k.begins_with("wimpel") or k.begins_with("widerlager") or k.begins_with("ballon") or k.begins_with("viadukt") or k.begins_with("tor"):
+			continue      # überspannen die Strecke absichtlich
+		var ab: AABB = (sets[k][0] as Mesh).get_aabb()
+		for q: Array in sets[k][1]:
+			var x: Transform3D = q[0]
+			for e: Vector2 in [Vector2(0.5, 0.5), Vector2(0.06, 0.06), Vector2(0.94, 0.06), Vector2(0.06, 0.94), Vector2(0.94, 0.94), Vector2(0.5, 0.06), Vector2(0.5, 0.94), Vector2(0.06, 0.5), Vector2(0.94, 0.5)]:
+				var w := x * Vector3(ab.position.x + ab.size.x * e.x, 0.0, ab.position.z + ab.size.z * e.y)
+				var p := Vector2(w.x, w.z)
+				var hit := false
+				for o: Track in T.paths():
+					var i: int = o.nearest(p)[0]
+					var rel := p - o.P[i]
+					if absf(rel.dot(o.normal_at(i))) < o.hw - 0.3 and absf(rel.dot(Vector2(cos(o.TA[i]), sin(o.TA[i])))) < 3.0 and absf(w.y - o.H[i]) < 1.2:
+						hit = true
+				if hit:
+					n += 1
+					print("SPUR ", k, " bei ", Vector2i(p))
+					break
+	print("SPUR Teile auf der Fahrbahn: ", n)
 
 
 # ---------- Helfer ----------
@@ -375,6 +402,8 @@ func _wasser() -> void:
 				var p := c + aus * (fluss[k].z + rng.randf_range(-0.6, 1.8)) + Vector2(-aus.y, aus.x) * rng.randf_range(-3, 3)
 				if D.road_clear(p) < -4.0 and D.road_dist(p) < 9.0 or S.dist_at(p.x, p.y) > 220.0:
 					continue
+				if D.road_clear(p) < 0.5 and _ueber(p) < 3.0:      # nur unter hohen Brücken darf es unter der Fahrbahn wachsen
+					continue
 				if rng.randf() < 0.62:
 					put("halm7", StilLand.halm(7), xf(p, h_an(p) - 0.1, rng.randf() * TAU, rng.randf_range(0.8, 1.25)), akz(), null, false, 230.0)
 				elif rng.randf() < 0.5:
@@ -387,6 +416,19 @@ func _wasser() -> void:
 			for q in 2 + rng.randi() % 5:
 				var v := 0 if q == 0 else (1 if q == 1 else 2)
 				lebt("ente%d" % v, StilLand.ente(v), xf(c, WASSER, 0.0, 1.35), Color(fposmod(ph - q * 0.75 / (TAU * ra), 1.0), ra, te, 0), 8, ra + 2.0, 170.0)
+
+
+## Wie hoch die nächste Fahrbahn über dem Gelände liegt
+func _ueber(p: Vector2) -> float:
+	var best := 1e9
+	var h := 0.0
+	for o: Track in T.paths():
+		var i: int = o.nearest(p)[0]
+		var d := o.P[i].distance_to(p)
+		if d < best:
+			best = d
+			h = o.H[i]
+	return h - h_an(p)
 
 
 # ---------- Brücken ----------
@@ -944,10 +986,21 @@ func _rastplatz() -> void:
 	for q: Array in dinge:
 		put(q[0], q[1], xf_n(q[2], h_an(q[2]) + 0.05, W2), akz())
 		platz(q[2] + W2 * 4.5, q[3])
+	# Tankstelle: so weit von der Spur wegrücken, bis Dach und Säulen sicher daneben stehen
 	var tk := Vector2(r.end.x - 15.0, mitte.y - 8.0)
+	for v in 30:
+		var eng := 99.0
+		for dz: float in [-14.0, -7.0, 0.0, 7.0, 14.0]:
+			for dx: float in [-5.5, 5.5]:
+				eng = minf(eng, D.road_clear(tk + Vector2(dx, dz)))
+		if eng > 2.5:
+			break
+		tk.x -= 1.5
 	put("tanke", StilLand.tankstelle(), xf_n(tk, h_an(tk) + 0.05, W2), akz())
 	platz(tk, 9.0)
 	for k in 3:
+		if D.road_clear(tk + Vector2(3.4 if k < 2 else -3.4, -5.0 + k * 5.0)) < 3.0:
+			continue
 		var p := tk + Vector2(3.4 if k < 2 else -3.4, -5.0 + k * 5.0)
 		put("auto%d" % [3, 6, 0][k], StilLand.auto([3, 6, 0][k]), xf_f(p, h_an(p) + 0.05, Vector2(0, 1 if k % 2 == 0 else -1)), akz())
 	var to := Vector2(r.end.x - 3.0, r.end.y - 4.0)
@@ -956,7 +1009,7 @@ func _rastplatz() -> void:
 	# Laster und Camper in Reihe
 	for k in 6:
 		var p := Vector2(r.position.x + 27.0 + (k % 6) * 0.0, r.position.y + 5.0 + k * 4.2)
-		if k < 3:
+		if k < 3 and frei(p + Vector2(4, 0), 4.5, 2.0):
 			put("laster%d" % (k % 2), StilLand.laster(k % 2), xf_f(p + Vector2(4, 0), h_an(p) + 0.05, Vector2(1, 0.12).normalized()), akz())
 			platz(p + Vector2(2, 0), 4.0)
 			platz(p + Vector2(8, 0), 4.0)
@@ -964,6 +1017,8 @@ func _rastplatz() -> void:
 		var p := Vector2(r.position.x + 24.0 + k * 3.6, r.end.y - 5.0)
 		if p.x > to.x - 5.0:
 			break
+		if not frei(p, 2.4, 1.5):
+			continue
 		var v: int = [0, 4, 6, 0, 1, 3, 0, 2][k]
 		put("auto%d" % v, StilLand.auto(v), xf_f(p, h_an(p) + 0.05, Vector2(0.1, -1).normalized()), akz())
 		platz(p, 2.0)

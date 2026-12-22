@@ -28,6 +28,8 @@ func _ready() -> void:
 	if is_instance_valid(race.prime_node):   # Vorwärm-Teile vor der Kamera (im Spiel vom Ladebildschirm verdeckt)
 		race.prime_node.free()
 	race.set_physics_process(false)
+	if is_instance_valid(race.get("prime_node")):
+		race.prime_node.visible = false      # Vorwärm-Teile aus dem Laden
 	var T: Track = race.T
 	if flut:      # höchster Wasserstand
 		for r in T.water_regions.size():
@@ -46,6 +48,9 @@ func _ready() -> void:
 			l.visible = false
 	for n in race.find_children("*", "CanvasLayer", true, false):
 		n.visible = false
+	for n in race.cam.get_children():      # Vorwärm-Modelle (warmup.gd) hängen vor der Kamera
+		if n is Node3D:
+			n.visible = false
 	for f in fotos.split(";", false):
 		var nm := f.get_slice(":", 0)
 		var sp := f.get_slice(":", 1)
@@ -75,4 +80,5 @@ func _ready() -> void:
 			await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg(ziel + "_" + nm + ".jpg", 0.92)
 		print("FOTO ", nm, " ", Time.get_ticks_msec() - t0, " Dreiecke ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), " Aufrufe ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	print("SPEICHER MB: Puffer ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / 1048576, " Texturen ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576, " statisch ", OS.get_static_memory_usage() / 1048576)
 	get_tree().quit()

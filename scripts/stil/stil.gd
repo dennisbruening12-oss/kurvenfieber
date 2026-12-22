@@ -274,6 +274,8 @@ static func umgebung(env: Environment, sky: Sky, layout: Dictionary) -> void:
 		var ed: Dictionary = info(en, {})
 		for k in ed:
 			env.set(k, ed[k])
+	if art == "gipfelsturm":
+		KulisseGipfelsturm.umgebung(env, sm, layout)
 
 
 static func sonne(sun: DirectionalLight3D, layout: Dictionary) -> void:
@@ -322,6 +324,8 @@ static func strasse(hw: float, pit: bool) -> ShaderMaterial:
 
 
 static func boden() -> ShaderMaterial:
+	if art == "gipfelsturm":
+		return KulisseGipfelsturm.mat("boden")
 	if not _mats.has("boden"):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/stil/boden.gdshader")
@@ -336,9 +340,10 @@ static func boden() -> ShaderMaterial:
 
 
 static func gelaende(meer: float) -> ShaderMaterial:
-	var eigen: Callable = info("boden_mat", Callable())      # Strecke bringt ein eigenes Geländematerial mit
-	if eigen.is_valid():
-		return eigen.call()
+	if daten.has("gelaende_mat"):      # eigener Boden der Strecke
+		return (daten["gelaende_mat"] as Callable).call()
+	if art == "gipfelsturm":
+		return KulisseGipfelsturm.mat("gelaende")
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/stil/gelaende.gdshader")
 	m.set_shader_parameter("noise_a", rausch())
@@ -366,7 +371,9 @@ static func wasser() -> ShaderMaterial:
 
 
 ## Dämme, Brückenseiten: glatte Farbe
-static func sockel() -> StandardMaterial3D:
+static func sockel() -> Material:
+	if daten.has("sockel_mat"):
+		return (daten["sockel_mat"] as Callable).call()
 	var m := StandardMaterial3D.new()
 	m.albedo_color = info("sockel", Color("e3b791") if art != "stadt" else Color("4f4a80"))
 	m.roughness = 0.9
