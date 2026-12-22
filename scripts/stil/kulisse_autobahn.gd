@@ -412,7 +412,7 @@ func _deck(pth: Track, i0: int, i1: int, pfeiler: float) -> void:
 				var e: float = (pth.WL[j] if sg < 0.0 else pth.WR[j]) + 0.75
 				var n := pth.normal_at(j) * sg
 				var P := func(lat: float, y: float) -> Vector3: return Vector3(pth.P[j].x + n.x * lat, pth.H[j] + y, pth.P[j].y + n.y * lat)
-				q.append([P.call(e, 0.02), P.call(e + 0.25, -0.05), P.call(e + 0.25, -0.55), P.call(e + 0.25, -0.95), P.call(e - 0.5, -1.0), P.call(e * 0.5, -2.5), P.call(0.0, -2.5), P.call(pth.hw - 0.5, -0.03)])
+				q.append([P.call(e, -0.25), P.call(e + 0.25, -0.05), P.call(e + 0.25, -0.55), P.call(e + 0.25, -0.95), P.call(e - 0.5, -1.0), P.call(e * 0.5, -2.5), P.call(0.0, -2.5), P.call(pth.hw - 0.5, -0.3)])
 			var n3 := Vector3(pth.normal_at(i).x, 0, pth.normal_at(i).y) * sg
 			for v: Array in [[7, 0, Vector3.UP, "d9cbb8"], [0, 1, Vector3.UP, "fff6e6"], [1, 2, n3, "fff6e6"], [2, 3, n3, "ff8a2b"], [3, 4, Vector3.DOWN, "e8dcc8"], [4, 5, (n3 + Vector3.DOWN).normalized(), "efe3cf"], [5, 6, Vector3.DOWN, "dccfba"]]:
 				b.set_col(Color(v[3]))
