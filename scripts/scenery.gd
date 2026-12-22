@@ -111,6 +111,8 @@ func _run() -> void:
 		_sea_side()
 	_distance_field()
 	_heights()
+	if Stil.skript != null:
+		Stil.skript.call("gelaende_formen", self)   # Seen, Klippen, Plätze der Strecke
 	_terrain_mesh()
 	for pth in all_paths:
 		_tunnels(pth)

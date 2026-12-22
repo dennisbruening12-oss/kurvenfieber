@@ -71,6 +71,11 @@ static func kante(_bt: String, _k: int, _n: int, _u: float) -> Array:
 	return []
 
 
+## Gelände der Strecke verändern (S.hgt, S.mask), bevor das Netz gebaut wird
+static func gelaende_formen(_s: Scenery) -> void:
+	pass
+
+
 # ---------- Helfer ----------
 func put(key: String, mesh: Mesh, xf: Transform3D, cu: Color = Color(0, 0, 0, 0), mat: Material = null, schatten := true, weit := 0.0) -> void:
 	# in Kacheln, damit nur Sichtbares gezeichnet wird
