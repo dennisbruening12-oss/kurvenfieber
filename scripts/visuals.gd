@@ -1359,8 +1359,8 @@ func _underwater(_delta: float) -> void:
 	_wet = wet
 	if wet:
 		env_ref.fog_light_color = Color("1d5f6e") if not Stil.on() else Color("16a5bd")
-		env_ref.fog_depth_begin = 2.0 if not Stil.on() else 5.0
-		env_ref.fog_depth_end = 70.0 if not Stil.on() else 105.0
+		env_ref.fog_depth_begin = 2.0 if not Stil.on() else 2.0
+		env_ref.fog_depth_end = 70.0 if not Stil.on() else 80.0
 		env_ref.fog_density = 1.0
 		env_ref.fog_sky_affect = 1.0
 		if _bubbles == null:

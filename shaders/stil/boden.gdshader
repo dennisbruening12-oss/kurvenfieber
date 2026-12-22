@@ -44,7 +44,7 @@ void fragment() {
 		// Reifenspuren im Sand
 		c *= 1.0 - 0.12 * (smoothstep(0.5, 0.2, abs(abs(UV.x) - 1.6)) + smoothstep(0.5, 0.2, abs(abs(UV.x) - 3.6)));
 		r = 0.95;
-	} else if (k == 4) { c = gras * mix(0.88, 1.12, n1); }
+	} else if (k == 4) { c = mix(mix(sand_a, sand_b, n1), gras * mix(0.88, 1.12, n1), smoothstep(-0.6, 0.6, wpos.y)); }   // unter dem Meeresspiegel Sand
 	else if (k == 7) { c = fels * mix(0.85, 1.1, n1); }
 	else if (k == 2) { c = mix(sand_a, sand_b, 0.5) * mix(0.92, 1.08, n2); }
 	else {
