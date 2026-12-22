@@ -59,6 +59,7 @@ void fragment() {
 		c = mix(vec3(1.0), c.rgb, 0.85);
 		ALBEDO = vec3(0.0);
 		EMISSION = c * 0.9;
-		ALPHA = smoothstep(0.0, 0.2, u) * smoothstep(1.0, 0.8, u) * smoothstep(0.0, 0.18, UV.x) * smoothstep(1.0, 0.82, UV.x) * 0.3 * (1.0 - nacht);
+		SPECULAR = 0.0;
+		ALPHA = smoothstep(0.0, 0.2, u) * smoothstep(1.0, 0.8, u) * smoothstep(0.08, 0.35, UV.x) * smoothstep(0.92, 0.65, UV.x) * 0.24 * (1.0 - nacht);
 	}
 }
