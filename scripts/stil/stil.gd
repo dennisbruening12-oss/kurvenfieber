@@ -23,6 +23,8 @@ const PAL := {
 	},
 }
 
+const NAH := 110.0         # bis hierhin (Mitte der Kachel) die volle Form, danach die Fernfassung
+
 static var art := ""        # "kueste" / "stadt" der laufenden Strecke, "" = alter Look
 static var nacht := false
 static var _mats := {}
@@ -95,9 +97,31 @@ static func rausch() -> Texture2D:
 
 
 ## Viele Kopien mit eigener Farbe: [Transform3D, Color(Hausfarbe rgb, Akzent 0..1)]
-static func viele(parent: Node, mesh: Mesh, items: Array, mat_o: Material = null, schatten: bool = true, weit: float = 0.0) -> MultiMeshInstance3D:
+static func viele(parent: Node, mesh: Mesh, items: Array, mat_o: Material = null, schatten: bool = true, weit: float = 0.0) -> void:
 	if items.is_empty() or mesh == null or mesh.get_surface_count() == 0:
-		return null
+		return
+	var fern: Mesh = mesh.get_meta("fern") if mesh.has_meta("fern") else null
+	var mi := _multi(parent, mesh, items, mat_o)
+	if fern == null:
+		mi.visibility_range_end = weit
+		if not schatten:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return
+	# Nah: volle Form. Fern: vereinfacht. Schatten kommen immer von der vereinfachten Form.
+	mi.visibility_range_end = NAH
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mf := _multi(parent, fern, items, mat_o)
+	mf.visibility_range_begin = NAH
+	mf.visibility_range_end = weit
+	mf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if schatten:
+		var ms := _multi(parent, fern, items, mat_o)
+		ms.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	# gleiche Mitte, sonst gäbe es beim Wechsel eine Lücke
+	mf.custom_aabb = mi.multimesh.get_aabb()
+
+
+static func _multi(parent: Node, mesh: Mesh, items: Array, mat_o: Material) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -110,14 +134,11 @@ static func viele(parent: Node, mesh: Mesh, items: Array, mat_o: Material = null
 	mi.multimesh = mm
 	if mat_o != null:
 		mi.material_override = mat_o
-	if not schatten:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if weit > 0.0:
-		mi.visibility_range_end = weit
 	mi.add_to_group("dressing")
 	mi.add_to_group("stil")
 	parent.add_child(mi)
 	return mi
+
 
 
 # ---------- Himmel, Licht, Farbstimmung ----------

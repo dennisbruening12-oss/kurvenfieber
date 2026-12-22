@@ -22,6 +22,27 @@ var m := Transform3D.IDENTITY    # aktuelle Lage für alle folgenden Formen
 var kind := MATT
 var par := 0.0
 var col := Color.WHITE
+## Vereinfachte Fassung für die Ferne und für Schatten: entsteht beim Bauen automatisch mit (kleine Teile fehlen,
+## Rundungen gröber, keine Fasen). null = dies ist selbst die Fernfassung.
+var fern: StilMesh = null
+var nur_fein := false     # folgende Formen nur in der Nahfassung
+var _tiefe := 0
+
+
+func _init(ist_fern: bool = false) -> void:
+	if not ist_fern:
+		fern = StilMesh.new(true)
+
+
+## Fernfassung vorbereiten; liefert null, wenn sie diese Form nicht bekommt
+func _f() -> StilMesh:
+	if fern == null or nur_fein or _tiefe > 0:
+		return null
+	fern.m = m
+	fern.col = col
+	fern.kind = kind
+	fern.par = par
+	return fern
 
 
 func set_col(cc: Color, k: float = MATT, p: float = 0.0) -> StilMesh:
@@ -41,6 +62,9 @@ func _pt(p: Vector3, nn: Vector3, u: Vector2) -> void:
 
 ## Dreieck mit Ecknormalen; Umlaufsinn wird selbst passend zur Normalen gewählt
 func tri(a: Vector3, b: Vector3, d: Vector3, na: Vector3, nb: Vector3, nd: Vector3, ua := Vector2.ZERO, ub := Vector2.ZERO, ud := Vector2.ZERO) -> void:
+	var f := _f()
+	if f != null:
+		f.tri(a, b, d, na, nb, nd, ua, ub, ud)
 	var g := (b - a).cross(d - a)
 	if g.dot(na + nb + nd) > 0.0:
 		_pt(a, na, ua)
@@ -65,6 +89,15 @@ func quad_n(a: Vector3, b: Vector3, d: Vector3, e: Vector3, na: Vector3, nb: Vec
 
 ## Quader, p = Mitte. bev > 0: gefaste Kanten (nimmt den Klotz-Look, Kanten fangen Licht)
 func box(p: Vector3, s: Vector3, bev: float = 0.0, bottom: bool = false) -> void:
+	var f := _f()
+	if f != null and (s.x + s.y + s.z - maxf(s.x, maxf(s.y, s.z)) - minf(s.x, minf(s.y, s.z))) > 0.21:
+		f.box(p, s, 0.0, bottom)
+	_tiefe += 1
+	_box(p, s, bev, bottom)
+	_tiefe -= 1
+
+
+func _box(p: Vector3, s: Vector3, bev: float = 0.0, bottom: bool = false) -> void:
 	var h := s * 0.5
 	var b := minf(bev, minf(h.x, minf(h.y, h.z)) * 0.9)
 	for ax in 3:
@@ -115,6 +148,15 @@ func box(p: Vector3, s: Vector3, bev: float = 0.0, bottom: bool = false) -> void
 
 ## Kegelstumpf/Zylinder von a nach b
 func tube(a: Vector3, b: Vector3, r0: float, r1: float, seg: int = 10, caps: bool = true) -> void:
+	var f := _f()
+	if f != null and maxf(r0, r1) > 0.055:
+		f.tube(a, b, r0, r1, clampi(seg / 2, 3, 7), caps and maxf(r0, r1) > 0.25)
+	_tiefe += 1
+	_tube(a, b, r0, r1, seg, caps)
+	_tiefe -= 1
+
+
+func _tube(a: Vector3, b: Vector3, r0: float, r1: float, seg: int = 10, caps: bool = true) -> void:
 	var d := (b - a)
 	var len := d.length()
 	if len < 1e-5:
@@ -142,6 +184,15 @@ func tube(a: Vector3, b: Vector3, r0: float, r1: float, seg: int = 10, caps: boo
 
 ## Rotationskörper um Y. prof = [Vector2(Radius, Höhe)] von unten nach oben
 func lathe(o: Vector3, prof: Array, seg: int = 14) -> void:
+	var f := _f()
+	if f != null and _breit(prof) > 0.12:
+		f.lathe(o, prof, clampi(seg / 2, 5, 9))
+	_tiefe += 1
+	_lathe(o, prof, seg)
+	_tiefe -= 1
+
+
+func _lathe(o: Vector3, prof: Array, seg: int = 14) -> void:
 	for k in prof.size() - 1:
 		var p0: Vector2 = prof[k]
 		var p1: Vector2 = prof[k + 1]
@@ -162,8 +213,24 @@ func lathe(o: Vector3, prof: Array, seg: int = 14) -> void:
 				quad_n(o + e0 * p0.x + Vector3.UP * p0.y, o + e1 * p0.x + Vector3.UP * p0.y, o + e1 * p1.x + Vector3.UP * p1.y, o + e0 * p1.x + Vector3.UP * p1.y, n0, n1, n1, n0)
 
 
+func _breit(prof: Array) -> float:
+	var b := 0.0
+	for q: Vector2 in prof:
+		b = maxf(b, q.x)
+	return b
+
+
 ## Ellipsoid, optional mit Beule-Funktion (Vector3 -> float) für runde Felsen und Büsche
 func ball(o: Vector3, r: Vector3, seg: int = 12, rings: int = 8, bump: Callable = Callable()) -> void:
+	var f := _f()
+	if f != null and maxf(r.x, maxf(r.y, r.z)) > 0.17:
+		f.ball(o, r, clampi(seg / 2, 5, 12), clampi(rings / 2, 3, 7), bump)
+	_tiefe += 1
+	_ball(o, r, seg, rings, bump)
+	_tiefe -= 1
+
+
+func _ball(o: Vector3, r: Vector3, seg: int = 12, rings: int = 8, bump: Callable = Callable()) -> void:
 	var pts: Array = []
 	for j in rings + 1:
 		var row: Array[Vector3] = []
@@ -251,6 +318,11 @@ func done(mat: Material = null) -> ArrayMesh:
 	arr[Mesh.ARRAY_COLOR] = c
 	arr[Mesh.ARRAY_TEX_UV] = uv
 	arr[Mesh.ARRAY_TEX_UV2] = uv2
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var st := SurfaceTool.new()
+	st.create_from_arrays(arr)
+	st.index()
+	am = st.commit()
 	am.surface_set_material(0, mat if mat != null else Stil.mat())
+	if fern != null and fern.v.size() * 5 < v.size() * 4 and not fern.v.is_empty():
+		am.set_meta("fern", fern.done(mat))
 	return am

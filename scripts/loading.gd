@@ -34,6 +34,12 @@ func _build(title: String, sub: String, track_id: String) -> void:
 	bg.color = Color(0.03, 0.05, 0.06)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	if not StilLaden.pfade(track_id).is_empty():
+		# 22.12.: neuer Look mit Kamerafahrt über Streckenbilder
+		var sl := StilLaden.make(bg, title, sub, track_id)
+		bar_bg = sl.linie_bg
+		bar = sl.linie
+		return
 	var p := ""
 	var cands := ["res://assets/ui/loading.png"]
 	if track_id != "":
@@ -101,5 +107,5 @@ func finish() -> void:
 	bar.size.x = bar_bg.size.x
 	var tw := create_tween()
 	tw.tween_interval(0.15)
-	tw.tween_property(bg, "modulate:a", 0.0, 0.45)
+	tw.tween_property(bg, "modulate:a", 0.0, 0.45 if pic != null else 0.9).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(queue_free)

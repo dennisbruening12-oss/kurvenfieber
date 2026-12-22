@@ -57,6 +57,11 @@ static func palme(v: int) -> ArrayMesh:
 				rip.append(kopf + dir * len * (t * (1.0 - 0.18 * t)) + Vector3.UP * (hoch * 2.2 * t - (2.1 + hoch) * t * t * 1.05))
 			# Mittelrippe + einzelne Fiedern
 			var gr := Color("3f9e3f").lerp(Color("8ccf45"), r.randf() * 0.7)
+			var br := [0.1, 0.5, 0.9, 1.05, 1.0, 0.75, 0.45, 0.05]
+			b.fern.m = b.m
+			b.fern.set_col(gr, L)
+			b.fern.blatt(rip, br, side, 0.35)      # aus der Ferne: ein Blatt statt einzelner Fiedern
+			b.nur_fein = true
 			for q in 7:
 				for sub in 2:
 					var t := (q + sub * 0.5) / 7.0
@@ -74,6 +79,7 @@ static func palme(v: int) -> ArrayMesh:
 			b.set_col(Color("a9c45a"), L)
 			for q in 7:
 				b.tube(rip[q], rip[q + 1], 0.045, 0.03, 4, false)
+			b.nur_fein = false
 	)
 
 

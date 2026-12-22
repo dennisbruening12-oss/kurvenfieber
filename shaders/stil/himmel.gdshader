@@ -20,10 +20,11 @@ float turm(vec2 q, out float licht) {
 		vec2 g = vec2(q.x * sc, 0.0);
 		float id = floor(g.x);
 		for (int k = -1; k <= 1; k++) {
-			float c = id + float(k);
+			float cc = id + float(k);
+			float c = mod(cc, 3.0 * sc);      // rundum nahtlos: q.x läuft über 3 Einheiten
 			float an = h2(vec2(c, 3.7 + float(o) * 11.0));
 			if (an > menge + 0.12) continue;
-			float cx = (c + 0.5 + (h2(vec2(c, 9.1)) - 0.5) * 0.5) / sc;
+			float cx = (cc + 0.5 + (h2(vec2(c, 9.1)) - 0.5) * 0.5) / sc;
 			float by = o == 0 ? 0.075 + 0.06 * h2(vec2(c, 5.0)) : 0.03 + 0.05 * h2(vec2(c, 6.0));
 			float w = (0.075 + 0.07 * h2(vec2(c, 2.0))) * (o == 0 ? 1.0 : 0.6);
 			for (int b = 0; b < 7; b++) {
@@ -67,7 +68,7 @@ void sky() {
 	} else if (!AT_CUBEMAP_PASS) {
 		c += LIGHT0_COLOR * (smoothstep(0.9993, 0.9996, sd) * 6.0 + pow(sd, 180.0) * 0.6 + pow(sd, 14.0) * 0.12);
 	}
-	if (h > -0.02) {
+	if (h > -0.02 && !AT_CUBEMAP_PASS) {
 		float az = atan(d.z, d.x) / 6.2831 + 0.5 + TIME * 0.00035;
 		float l;
 		float w = turm(vec2(az * 3.0, h * 0.75), l);

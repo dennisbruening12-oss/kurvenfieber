@@ -4,6 +4,7 @@ extends RefCounted
 ## Tiere und Zuschauer (Küste) bzw. Neonstraßen, Skyline und Lichterbögen (Innenstadt).
 ## Wird von Dressing statt der Bausatz-Ausstattung aufgerufen. Fahrlogik bleibt unverändert.
 
+const KACHEL := 72.0
 const GEH := {"kueste": 2.4, "stadt": 3.0}   # Gehweg zwischen Streckenwand und Hausfront (m)
 
 var D: Dressing
@@ -57,8 +58,8 @@ func _run() -> void:
 
 # ---------- Helfer ----------
 func put(key: String, mesh: Mesh, xf: Transform3D, cu: Color = Color(0, 0, 0, 0), mat: Material = null, schatten := true, weit := 0.0) -> void:
-	# in 200-m-Kacheln, damit nur Sichtbares gezeichnet wird
-	var kk := "%s|%d|%d" % [key, floori(xf.origin.x / 200.0), floori(xf.origin.z / 200.0)] if mat == null else key
+	# in Kacheln, damit nur Sichtbares gezeichnet wird
+	var kk := "%s|%d|%d" % [key, floori(xf.origin.x / KACHEL), floori(xf.origin.z / KACHEL)]
 	if not sets.has(kk):
 		sets[kk] = [mesh, [], mat, schatten, weit]
 	sets[kk][1].append([xf, cu])
@@ -554,6 +555,7 @@ func _bucht() -> void:
 			if D.road_dist(p) > 45.0 and d > best:
 				best = d
 				mitte = p
+	print("STIL Leuchtturm bei ", mitte)
 	for k in 26:
 		var a := k * 2.4
 		var r := sqrt(k / 26.0) * 15.0

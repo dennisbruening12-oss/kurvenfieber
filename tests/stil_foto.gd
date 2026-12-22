@@ -17,7 +17,7 @@ func _ready() -> void:
 	if OS.get_environment("GUT") == "":
 		# schnelle Vorschau: teure Bildeffekte aus (Software-Rendering)
 		for k in {"shadows": 1, "ssao": false, "ssr": false, "fog": false, "gi": false, "aa": "aus"}:
-			Game.gfx[k] = {"shadows": 1, "ssao": false, "ssr": false, "fog": false, "gi": false, "aa": "aus"}[k]
+			Game.gfx[k] = {"shadows": 1, "ssao": false, "ssr": false, "fog": false, "gi": false, "aa": OS.get_environment("AA") if OS.get_environment("AA") != "" else "aus"}[k]
 		Game.apply_video()
 	var t0 := Time.get_ticks_msec()
 	race = load("res://scenes/race.tscn").instantiate()
@@ -39,6 +39,9 @@ func _ready() -> void:
 	cam.fov = 70
 	add_child(cam)
 	cam.current = true
+	for k in race.karts:
+		for l in k.node.find_children("*", "Label3D", true, false):
+			l.visible = false
 	for n in race.find_children("*", "CanvasLayer", true, false):
 		n.visible = false
 	for f in fotos.split(";", false):
@@ -69,5 +72,5 @@ func _ready() -> void:
 		for w in (4 if OS.get_environment("GUT") == "" else 10):
 			await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg(ziel + "_" + nm + ".jpg", 0.92)
-		print("FOTO ", nm, " ", Time.get_ticks_msec() - t0)
+		print("FOTO ", nm, " ", Time.get_ticks_msec() - t0, " Dreiecke ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), " Aufrufe ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 	get_tree().quit()

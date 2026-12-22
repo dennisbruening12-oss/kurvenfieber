@@ -35,7 +35,7 @@ void fragment() {
 	float a = N(q * 0.035 + TIME * vec2(0.007, 0.004));
 	float b = N(q * 0.041 - TIME * vec2(0.005, 0.008) + 0.4);
 	float netz = smoothstep(0.035, 0.0, abs(a - b));
-	c = mix(c, flach * 1.05, netz * 0.4 * (1.0 - fern));
+	c = mix(c, flach * 1.05, netz * 0.24 * (1.0 - fern));
 	c = mix(c, schaum, s);
 	vec3 nm = mix(texture(normal_a, q * 0.022 + TIME * 0.009).rgb, texture(normal_a, q * 0.051 - TIME * 0.011).rgb, 0.5);
 	NORMAL_MAP = nm;
