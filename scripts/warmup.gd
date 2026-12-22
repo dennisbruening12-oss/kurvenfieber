@@ -76,8 +76,9 @@ func _ready() -> void:
 			if dir.ends_with("props/") and f.ends_with(".glb"):
 				continue   # Bausätze kommen über Props (siehe unten)
 			_queue.append(dir + f)
-	for f in _files("res://shaders/", ["gdshader"]):
-		_queue.append("res://shaders/" + f)
+	for dir in ["res://shaders/", "res://shaders/stil/"]:   # stil/: neuer stilisierter Look (22.12.)
+		for f in _files(dir, ["gdshader"]):
+			_queue.append(dir + f)
 	for f in _files("res://assets/textures/", ["png", "jpg", "webp"]):
 		_queue.append("res://assets/textures/" + f)
 	if ResourceLoader.exists(Scenery.ROCK_PATH):
