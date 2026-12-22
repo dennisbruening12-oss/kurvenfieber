@@ -5,6 +5,7 @@ render_mode cull_disabled, diffuse_lambert_wrap;
 uniform sampler2D noise_a : filter_linear_mipmap, repeat_enable;
 uniform float gelaende = 0.0;
 uniform float nacht = 0.0;
+uniform float sims = 1.0;        // wie sandig waagerechte Flächen sind (Klippensimse: wenig)
 uniform float hoehle = 0.0;      // Stollenwände: dunkler, violett, mit Goldadern
 uniform vec3 s0 : source_color = vec3(0.72, 0.27, 0.17);
 uniform vec3 s1 : source_color = vec3(0.90, 0.45, 0.22);
@@ -54,7 +55,7 @@ void fragment() {
 	sand = mix(sand, steppe * mix(0.88, 1.12, n3), gr * 0.7 * gelaende);
 	sand = mix(sand, oase * mix(0.85, 1.15, n3), smoothstep(0.35, 0.6, vm.g + (n2 - 0.5) * 0.4) * gelaende);
 	float flach = smoothstep(0.62, 0.86, nn.y + (n2 - 0.5) * 0.2);
-	vec3 c = mix(fels, sand, flach);
+	vec3 c = mix(fels, sand, flach * sims);
 	vec3 em = vec3(0.0);
 	if (hoehle > 0.5) {
 		c = mix(c, c * vec3(0.55, 0.42, 0.62), 0.8);

@@ -158,6 +158,7 @@ func _strecke() -> void:
 	_steppe()
 	_wildnis()
 	_tiere()
+	_angleichen.call_deferred(race)      # Rampen und Fallen entstehen erst nach der Kulisse
 	for key in leben:
 		var q: Array = leben[key]
 		var mi := Stil._multi(race, q[0], q[2], Teile.leben_mat(q[1]))
@@ -372,8 +373,9 @@ func _klippe_bauen(roh: Array, side: float) -> void:
 			return Vector3(c.x, y, c.y)
 		zeile.append(pt.call(0.0, float(q[2]) - 1.2))
 		for k in STUFEN:
-			var t0 := float(k) / STUFEN
-			var t1 := (k + 0.9) / STUFEN
+			# ungleich hohe Stufen, deren Kanten auf und ab wandern
+			var t0 := clampf((k + (0.0 if k == 0 else nz.get_noise_2d(u * 0.35, k * 53.0) * 1.1)) / STUFEN, 0.0, 1.0)
+			var t1 := clampf((k + 0.93 + (0.0 if k == STUFEN - 1 else nz.get_noise_2d(u * 0.35, (k + 1) * 53.0) * 1.1)) / STUFEN, t0 + 0.01, 1.0)
 			var sims := nz.get_noise_2d(u * 0.55 + k * 31.0, k * 17.0) * 1.5
 			var grund := t0 * o * 0.42 * clampf((hoch - 1.5) / 6.0, 0.0, 1.0) + (0.5 + pf * 0.75 + kamin + sims * 0.8) * stark * minf(1.0, o / 3.0) + 0.1 * nz.get_noise_2d(u * 6.0, k * 9.0)
 			# Schutt am Fuß tritt vor
@@ -435,7 +437,7 @@ func _netz(reihen: Array, von: int, bis: int) -> void:
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var mi := MeshInstance3D.new()
 	mi.mesh = am
-	mi.material_override = Teile.fels_mat()
+	mi.material_override = Teile.fels_mat("klippe")
 	mi.add_to_group("dressing")
 	race.add_child(mi)
 
@@ -632,11 +634,56 @@ func _mine() -> void:
 		if D.road_clear(q) > 3.0:
 			put("wkram8", Teile.kram(8), xf_n(q, h(q), -f), Color("c4553a"))
 			D.placed.append([q, 5.0])
+	_portalwangen(ids[0], -1.0)
+	_portalwangen(ids[-1], 1.0)
 	# Kristalle auch vor den Portalen
 	for s: float in [T.SS[ids[0]] - 5.0, T.SS[ids[0]] - 11.0, T.SS[ids[-1]] + 5.0, T.SS[ids[-1]] + 10.0]:
 		var i := T.idx_at(s)
 		for sd: float in [-1.0, 1.0]:
 			put("kristall%d" % (int(s) % 4), Teile.kristall(int(s) % 4), xf(T.P[i] + T.normal_at(i) * sd * 11.4, T.H[i] - 0.1, s, 0.9))
+
+
+## Felswangen neben dem Stollenmund: schließen die Lücke zwischen Portal, Gelände und Klippe
+func _portalwangen(i0: int, richtung: float) -> void:
+	var nz := FastNoiseLite.new()
+	nz.frequency = 0.11
+	for sd: float in [-1.0, 1.0]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(0)
+		var netz: Array = []
+		for k in 8:
+			var i := T.idx_at(fposmod(T.SS[i0] + richtung * (k * 1.8 - 2.0), T.L))
+			var z: Array[Vector3] = []
+			for q in 7:
+				var y := q * 1.9 - 1.6
+				var x := 13.6 + maxf(0.0, k - 1) * 0.35 + q * 0.12 + nz.get_noise_2d(k * 7.0 + sd * 40.0, q * 9.0) * 1.1
+				var c := T.P[i] + T.normal_at(i) * sd * x
+				z.append(Vector3(c.x, T.H[i] + y, c.y))
+			netz.append(z)
+		for k in 7:
+			for q in 6:
+				for v: Vector3 in [netz[k][q], netz[k + 1][q], netz[k][q + 1], netz[k][q + 1], netz[k + 1][q], netz[k + 1][q + 1]]:
+					st.add_vertex(v)
+		st.index()
+		st.generate_normals()
+		_flaeche(st.commit(), Teile.fels_mat("klippe"))
+
+
+## Was die Fahrlogik an Grundkörpern mitbringt (Dammseiten, Sprungschanze, Felsbrocken), bekommt den Fels der Schlucht
+static func _angleichen(race: Node3D) -> void:
+	for c: MeshInstance3D in race.find_children("*", "MeshInstance3D", true, false):
+		if c.is_in_group("stil") or c.mesh == null:
+			continue
+		var m: Material = c.material_override if c.material_override != null else (c.mesh.surface_get_material(0) if c.mesh.get_surface_count() > 0 else null)
+		if not m is StandardMaterial3D:
+			continue
+		var tex: Texture2D = (m as StandardMaterial3D).albedo_texture
+		var pfad := tex.resource_path if tex != null else ""
+		if c.is_in_group("skirts") or pfad.contains("rock") or (c.is_in_group("jump_ramp") and pfad.contains("concrete")):
+			c.material_override = Teile.fels_mat("klippe")
+		elif c.mesh is PlaneMesh and c.position.y < -40.0:
+			c.material_override = Teile.fels_mat("boden")
 
 
 func _flaeche(m: Mesh, mat: Material) -> MeshInstance3D:

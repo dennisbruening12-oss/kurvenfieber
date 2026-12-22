@@ -46,6 +46,7 @@ static func fels_mat(art := "") -> ShaderMaterial:
 		m.set_shader_parameter("nacht", 1.0 if Stil.nacht else 0.0)
 		m.set_shader_parameter("gelaende", 1.0 if art == "boden" else 0.0)
 		m.set_shader_parameter("hoehle", 1.0 if art == "hoehle" else 0.0)
+		m.set_shader_parameter("sims", 0.35 if art == "klippe" else 1.0)
 		_cache[key] = m
 	return _cache[key]
 
