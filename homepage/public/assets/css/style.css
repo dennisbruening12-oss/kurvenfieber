@@ -251,3 +251,29 @@ textarea { resize: vertical; }
 .gp-banner div:last-child { z-index: 1; display: flex; flex-direction: column; }
 .gp-banner small { font-weight: 700; letter-spacing: .06em; color: #ffffffe0; }
 .gp-banner strong { font-size: 40px; line-height: 1.05; color: #fff; text-shadow: 0 3px 8px #0006; }
+
+/* ---------- Twitch live ---------- */
+.live-badge { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; margin-right: 18px; padding: 6px 12px; border-radius: 99px; background: #9146ff; color: #fff; font-weight: 800; font-size: .85rem; letter-spacing: .5px; text-decoration: none; box-shadow: 0 0 18px #9146ff88; }
+.live-badge:hover { filter: brightness(1.12); color: #fff; }
+.live-banner { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; background: linear-gradient(90deg, #6a2bd9, #9146ff, #6a2bd9); color: #fff; text-decoration: none; text-align: center; }
+.live-banner:hover { filter: brightness(1.1); color: #fff; }
+.live-banner span:last-child { text-decoration: underline; }
+.live-badge[hidden], .live-banner[hidden] { display: none; }
+.live-dot { width: 10px; height: 10px; border-radius: 50%; background: #ff3b3b; box-shadow: 0 0 0 0 #ff3b3baa; animation: livepulse 1.4s infinite; flex: none; }
+@keyframes livepulse { 0% { box-shadow: 0 0 0 0 #ff3b3baa; } 70% { box-shadow: 0 0 0 9px #ff3b3b00; } 100% { box-shadow: 0 0 0 0 #ff3b3b00; } }
+.live-badge { white-space: nowrap; }
+@media (max-width: 860px) { .live-badge { display: none !important; } }
+.twitch-card { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; padding: 16px 20px; }
+.twitch-card label { margin: 0; min-width: 220px; }
+.twitch-card strong { width: 100%; }
+.plan-banner { display: flex; align-items: center; justify-content: center; gap: 10px 14px; flex-wrap: wrap; padding: 10px 16px; background: #1b1530; border-bottom: 1px solid #9146ff66; color: var(--text); text-decoration: none; text-align: center; }
+.plan-banner:hover { background: #241a42; color: var(--text); }
+.plan-banner strong { color: #c9a8ff; }
+.plan-banner [data-plan-info] { color: #d6d9e6; }
+.plan-cta { color: #c9a8ff; text-decoration: underline; white-space: nowrap; }
+.plan-banner[hidden] { display: none; }
+.stream-list { list-style: none; padding: 0; margin: 6px 0 0; width: 100%; }
+.stream-list li { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--line); }
+.stream-form { padding: 0; width: 100%; }
+.stream-form label { min-width: 160px; }
+.stream-form label:nth-of-type(4) { flex: 1; min-width: 260px; }

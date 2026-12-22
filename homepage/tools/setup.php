@@ -174,6 +174,16 @@ if ($cmd === 'tabellen') {
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
             FOREIGN KEY (avoid_id) REFERENCES users(id) ON DELETE CASCADE
         )$tail",
+        "CREATE TABLE IF NOT EXISTS streams (
+            id $id,
+            start_at DATETIME NOT NULL,
+            title VARCHAR(120) NOT NULL,
+            info VARCHAR(500) NOT NULL DEFAULT ''
+        )$tail",
+        "CREATE TABLE IF NOT EXISTS settings (
+            k VARCHAR(40) NOT NULL PRIMARY KEY,
+            v VARCHAR(255) NOT NULL DEFAULT ''
+        )$tail",
         "CREATE TABLE IF NOT EXISTS attempts (
             id $id,
             ip VARCHAR(45) NOT NULL,
