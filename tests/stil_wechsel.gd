@@ -3,7 +3,7 @@ extends Node
 ## godot --headless res://tests/stil_wechsel.tscn -- --autopilot --bots=1 --mode=single
 func _ready() -> void:
 	var fehler := 0
-	for tr: int in [7, 3, 0, 7]:
+	for tr: int in [7, 3, 2, 0, 7]:
 		Game.track_sel = tr
 		var race: Node = load("res://scenes/race.tscn").instantiate()
 		add_child(race)
@@ -17,7 +17,7 @@ func _ready() -> void:
 			var mat: ShaderMaterial = m.material_override if m.material_override != null else m.multimesh.mesh.surface_get_material(0)
 			if (mat.get_shader_parameter("nacht") > 0.5) != (Stil.art == "stadt"):
 				falsch += 1
-		var ok: bool = falsch == 0 and (stil > 0) == (tr in [3, 7])
+		var ok: bool = falsch == 0 and (stil > 0) == Stil.on() and (Stil.on() or not tr in [2, 3, 7])
 		print("WECHSEL Strecke ", race.T.title, " Stil-Teile ", stil, " falsches Material ", falsch, " ", "OK" if ok else "FEHLER")
 		fehler += 0 if ok else 1
 		race.queue_free()
