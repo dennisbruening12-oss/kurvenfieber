@@ -5,7 +5,7 @@ extends RefCounted
 ## Alles nutzt ein gemeinsames Material (shaders/stil/stil.gdshader), darum passt es zusammen.
 ## Vergleich mit dem alten Look: Umgebungsvariable KF_STIL=0.
 
-const STRECKEN := {"kueste": "kueste", "innenstadt": "stadt"}
+const STRECKEN := {"kueste": "kueste", "innenstadt": "stadt", "gipfelsturm": "gipfel"}
 
 ## Erfundene Marken aus Velaria (nichts Echtes)
 const MARKEN := ["VELA COLA", "NOVA", "FIEBER FM", "TURBOTTO", "LUNA BAR", "KAI & CO", "ORBIT", "ZITRO", "PIXELHAUS", "MOTORINO", "SOLÉA", "BOXENSTOPP"]
@@ -20,6 +20,11 @@ const PAL := {
 		"wand": ["5a4f8c", "3f5a94", "7a4a86", "2f6f8f", "8a4f6e", "4a4680", "35507a", "6a5aa8", "a35a78"],
 		"akzent": ["ff3f8e", "21d4fd", "ffb52e", "9b5cff", "2dffb3", "ff6a3d", "4f8dff", "fff2d8"],
 		"holz": "6a4a5a", "stein": "7d7aa6",
+	},
+	"gipfel": {
+		"wand": ["fff3df", "f6dcb8", "f3e9dc", "e9c9a0", "fbe6d2", "d9b28c", "f1d3c0", "ffffff"],
+		"akzent": ["d8352f", "1f7fc4", "ffb627", "2f9a68", "e8567c", "7a4fc0", "ff7a2f", "f7f3e8"],
+		"holz": "8a5634", "stein": "b4aec2",
 	},
 }
 
@@ -194,6 +199,8 @@ static func umgebung(env: Environment, sky: Sky, layout: Dictionary) -> void:
 	env.glow_intensity = 0.35 if not nacht else 0.75
 	env.glow_hdr_threshold = 1.3 if not nacht else 0.95
 	env.glow_bloom = 0.0 if not nacht else 0.04
+	if art == "gipfel":
+		KulisseGipfelsturm.umgebung(env, sm, layout)
 
 
 static func sonne(sun: DirectionalLight3D, layout: Dictionary) -> void:
@@ -230,6 +237,9 @@ static func strasse(hw: float, pit: bool) -> ShaderMaterial:
 		m.set_shader_parameter("linie_mitte", Color("ffb52e"))
 		m.set_shader_parameter("leucht", 0.5 if nacht else 0.0)
 		m.set_shader_parameter("wet", 0.55 if nacht else 0.0)   # spiegelt die Leuchtreklamen
+	elif art == "gipfel":
+		m.set_shader_parameter("belag", Color("6f7488"))
+		m.set_shader_parameter("belag2", Color("7f8498"))
 	else:
 		m.set_shader_parameter("belag", Color("85827f"))
 		m.set_shader_parameter("belag2", Color("94908b"))
@@ -237,6 +247,8 @@ static func strasse(hw: float, pit: bool) -> ShaderMaterial:
 
 
 static func boden() -> ShaderMaterial:
+	if art == "gipfel":
+		return KulisseGipfelsturm.mat("boden")
 	if not _mats.has("boden"):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/stil/boden.gdshader")
@@ -250,6 +262,8 @@ static func boden() -> ShaderMaterial:
 
 
 static func gelaende(meer: float) -> ShaderMaterial:
+	if art == "gipfel":
+		return KulisseGipfelsturm.mat("gelaende")
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/stil/gelaende.gdshader")
 	m.set_shader_parameter("noise_a", rausch())
@@ -278,6 +292,8 @@ static func wasser() -> ShaderMaterial:
 static func sockel() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color("e3b791") if art == "kueste" else Color("4f4a80")
+	if art == "gipfel":
+		m.albedo_color = Color("a39db8")
 	m.roughness = 0.9
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
@@ -303,6 +319,8 @@ static func kante(bt: String, k: int, n: int, u: float) -> Array:
 				if bt != "boxenmauer" and bt != "bande" and k == 3 or bt == "bande" and k == 5:
 					return [Color("21d4fd") if int(u / 24.0) % 2 == 0 else Color("ff3f8e"), StilMesh.NEON, 2.2]
 				return [Color("5a5590") if oben else Color("454078"), StilMesh.MATT, 0.0]
+	if art == "gipfel":
+		return KulisseGipfelsturm.kante(bt, k, n, u)
 	match bt:
 		"hecke":
 			return [Color("5cab42"), StilMesh.LAUB, 0.0]

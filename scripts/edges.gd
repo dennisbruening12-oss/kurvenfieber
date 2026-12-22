@@ -312,7 +312,7 @@ func _encode_kinds(mi: MeshInstance3D) -> void:
 	rock.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for c in race.get_children():
 		if c is GeometryInstance3D and c.is_in_group("skirts"):
-			c.material_override = rock
+			c.material_override = rock if Stil.art != "gipfel" else KulisseGipfelsturm.mat("gelaende")
 
 
 func _hide(group: String) -> void:

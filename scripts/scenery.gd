@@ -269,6 +269,9 @@ func _far_distance() -> void:
 
 func _heights() -> void:
 	_far_distance()
+	var gipfel := Stil.art == "gipfel"
+	if gipfel:
+		KulisseGipfelsturm.vorbereiten(T)
 	var cnt := nx * nz
 	hgt.resize(cnt)
 	mask.resize(cnt)
@@ -297,6 +300,8 @@ func _heights() -> void:
 				base = lerpf(base, avg_h, smoothstep(REACH - 45.0, REACH, d))
 			var ridge := noise.get_noise_2d(wx, wz) * 0.5 + 0.5
 			var mountain := (18.0 + ridge * ridge * 95.0 + minf(d, 400.0) * 0.12) * hm
+			if gipfel:
+				mountain = KulisseGipfelsturm.hoehe(wx, wz, d)
 			if terr > 0.0:
 				# Gesteinsstufen, aber ohne ganz flache Simse (die wirkten bei feinem Raster wie Scherben)
 				var stepped := floorf(mountain / terr) * terr + smoothstep(0.0, 1.0, fposmod(mountain, terr) / terr) * terr
@@ -312,7 +317,14 @@ func _heights() -> void:
 				mountain = maxf(mountain * 0.7, (14.0 + ridge * 8.0) * clampf(hm * 1.8, 0.45, 1.0))
 			var f := smoothstep(fz, fz + rp, d)
 			var in_tunnel := has and (fl & F_TUNNEL) != 0
-			if in_tunnel and d < 70.0:
+			if in_tunnel and gipfel:
+				f = 1.0
+				mountain = maxf(mountain, TUN_H + 10.0 + clampf(d - CORRIDOR, 0.0, 26.0) * 0.6 * KulisseGipfelsturm.tunnelberg(Vector2(wx, wz)))
+			elif gipfel:
+				f = maxf(f, KulisseGipfelsturm.tunnelberg(Vector2(wx, wz)) * smoothstep(CORRIDOR, 42.0, d))
+				if fl & F_FELS and d < 60.0:
+					f = lerpf(f, smoothstep(flat, flat + ramp, d), smoothstep(34.0, 60.0, d))
+			elif in_tunnel and d < 70.0:
 				f = 1.0
 				if city or hm < 0.45:
 					mountain = maxf(mountain, TUN_H + 2.5 + maxf(0.0, d - 30.0) * 0.2)
@@ -371,6 +383,8 @@ func _heights() -> void:
 				if parcels.get_noise_2d(wx, wz) > 0.35:
 					soil = maxf(soil, 0.85 * smoothstep(28.0, 40.0, d))
 			mask[k] = Color(paved, sand, soil, 0.0)
+	if gipfel:
+		KulisseGipfelsturm.glaetten(self)
 
 
 ## Geländehöhe an einer Weltposition (bilinear)
@@ -817,7 +831,7 @@ func _rock_face_mat() -> StandardMaterial3D:
 		_rf_mat.uv1_scale = Vector3(0.12, 0.12, 0.12)
 		_rf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		if Stil.on():
-			_rf_mat.albedo_color = Color("e0b48e") if Stil.art == "kueste" else Color("5a5590")
+			_rf_mat.albedo_color = Color("e0b48e") if Stil.art == "kueste" else (Color("9d97b4") if Stil.art == "gipfel" else Color("5a5590"))
 			return _rf_mat
 		var rt := _tex("rock")
 		_rf_mat.albedo_texture = rt if rt != null else Visuals._noise_tex("rockdetail", 0.08, 5, false, 0.0, Visuals._ramp(Color(0.55, 0.55, 0.55), Color(1.1, 1.1, 1.1)))

@@ -195,6 +195,10 @@ func _scaffold() -> void:
 
 func _tree() -> void:
 	var H := 10.5
+	if Stil.art == "gipfel":
+		_mesh(NaturGipfel.tanne(5), Vector3.ZERO, null)
+		_tree_trigger()
+		return
 	var tm: Mesh = Props.mesh("maple", "SM_Maple_Forest_01") if Engine.get_main_loop() != null else null
 	if tm != null:
 		var mi := _mesh(tm, Vector3.ZERO, null)
