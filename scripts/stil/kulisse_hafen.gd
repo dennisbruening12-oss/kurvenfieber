@@ -67,7 +67,7 @@ static func kai_abstand(p: Vector2) -> float:
 
 
 ## Wird von Scenery vor dem Bau des Geländenetzes aufgerufen
-static func gelaende(s: Scenery) -> void:
+static func hafen_gelaende(s: Scenery) -> void:
 	var poly := PackedVector2Array(WASSER)
 	for z in s.nz:
 		for x in s.nx:

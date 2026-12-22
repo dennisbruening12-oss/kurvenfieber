@@ -440,7 +440,7 @@ func _terrain_mesh() -> void:
 			if hgt[k] > cap:
 				hgt[k] = cap
 	if Stil.art == "hafen":
-		KulisseHafen.gelaende(self)   # Hafenbecken mit geraden Kaikanten
+		KulisseHafen.hafen_gelaende(self)   # Hafenbecken mit geraden Kaikanten
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var uvs := PackedVector2Array()
