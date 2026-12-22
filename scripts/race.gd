@@ -2715,6 +2715,12 @@ func ai_in(k: Kart, dt: float) -> Dictionary:
 				if float(j["w"]) < 2.0 * Track.HW and (k.route == null or k.route.is_pit):
 					k.lane = float(j["lat"])
 					k.lane_wide = true
+		# Gabelung mit fester Kante mitten auf der Hauptstrecke (layout "bot_spuren": von, bis, Querlage
+		# geradeaus, Querlage für den Abzweig): Bots halten rechtzeitig Abstand zur Kante
+		for q: Array in T.layout.get("bot_spuren", []):
+			if k.s > float(q[0]) and k.s < float(q[1]):
+				k.lane = float(q[2]) if k.route == null or k.route.is_pit else float(q[3])
+				k.lane_wide = true
 	if k.path.is_branch and not k.path.blocks.is_empty():
 		# Abkürzung mit Hindernissen: am nächsten Block vorbei auf die freie Seite
 		var ub: float = k.path.SS[k.ti]

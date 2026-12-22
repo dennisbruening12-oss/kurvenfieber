@@ -1093,9 +1093,17 @@ func _schilder() -> void:
 		[1452.0, [[0.0, 9.0, "START UND ZIEL", "VOLLGAS!", null, Color("d9483b")]]],
 	]
 	for q: Array in ze:
+		# Beide Füße müssen frei von jeder Fahrspur stehen (an Gabelungen rückt die Brücke zurück)
 		var i := T.idx_at(q[0])
 		var l := wand(T, i, -1.0) + 1.2
 		var r := wand(T, i, 1.0) + 1.2
+		for v in 20:
+			if minf(D.road_clear(T.P[i] - T.normal_at(i) * l), D.road_clear(T.P[i] + T.normal_at(i) * r)) > 0.6 and bnd(i, -1.0) == "leitplanke" and bnd(i, 1.0) == "leitplanke" and T.WR[i] > 5.0 and T.WL[i] > 5.0:
+				break
+			i = T.idx_at(T.SS[i] - 2.0)
+			l = wand(T, i, -1.0) + 1.2
+			r = wand(T, i, 1.0) + 1.2
+		print("STIL autobahn Schilderbrücke bei ", snappedf(T.SS[i], 0.1), " links ", snappedf(l, 0.1), " rechts ", snappedf(r, 0.1))
 		put("sbr%d" % int(q[0]), StilLand.schilderbruecke(str(int(q[0])), r, l, q[1]), xf_n(T.P[i], T.H[i], richt(i)))
 		for sg: float in [-1.0, 1.0]:
 			var p := T.P[i] + T.normal_at(i) * sg * (l if sg < 0 else r)
