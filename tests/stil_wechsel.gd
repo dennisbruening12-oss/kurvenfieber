@@ -3,7 +3,7 @@ extends Node
 ## godot --headless res://tests/stil_wechsel.tscn -- --autopilot --bots=1 --mode=single
 func _ready() -> void:
 	var fehler := 0
-	for tr: int in [7, 3, 2, 4, 9, 0, 7]:
+	for tr: int in [7, 3, 2, 4, 6, 9, 0, 7]:
 		Game.track_sel = tr
 		var race: Node = load("res://scenes/race.tscn").instantiate()
 		add_child(race)
