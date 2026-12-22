@@ -2,7 +2,7 @@ class_name KulisseAutobahn
 extends StilKulisse
 ## Autobahnkreuz im stilisierten Look: Hügelland aus bunten Feldern, Fluss unter Schrägseil- und Bogenbrücke,
 ## Eisenbahnviadukt, Windräder, Höfe, Baustelle, Sternentunnel und Rastplatz. Bauteile: stil_land.gd.
-## gelaende() formt das Gelände (Aufruf aus scenery.gd), _run() stellt alles auf.
+## gelaende() formt das Gelände (über stil()["formen"] aus scenery.gd), _strecke() stellt alles auf.
 
 const WASSER := -1.6
 const ZELLE := 60.0
@@ -21,7 +21,23 @@ static var f_nz := 0
 static var f_dat := PackedFloat32Array()
 static var f_tex: ImageTexture
 static var fluss := PackedVector3Array()      # x, z, halbe Breite
-static var _tafel_nr := 0
+
+
+static func stil() -> Dictionary:
+	return {
+		"pal": {
+			"wand": ["fff6e6", "ffe9c9", "fbd9b0", "f7c7a0", "ffffff", "f3e2b8", "e9efe0", "ffdcc4"],
+			"akzent": ["e23b36", "ffc52e", "f2709c", "fff6e6", "ff8a2b", "2a9fc4", "3aa655", "7b4fd0"],
+			"holz": "b27a4a", "stein": "eac9a0",
+		},
+		"geh": 2.4,
+		"formen": KulisseAutobahn.gelaende,
+		"boden_mat": KulisseAutobahn.boden_mat,
+		"lade": {
+			"tipps": ["Der Bergpfad umgeht den Sternentunnel. Er ist kürzer, aber nur eine Spur breit.", "In der Baustelle schwenkt ein Kran über die Strecke. Achte auf seinen Schatten.", "Im Gegenverkehr gilt: früh ausweichen. Camper und Laster bremsen nicht.", "Am Rastplatz führt eine zweite Spur an der Tankstelle vorbei."],
+			"farbe": ["1f4a2c", "ffc52e"],
+		},
+	}
 
 
 # =====================================================================
@@ -223,17 +239,10 @@ static func boden_mat() -> ShaderMaterial:
 # =====================================================================
 #                              AUFSTELLEN
 # =====================================================================
-func _run() -> void:
-	for g in ["buildings", "start_gantry", "bounds_leitplanke", "skirts", "bridge_pillars"]:
+func _strecke() -> void:
+	for g in ["skirts", "bridge_pillars"]:
 		D._hide(g)
-	for n in race.get_children():
-		if n.name == "Pit":
-			for c in n.get_children():
-				if c is MeshInstance3D and c.mesh is BoxMesh and (c.mesh as BoxMesh).size.y > 0.3:
-					c.visible = false
 	var t0 := Time.get_ticks_msec()
-	_start_tor()
-	_box()
 	_wasser()
 	_gabelungen()
 	_bruecken()
@@ -253,14 +262,9 @@ func _run() -> void:
 	_baeume()
 	_randstreifen()
 	_himmel()
-	var n := 0
-	for k in sets:
-		var q: Array = sets[k]
-		Stil.viele(race, q[0], q[1], q[2], q[3], q[4])
-		n += q[1].size()
 	for k in leb:
 		_leben_setzen(leb[k])
-	print("STIL autobahn Teile ", n, " Sorten ", sets.size(), " Leben ", leb.size(), " in ", Time.get_ticks_msec() - t0, " ms")
+	print("STIL autobahn Leben ", leb.size(), " in ", Time.get_ticks_msec() - t0, " ms")
 
 
 # ---------- Helfer ----------

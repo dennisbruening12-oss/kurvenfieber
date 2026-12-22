@@ -37,6 +37,8 @@ func _run() -> void:
 		# 22.12.: stilisierter Look mit eigenem Baukasten (scripts/stil)
 		_garage_reserve()
 		StilKulisse.build(self)
+		if OS.get_environment("SOLCHK") != "":
+			_solid_check()
 		if night and Visuals.level() >= 1:
 			_reflection_probes()
 		WarpFx.build(race, T, night)

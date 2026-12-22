@@ -620,6 +620,9 @@ func _ready() -> void:
 			difficulty = clampi(a.split("=")[1].to_int(), 0, 3)
 		elif a.begins_with("--weather="):
 			weather = a.split("=")[1]
+	# Modelle, Bausätze und Shader im Hintergrund vorbereiten (gegen Ruckler beim ersten Anzeigen)
+	if not Net.dedicated:
+		Warmup.start(get_tree())
 
 
 # ---------- Eingabe: Tastatur + Gamepad (Xbox, PS4/PS5 über SDL-Belegung) ----------

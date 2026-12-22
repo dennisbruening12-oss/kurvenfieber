@@ -5,7 +5,7 @@ extends RefCounted
 ## Wird von Dressing statt der Bausatz-Ausstattung aufgerufen. Fahrlogik bleibt unverändert.
 
 const KACHEL := 72.0
-const GEH := {"kueste": 2.4, "stadt": 3.0, "autobahn": 2.4}   # Gehweg zwischen Streckenwand und Hausfront (m)
+const GEH := {"kueste": 2.4, "stadt": 3.0}   # Gehweg zwischen Streckenwand und Hausfront (m)
 
 var D: Dressing
 var race: Node3D
@@ -18,13 +18,13 @@ var weg: StilMesh   # Gehwege (eigenes Material)
 
 
 static func build(d: Dressing) -> void:
-	var k: StilKulisse = KulisseAutobahn.new() if Stil.art == "autobahn" else StilKulisse.new()
+	var k: StilKulisse = Stil.skript.new() if Stil.skript != null else StilKulisse.new()
 	k.D = d
 	k.race = d.race
 	k.T = d.T
 	k.S = d.S
 	k.rng.seed = 2212
-	k.geh = GEH[Stil.art]
+	k.geh = Stil.info("geh", GEH.get(Stil.art, 2.4))
 	k.weg = StilMesh.new()
 	k._run()
 
@@ -39,10 +39,7 @@ func _run() -> void:
 					c.visible = false
 	_start_tor()
 	_box()
-	if Stil.art == "kueste":
-		_kueste()
-	else:
-		_stadt()
+	_strecke()
 	if not weg.v.is_empty():
 		var mi := MeshInstance3D.new()
 		mi.mesh = weg.done(Stil.boden())
@@ -54,6 +51,24 @@ func _run() -> void:
 		Stil.viele(race, q[0], q[1], q[2], q[3], q[4])
 		n += q[1].size()
 	print("STIL ", Stil.art, " Teile ", n, " Sorten ", sets.size())
+
+
+## Ausstattung der Strecke; eigene Strecken (kulisse_<id>.gd) überschreiben das
+func _strecke() -> void:
+	if Stil.art == "kueste":
+		_kueste()
+	else:
+		_stadt()
+
+
+## Farben und Einstellungen, siehe Stil.setup
+static func stil() -> Dictionary:
+	return {}
+
+
+## Farbe eines Bandenabschnitts wie Stil.kante, [] = Standard
+static func kante(_bt: String, _k: int, _n: int, _u: float) -> Array:
+	return []
 
 
 # ---------- Helfer ----------
@@ -199,14 +214,14 @@ func _hof(a: Vector2, b: Vector2, n: Vector2, y: float) -> void:
 		var g := StilMesh.new()
 		g.set_col(Color.WHITE, StilMesh.WAND)
 		g.box(Vector3(0, 0.9, 0.2), Vector3(1, 4.0, 0.4), 0.0)
-		g.set_col(Color("fff4e2") if Stil.art == "kueste" else Color("8c86b8"))
+		g.set_col(Stil.info("hof", Color("fff4e2") if not Stil.dunkel() else Color("8c86b8")))
 		g.box(Vector3(0, 2.95, 0.2), Vector3(1, 0.18, 0.6), 0.0, true)
 		_mesh[key] = g.done()
 	put(key, _mesh[key], xf_n(m, y, n, Vector3(L, 1, 1)), hausfarbe())
 	var k := 0.8
 	while k < L:
 		var q := a.lerp(b, k / L) + n * 0.3
-		put("busch%d" % (0 if Stil.art == "kueste" else 1), StilNatur.busch(0 if Stil.art == "kueste" else 1), xf(q, y + 2.6, rng.randf() * TAU, 0.75))
+		put("busch%d" % (0 if not Stil.dunkel() else 1), StilNatur.busch(0 if not Stil.dunkel() else 1), xf(q, y + 2.6, rng.randf() * TAU, 0.75))
 		k += 1.7
 
 
@@ -228,7 +243,7 @@ func _sh(v: int) -> Dictionary:
 # ---------- Start/Ziel-Tor ----------
 func _start_tor() -> void:
 	var b := StilMesh.new()
-	var stadt := Stil.art == "stadt"
+	var stadt := Stil.dunkel()
 	var W := 11.6
 	var rahmen := Color("fffaf0") if not stadt else Color("2f2b50")
 	for sx: float in [-1.0, 1.0]:
@@ -276,7 +291,7 @@ func _box() -> void:
 	if pit == null:
 		return
 	var b := StilMesh.new()
-	var stadt := Stil.art == "stadt"
+	var stadt := Stil.dunkel()
 	b.set_col(Color.WHITE, StilMesh.WAND)
 	b.box(Vector3(0, 2.1, 3.4), Vector3(9.4, 4.6, 6.6), 0.12)
 	b.set_col(Color("20243c"))
@@ -317,7 +332,7 @@ func _boxschild() -> void:
 	var f := Vector2(cos(T.TA[i]), sin(T.TA[i]))
 	var z := Vector3(f.x, 0, f.y)
 	var aussen := signf(Vector3.UP.cross(z).dot(Vector3(n.x, 0, n.y)))   # Außenseite im Bauteil: +x oder -x
-	var stadt := Stil.art == "stadt"
+	var stadt := Stil.dunkel()
 	var b := StilMesh.new()
 	b.set_col(Color("0e6f80") if not stadt else Color("2f2b50"))
 	b.lathe(Vector3.ZERO, [Vector2(0.32, 0), Vector2(0.32, 0.5), Vector2(0.14, 0.7), Vector2(0.12, 6.6), Vector2(0, 6.7)], 12)
@@ -352,7 +367,7 @@ func _tribuene(s: float, side: float, l: float, reihen: int) -> bool:
 	var key := "trib%d_%d" % [int(l), reihen]
 	if not _mesh.has(key):
 		var b := StilMesh.new()
-		var ho := Color("d99a62") if Stil.art != "stadt" else Color("4a4486")
+		var ho: Color = Stil.info("tribuene", Color("d99a62") if not Stil.dunkel() else Color("4a4486"))
 		for r in reihen:
 			b.set_col(ho.lightened(0.08 * (r % 2)))
 			b.box(Vector3(0, 0.3 + r * 0.32 - 1.5, r + 0.5), Vector3(l, 0.8 + r * 0.64 + 1.5, 1.0), 0.05)
@@ -572,11 +587,11 @@ func _bucht() -> void:
 	for t in 900:
 		var p := Vector2(rng.randf_range(-60, 520), rng.randf_range(-190, 240))
 		var h := _tief(p)
-		if h > -4.0 or D.road_dist(p) < 17.0 or not D._free(p, 8.0, 0.0):
+		if h > -8.4 or D.road_dist(p) < 17.0 or not D._free(p, 8.0, 0.0):
 			continue
 		var weit := D.road_dist(p) > 32.0
 		var v := 0 if weit and rng.randf() < 0.75 else 1 + rng.randi() % 2
-		put("boot%d" % v, StilNatur.boot(v), xf(p, 0, rng.randf() * TAU, rng.randf_range(1.0, 1.35)), Color(rng.randf(), 0.0, 1.0, rng.randf()), Stil.leben_mat(5))
+		put("boot%d" % v, StilNatur.boot(v), xf(p, Scenery.SEA_Y, rng.randf() * TAU, rng.randf_range(1.0, 1.35)), Color(rng.randf(), 0.0, 1.0, rng.randf()), Stil.leben_mat(5))
 		D.placed.append([p, 8.0])
 		n += 1
 		if n > 44:
@@ -585,12 +600,12 @@ func _bucht() -> void:
 	n = 0
 	for t in 300:
 		var p := Vector2(rng.randf_range(120, 480), rng.randf_range(-130, 140))
-		if _tief(p) > -7.0 or D.road_dist(p) < 24.0 or p.distance_to(mitte) < 26.0:
+		if _tief(p) > -9.5 or D.road_dist(p) < 24.0 or p.distance_to(mitte) < 26.0:
 			continue
 		var yaw := rng.randf() * TAU
 		var ph := rng.randf()
 		for q in 3:
-			put("delfin", StilNatur.delfin(), xf(p + Vector2(q * 1.8, q * 2.4), 0, yaw + q * 0.12, 1.25), Color(fposmod(ph + q * 0.035, 1.0), 9.0, 1.4, 0), Stil.leben_mat(4))
+			put("delfin", StilNatur.delfin(), xf(p + Vector2(q * 1.8, q * 2.4), Scenery.SEA_Y, yaw + q * 0.12, 1.25), Color(fposmod(ph + q * 0.035, 1.0), 9.0, 1.4, 0), Stil.leben_mat(4))
 		n += 1
 		if n > 7:
 			break
