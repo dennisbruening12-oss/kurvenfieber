@@ -34,6 +34,23 @@ static func has_kit(kit: String) -> bool:
 static func kit(k: String) -> Dictionary:
 	if _cache.has(k):
 		return _cache[k]
+	var out := build_kit(k)
+	_cache[k] = out
+	return out
+
+
+## Bausatz, den der Warmup im Hintergrund-Thread vorbereitet hat, übernehmen (gegen Ruckler beim ersten Laden)
+static func store(k: String, d: Dictionary) -> void:
+	if not _cache.has(k):
+		_cache[k] = d
+
+
+static func is_cached(k: String) -> bool:
+	return _cache.has(k)
+
+
+## Bausatz laden und aufbereiten, ohne Cache. Läuft auch in einem Hintergrund-Thread (Warmup).
+static func build_kit(k: String) -> Dictionary:
 	var out := {}
 	if has_kit(k):
 		var ps: PackedScene = load(KITS[k])
@@ -49,7 +66,6 @@ static func kit(k: String) -> Dictionary:
 						var mat := m.surface_get_material(si)
 						if mat is BaseMaterial3D:
 							(mat as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
-	_cache[k] = out
 	return out
 
 
