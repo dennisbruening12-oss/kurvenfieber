@@ -3729,6 +3729,7 @@ static func weather_layout(base: Dictionary, w: String) -> Dictionary:
 func build_world() -> void:
 	# Licht, Himmel, Spiegelungen pro Strecke (siehe visuals.gd)
 	env_layout = weather_layout(T.layout, weather)
+	Stil.setup(T.layout, env_layout)
 	Visuals.setup_environment(self, env_layout)
 
 	# Boden

@@ -212,6 +212,16 @@ func _debug_hide() -> void:
 
 ## Weiche Fahrbahnen und Randstreifen: echte Texturen statt Vertexfarbe
 func _surfaces() -> void:
+	if Stil.on():
+		for c in race.get_children():
+			if c is MeshInstance3D and (c.is_in_group("road_soft") or c.is_in_group("road_edge")):
+				_encode_kinds(c)
+				c.material_override = Stil.boden()
+			elif c is GeometryInstance3D and c.is_in_group("skirts"):
+				c.material_override = Stil.sockel()
+			elif c is GeometryInstance3D and c.is_in_group("kerbs"):
+				c.material_override = Stil.kerb()
+		return
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/ground_surf.gdshader")
 	var tex := {"cobble_tex": "cobble.jpg", "dirt_tex": "forest_floor.jpg", "gravel_tex": "gravel.png", "sand_tex": "sand.jpg", "grass_tex": "grass.png", "concrete_tex": "concrete.jpg"}
@@ -316,6 +326,9 @@ func _hide(group: String) -> void:
 const PROFILES := {
 	"hecke": [Vector2(0.0, -0.3), Vector2(0.05, 0.9), Vector2(0.2, 1.55), Vector2(0.6, 1.8), Vector2(1.0, 1.55), Vector2(1.15, 0.9), Vector2(1.2, -0.3)],
 	"mauer": [Vector2(0.0, -0.3), Vector2(0.0, 1.25), Vector2(-0.06, 1.25), Vector2(-0.06, 1.42), Vector2(0.56, 1.42), Vector2(0.56, 1.25), Vector2(0.5, 1.25), Vector2(0.5, -0.3)],
+	# Stil: niedrige Mauer mit Blumenkasten-Profil vor dem Gehweg
+	"gebaeude": [Vector2(0.0, -0.3), Vector2(0.0, 0.42), Vector2(-0.05, 0.42), Vector2(-0.05, 0.6), Vector2(0.0, 0.66), Vector2(0.36, 0.66), Vector2(0.41, 0.6), Vector2(0.41, 0.42), Vector2(0.36, 0.42), Vector2(0.36, -0.3)],
+	"leitplanke": [Vector2(-0.05, -0.2), Vector2(-0.05, 0.12), Vector2(0.06, 0.34), Vector2(0.1, 0.95), Vector2(0.4, 0.95), Vector2(0.46, 0.34), Vector2(0.6, 0.12), Vector2(0.6, -0.2)],
 	"boxenmauer": [Vector2(0.0, -0.3), Vector2(0.0, 1.2), Vector2(0.35, 1.2), Vector2(0.35, -0.3)],
 	"bande": [Vector2(-0.05, -0.2), Vector2(-0.05, 0.08), Vector2(0.08, 0.3), Vector2(0.16, 0.95), Vector2(0.44, 0.95), Vector2(0.52, 0.3), Vector2(0.65, 0.08), Vector2(0.65, -0.2)],
 }
@@ -338,7 +351,7 @@ func _side(pth: Track, side: float) -> void:
 		# Abzweig): dort hält einen die Physik nicht auf, also auch keine Wand zeigen
 		if not hid and not screen and w > 0.0 and bt != "boxenmauer" and _inside_other(pth, ii, side):
 			hid = true
-		var ok := i < last + 1 and w > 0.0 and not pth.GAP[ii] and not pth.TUNNEL[ii] and not pth.in_warp(ii) and bt in TYPES and not hid
+		var ok := i < last + 1 and w > 0.0 and not pth.GAP[ii] and not pth.TUNNEL[ii] and not pth.in_warp(ii) and (bt in TYPES or (Stil.on() and bt in ["gebaeude", "leitplanke"])) and not hid
 		if ok and bt == run_t:
 			run.append(ii)
 			continue
@@ -413,6 +426,8 @@ func _finish(pth: Track, side: float, bt: String, run: Array) -> void:
 	if run.size() < 2:
 		return
 	match bt:
+		"gebaeude", "leitplanke":
+			_extrude(pth, side, bt, run)
 		"hecke", "mauer", "boxenmauer", "bande":
 			_extrude(pth, side, bt, run)
 			if bt == "hecke":
@@ -420,7 +435,8 @@ func _finish(pth: Track, side: float, bt: String, run: Array) -> void:
 		"zaun", "feld", "strand":
 			_fence(pth, side, run, bt == "strand")
 		"fels":
-			_rocks(pth, side, run)
+			if not Stil.on():
+				_rocks(pth, side, run)
 
 
 func _wall_point(pth: Track, i: int, side: float) -> Array:
@@ -438,6 +454,7 @@ func _extrude(pth: Track, side: float, bt: String, run: Array) -> void:
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		tools[key] = [st, _mat(bt)]
 	var st: SurfaceTool = tools[key][0]
+	var stil := Stil.on()
 	# Profil-Länge für v-Koordinate
 	var vlen: Array[float] = [0.0]
 	for k in range(1, prof.size()):
@@ -497,14 +514,21 @@ func _extrude(pth: Track, side: float, bt: String, run: Array) -> void:
 			var col := Color.WHITE
 			if bt == "bande" and k >= 3 and k <= 5:
 				col = Color("c8281e") if stripe else Color("f2f2f2")
+			var sk: Array = Stil.kante(bt, k, prof.size() - 1, a[0][1]) if stil else []
 			# Dreiecke so orientieren, dass die Außenseite zur Fahrbahn zeigt (Richtung egal: beidseitiges Material)
 			for vv: Array in [v00, v10, v11, v00, v11, v01]:
-				st.set_color(col)
+				if stil:
+					st.set_color(sk[0])
+					st.set_uv2(Vector2(sk[1], sk[2]))
+				else:
+					st.set_color(col)
 				st.set_uv(Vector2(vv[1], vv[2]))
 				st.add_vertex(vv[0])
 
 
 func _mat(bt: String) -> Material:
+	if Stil.on():
+		return Stil.mat()
 	var m := StandardMaterial3D.new()
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.vertex_color_use_as_albedo = true
