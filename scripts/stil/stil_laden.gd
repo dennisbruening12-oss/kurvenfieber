@@ -6,7 +6,7 @@ extends Control
 const DAUER := 3.6      # Sekunden je Bild
 const BLENDE := 1.1
 const TIPPS := {
-	"kueste": ["Bei Flut führt die Strecke durchs Riff. Bei Ebbe liegt sie trocken.", "Der orangefarbene Sand am Strand bremst. Bleib auf der hellen Spur.", "Halte an den Klippen die Augen offen: In der Bucht springen Delfine."],
+	"kueste": ["Bei Flut führt die Strecke durchs Riff. Bei Ebbe liegt sie trocken.", "Wer eine Sekunde im Windschatten bleibt, bekommt einen kleinen Schub.", "Halte an den Klippen die Augen offen: In der Bucht springen Delfine."],
 	"innenstadt": ["Hinter den Neonschildern öffnet sich die Unterführung am Fluss.", "Das Parkhaus ist eine Abkürzung, aber eng.", "Wer eine Sekunde im Windschatten bleibt, bekommt einen kleinen Schub."],
 }
 const FARBE := {"kueste": ["0c4a5e", "ffcf4a"], "innenstadt": ["1a1045", "ff4f9a"]}
@@ -33,7 +33,7 @@ static func pfade(id: String) -> Array[String]:
 static func make(parent: Node, titel: String, sub: String, id: String) -> StilLaden:
 	var l := StilLaden.new()
 	parent.add_child(l)
-	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	l._bauen(titel, sub, id)
 	return l
 
@@ -48,7 +48,7 @@ func _bauen(titel: String, sub: String, id: String) -> void:
 		r.texture = load(p)
 		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		r.set_anchors_preset(Control.PRESET_FULL_RECT)
+		r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		r.modulate.a = 0.0 if not bilder.is_empty() else 1.0
 		add_child(r)
 		bilder.append(r)
@@ -56,7 +56,7 @@ func _bauen(titel: String, sub: String, id: String) -> void:
 	var g := Gradient.new()
 	g.set_color(0, Color(grund, 0.92))
 	g.set_color(1, Color(grund, 0.0))
-	g.add_point(0.45, Color(grund, 0.45))
+	g.add_point(0.45, Color(grund, 0.6))
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
 	gt.fill = GradientTexture2D.FILL_RADIAL
@@ -65,7 +65,7 @@ func _bauen(titel: String, sub: String, id: String) -> void:
 	var sch := TextureRect.new()
 	sch.texture = gt
 	sch.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	sch.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sch.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(sch)
 	var box := VBoxContainer.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
