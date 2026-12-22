@@ -25,6 +25,8 @@ func _ready() -> void:
 	print("GELADEN ", Time.get_ticks_msec() - t0, " ms")
 	await get_tree().process_frame
 	race.set_process(false)
+	if is_instance_valid(race.prime_node):   # Vorwärm-Teile vor der Kamera (im Spiel vom Ladebildschirm verdeckt)
+		race.prime_node.free()
 	race.set_physics_process(false)
 	if is_instance_valid(race.get("prime_node")):
 		race.prime_node.visible = false      # Vorwärm-Teile aus dem Laden

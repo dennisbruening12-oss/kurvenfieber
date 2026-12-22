@@ -449,7 +449,7 @@ func _wall_point(pth: Track, i: int, side: float) -> Array:
 
 
 func _extrude(pth: Track, side: float, bt: String, run: Array) -> void:
-	var prof: Array = PROFILES[bt]
+	var prof: Array = Stil.info("profil", {}).get(bt, PROFILES[bt]) if Stil.on() else PROFILES[bt]
 	var key := bt
 	if not tools.has(key):
 		var st := SurfaceTool.new()
