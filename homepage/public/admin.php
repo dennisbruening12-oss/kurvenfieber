@@ -80,6 +80,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect($back);
     }
 
+    if ($action === 'stream_add') {
+        $date = (string)($_POST['date'] ?? '');
+        $time = (string)($_POST['time'] ?? '');
+        $title = trim((string)($_POST['title'] ?? ''));
+        $info = trim((string)($_POST['info'] ?? ''));
+        $dt = DateTimeImmutable::createFromFormat('Y-m-d H:i', $date . ' ' . $time, new DateTimeZone(cfg('timezone', 'Europe/Berlin')));
+        if (!$dt || str_len($title) < 2 || str_len($title) > 120 || str_len($info) > 500) {
+            flash('error', 'Geplanter Stream: Datum, Uhrzeit und Titel (2 bis 120 Zeichen) ausfüllen, Hinweis höchstens 500 Zeichen.');
+        } else {
+            q('INSERT INTO streams (start_at, title, info) VALUES (?, ?, ?)', [$dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'), $title, $info]);
+            flash('ok', 'Stream am ' . $dt->format('d.m.Y') . ' um ' . $dt->format('H:i') . ' Uhr eingetragen. Er wird an dem Tag auf der Startseite angekündigt.');
+        }
+        redirect($back);
+    }
+
+    if ($action === 'stream_del') {
+        q('DELETE FROM streams WHERE id = ?', [(int)($_POST['id'] ?? 0)]);
+        flash('ok', 'Geplanter Stream gelöscht.');
+        redirect($back);
+    }
+
     if ($action === 'reset_pw') {
         $id = (int)($_POST['id'] ?? 0);
         $temp = substr(strtr(base64_encode(random_bytes(12)), '+/=', 'xyz'), 0, 14);
@@ -200,6 +221,32 @@ page_head('Verwaltung', 'admin');
       <button class="btn btn-small" type="submit">Speichern</button>
       <span class="small"><?= twitch_channel() === '' ? 'Kein Kanal eingetragen.' : ($twLive ? '🔴 Hinweis wird gerade angezeigt' : 'Hinweis gerade ausgeblendet') ?></span>
     </form>
+
+    <?php $streams = q('SELECT * FROM streams WHERE start_at >= ? ORDER BY start_at ASC LIMIT 20', [gmdate('Y-m-d H:i:s', time() - 4 * 3600)])->fetchAll(); ?>
+    <div class="card twitch-card">
+      <strong>Geplante Streams</strong>
+      <span class="small muted">Werden am jeweiligen Tag oben auf der Seite angekündigt (bis 4 Stunden nach Start). Sobald du live bist, erscheint stattdessen der Live-Hinweis.</span>
+      <?php if ($streams): ?>
+        <ul class="stream-list">
+          <?php foreach ($streams as $st): ?>
+            <li>
+              <b><?= e(de_time($st['start_at'])) ?></b>
+              <span><?= e($st['title']) ?><?= $st['info'] !== '' ? ' – <span class="muted">' . e($st['info']) . '</span>' : '' ?></span>
+              <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="stream_del"><input type="hidden" name="id" value="<?= (int)$st['id'] ?>"><button class="linklike small" type="submit">Löschen</button></form>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+      <form method="post" class="twitch-card stream-form">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="stream_add">
+        <label>Datum <input type="date" name="date" required value="<?= e((new DateTimeImmutable('now', new DateTimeZone(cfg('timezone', 'Europe/Berlin'))))->format('Y-m-d')) ?>"></label>
+        <label>Uhrzeit <input type="time" name="time" required value="21:15"></label>
+        <label>Titel <input name="title" maxlength="120" required placeholder="z. B. Erstes Kurvenfieber-Rennen"></label>
+        <label>Was passiert? <input name="info" maxlength="500" placeholder="z. B. Wir fahren den Hauptstadt-Cup und zeigen die neuen Strecken"></label>
+        <button class="btn btn-small" type="submit">Stream eintragen</button>
+      </form>
+    </div>
 
     <div class="tabs">
       <div>

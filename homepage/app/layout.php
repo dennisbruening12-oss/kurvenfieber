@@ -25,8 +25,8 @@ function page_head(string $title, string $bodyClass = ''): void
 <meta name="theme-color" content="#0b0d14">
 <link rel="icon" type="image/png" href="/assets/img/favicon.png">
 <link rel="apple-touch-icon" href="/assets/img/icon_256.png">
-<link rel="stylesheet" href="/assets/css/style.css?v=3">
-<script src="/assets/js/site.js?v=3" defer></script>
+<link rel="stylesheet" href="/assets/css/style.css?v=4">
+<script src="/assets/js/site.js?v=4" defer></script>
 </head>
 <body class="<?= e($bodyClass) ?>">
 <header class="topbar">
@@ -52,6 +52,7 @@ function page_head(string $title, string $bodyClass = ''): void
 <?php foreach (take_flashes() as [$type, $msg]): ?>
   <div class="flash flash-<?= e($type) ?>"><?= e($msg) ?></div>
 <?php endforeach; ?>
+<a class="plan-banner" href="#" target="_blank" rel="noopener" hidden data-plan-link><span class="plan-icon">📺</span><span><strong data-plan-head></strong> <span data-plan-info></span></span> <span class="plan-cta">Kanal ansehen →</span></a>
 <a class="live-banner" href="#" target="_blank" rel="noopener" hidden data-live-link><span class="live-dot"></span><strong>Wir sind gerade live auf Twitch!</strong> <span>Jetzt zuschauen →</span></a>
 <main>
 <?php

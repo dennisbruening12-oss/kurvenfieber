@@ -72,12 +72,24 @@ document.querySelectorAll('.gp-banner').forEach(function (el) {
 // Twitch-Live-Hinweis: fragt nur unsere eigene Seite, die einmal pro Minute bei Twitch nachsieht.
 (function () {
   var links = document.querySelectorAll('[data-live-link]');
+  var plan = document.querySelector('[data-plan-link]');
   if (!links.length || !window.fetch) { return; }
   function check() {
     fetch('/live.php', { credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (d) {
       links.forEach(function (a) {
         if (d.live && d.url) { a.href = d.url; a.hidden = false; } else { a.hidden = true; }
       });
+      if (plan) {
+        var p = d.plan;
+        if (p && !d.live && d.url) {
+          plan.href = d.url;
+          plan.querySelector('[data-plan-head]').textContent = (p.started ? 'Gleich live auf Twitch: ' : 'Heute um ' + p.time + ' Uhr live auf Twitch: ') + p.title;
+          plan.querySelector('[data-plan-info]').textContent = p.info || '';
+          plan.hidden = false;
+        } else {
+          plan.hidden = true;
+        }
+      }
     }).catch(function () {});
   }
   check();
