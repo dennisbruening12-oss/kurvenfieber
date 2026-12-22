@@ -8,10 +8,12 @@ func _ready() -> void:
 	var fotos := ""
 	var ziel := "/tmp/f"
 	var karts := false
+	var flut := false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--fotos="): fotos = a.substr(8)
 		if a.begins_with("--ziel="): ziel = a.substr(7)
 		if a == "--karts": karts = true
+		if a == "--flut": flut = true
 	if OS.get_environment("GUT") == "":
 		# schnelle Vorschau: teure Bildeffekte aus (Software-Rendering)
 		for k in {"shadows": 1, "ssao": false, "ssr": false, "fog": false, "gi": false, "aa": "aus"}:
@@ -25,6 +27,13 @@ func _ready() -> void:
 	race.set_process(false)
 	race.set_physics_process(false)
 	var T: Track = race.T
+	if flut:      # höchster Wasserstand
+		for r in T.water_regions.size():
+			var y: float = T.water_regions[r]["levels"].max()
+			T.set_water_level(r, y)
+			Scenery.set_water(race, r, y, 0.0)
+		for r in race.flood:
+			r["cur"] = r["target"]
 	var cam := Camera3D.new()
 	cam.far = 3000
 	cam.fov = 70

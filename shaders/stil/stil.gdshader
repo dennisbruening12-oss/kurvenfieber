@@ -81,7 +81,7 @@ void fragment() {
 	} else if (k == 3.0 || k == 7.0) {
 		if (k == 7.0) c = ak;
 		float fl = 1.0 - 0.12 * step(0.985, h11(floor(TIME * 12.0) + seed * 100.0));
-		emis = c * UV2.y * mix(0.35, 1.0, nacht) * fl;
+		emis = c * UV2.y * mix(0.35, 0.62, nacht) * fl;
 		c = mix(c, vec3(1.0), 0.25 * nacht);
 		rough = 0.4;
 	} else if (k == 4.0) {

@@ -328,7 +328,7 @@ const PROFILES := {
 	"mauer": [Vector2(0.0, -0.3), Vector2(0.0, 1.25), Vector2(-0.06, 1.25), Vector2(-0.06, 1.42), Vector2(0.56, 1.42), Vector2(0.56, 1.25), Vector2(0.5, 1.25), Vector2(0.5, -0.3)],
 	# Stil: niedrige Mauer mit Blumenkasten-Profil vor dem Gehweg
 	"gebaeude": [Vector2(0.0, -0.3), Vector2(0.0, 0.42), Vector2(-0.05, 0.42), Vector2(-0.05, 0.6), Vector2(0.0, 0.66), Vector2(0.36, 0.66), Vector2(0.41, 0.6), Vector2(0.41, 0.42), Vector2(0.36, 0.42), Vector2(0.36, -0.3)],
-	"leitplanke": [Vector2(-0.05, -0.2), Vector2(-0.05, 0.12), Vector2(0.06, 0.34), Vector2(0.1, 0.95), Vector2(0.4, 0.95), Vector2(0.46, 0.34), Vector2(0.6, 0.12), Vector2(0.6, -0.2)],
+	"leitplanke": [Vector2(-0.05, -0.2), Vector2(-0.05, 0.12), Vector2(0.06, 0.34), Vector2(0.08, 0.84), Vector2(0.08, 0.95), Vector2(0.4, 0.95), Vector2(0.46, 0.34), Vector2(0.6, 0.12), Vector2(0.6, -0.2)],
 	"boxenmauer": [Vector2(0.0, -0.3), Vector2(0.0, 1.2), Vector2(0.35, 1.2), Vector2(0.35, -0.3)],
 	"bande": [Vector2(-0.05, -0.2), Vector2(-0.05, 0.08), Vector2(0.08, 0.3), Vector2(0.16, 0.95), Vector2(0.44, 0.95), Vector2(0.52, 0.3), Vector2(0.65, 0.08), Vector2(0.65, -0.2)],
 }

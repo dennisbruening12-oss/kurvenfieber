@@ -612,9 +612,10 @@ static func ruine(v: int) -> ArrayMesh:
 			var seg2 := 14
 			for k in seg2:
 				var a := PI * (k + 0.5) / seg2
-				b.m = Transform3D(Basis(Vector3(0, 0, 1), a - PI * 0.5), Vector3(cos(a) * 10.6, 7.1 + sin(a) * 3.4, 0))
+				var lt := Vector2(3.4 * cos(a), 10.6 * sin(a))    # Tangente der Ellipse
+				b.m = Transform3D(Basis(Vector3(0, 0, 1), atan2(-lt.x, lt.y)), Vector3(cos(a) * 10.6, 7.1 + sin(a) * 3.4, 0))
 				b.set_col(st.darkened(0.06 if k % 2 == 0 else 0.0))
-				b.box(Vector3.ZERO, Vector3(2.35, 1.3, 4.6), 0.12, true)
+				b.box(Vector3.ZERO, Vector3(lt.length() * PI / seg2 * 1.06, 1.3, 4.6), 0.12, true)
 			b.m = Transform3D.IDENTITY
 			for k in 9:
 				b.set_col(Color("5fae6a"), L)

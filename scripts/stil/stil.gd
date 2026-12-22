@@ -75,6 +75,17 @@ static func leben_mat(a: int, unterwasser: bool = false) -> ShaderMaterial:
 	return _mats[key]
 
 
+## Wasserstand an Fische und Quallen melden (Gezeiten)
+static func pegel(n: Node, y: float, dauer: float) -> void:
+	for a: int in [2, 8]:
+		var m := leben_mat(a, true)
+		var alt = m.get_shader_parameter("pegel")
+		if dauer <= 0.0 or alt == null:
+			m.set_shader_parameter("pegel", y)
+		else:
+			n.create_tween().tween_property(m, "shader_parameter/pegel", y, dauer).set_trans(Tween.TRANS_SINE)
+
+
 static func _lin(a: Array[Color]) -> PackedColorArray:
 	return PackedColorArray(a)
 
@@ -140,9 +151,9 @@ static func umgebung(env: Environment, sky: Sky, layout: Dictionary) -> void:
 	env.tonemap_exposure = 0.92 if not nacht else 1.05
 	env.tonemap_white = 6.0
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("a9cdf5") if not (nacht or abend) else (Color("6f5fd0") if nacht else Color("b79ad6"))
-	env.ambient_light_energy = 0.75 if not nacht else 0.6
-	env.adjustment_saturation = 1.12
+	env.ambient_light_color = Color("a9cdf5") if not (nacht or abend) else (Color("8a86d6") if nacht else Color("b79ad6"))
+	env.ambient_light_energy = 0.75 if not nacht else 0.95
+	env.adjustment_saturation = 1.12 if not nacht else 1.0
 	env.adjustment_contrast = 1.03
 	env.ssao_intensity = 1.6
 	env.ssao_radius = 1.2
@@ -164,6 +175,8 @@ static func umgebung(env: Environment, sky: Sky, layout: Dictionary) -> void:
 static func sonne(sun: DirectionalLight3D, layout: Dictionary) -> void:
 	var regen: bool = layout.get("weather", "klar") == "regen"
 	var abend: bool = layout.get("time_of_day", "tag") == "abend"
+	sun.shadow_bias = 0.06
+	sun.shadow_normal_bias = 2.5
 	if nacht:
 		sun.rotation_degrees = Vector3(-38, 143, 0)     # Mondlicht
 		sun.light_color = Color("a98cff")
@@ -187,15 +200,15 @@ static func strasse(hw: float, pit: bool) -> ShaderMaterial:
 	m.set_shader_parameter("lanes", maxf(1.0, roundf(hw * 2.0 / 3.5)))
 	m.set_shader_parameter("markings", 0.0 if pit else 1.0)
 	if art == "stadt":
-		m.set_shader_parameter("belag", Color("3b3a58"))
-		m.set_shader_parameter("belag2", Color("47456a"))
+		m.set_shader_parameter("belag", Color("403f50"))
+		m.set_shader_parameter("belag2", Color("504e64"))
 		m.set_shader_parameter("linie", Color("dff6ff"))
 		m.set_shader_parameter("linie_mitte", Color("ffb52e"))
 		m.set_shader_parameter("leucht", 0.5 if nacht else 0.0)
 		m.set_shader_parameter("wet", 0.55 if nacht else 0.0)   # spiegelt die Leuchtreklamen
 	else:
-		m.set_shader_parameter("belag", Color("6f7388"))
-		m.set_shader_parameter("belag2", Color("7f8296"))
+		m.set_shader_parameter("belag", Color("85827f"))
+		m.set_shader_parameter("belag2", Color("94908b"))
 	return m
 
 
@@ -263,7 +276,7 @@ static func kante(bt: String, k: int, n: int, u: float) -> Array:
 			"hecke":
 				return [Color("3f9a6a"), StilMesh.LAUB, 0.0]
 			_:
-				if (bt == "gebaeude" and k == 3) or (bt != "gebaeude" and k == 3):
+				if bt != "boxenmauer" and bt != "bande" and k == 3 or bt == "bande" and k == 5:
 					return [Color("21d4fd") if int(u / 24.0) % 2 == 0 else Color("ff3f8e"), StilMesh.NEON, 2.2]
 				return [Color("5a5590") if oben else Color("454078"), StilMesh.MATT, 0.0]
 	match bt:

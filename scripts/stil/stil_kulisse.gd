@@ -303,6 +303,31 @@ func _box() -> void:
 		put("garage", m, xf_n(p, pit.H[i], n), hausfarbe())
 		D.placed.append([p + n * 3.4, 4.5])
 		u += 9.4
+	_boxschild()
+
+
+## Schild an der Einfahrt der Boxengasse, statt der schwebenden Schrift
+func _boxschild() -> void:
+	for l in race.find_children("*", "Label3D", false, false):
+		if str(l.text).contains("BOX") and l.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+			l.visible = false
+	var i := T.idx_at(fposmod(T.pit.s0 - 25.0, T.L))
+	var n := T.normal_at(i) * T.pit_side
+	var f := Vector2(cos(T.TA[i]), sin(T.TA[i]))
+	var z := Vector3(f.x, 0, f.y)
+	var aussen := signf(Vector3.UP.cross(z).dot(Vector3(n.x, 0, n.y)))   # Außenseite im Bauteil: +x oder -x
+	var stadt := Stil.art == "stadt"
+	var b := StilMesh.new()
+	b.set_col(Color("0e6f80") if not stadt else Color("2f2b50"))
+	b.lathe(Vector3.ZERO, [Vector2(0.32, 0), Vector2(0.32, 0.5), Vector2(0.14, 0.7), Vector2(0.12, 6.6), Vector2(0, 6.7)], 12)
+	b.tube(Vector3(0, 6.2, 0), Vector3(-aussen * 4.4, 6.2, 0), 0.08, 0.08, 8)
+	b.set_col(Color("fffaf0") if not stadt else Color("21d4fd"), StilMesh.MATT if not stadt else StilMesh.NEON, 2.0)
+	b.box(Vector3(-aussen * 2.7, 5.0, 0.02), Vector3(3.9, 1.7, 0.2), 0.12)
+	b.set_col(Color("f25f4c") if not stadt else Color("2a2450"))
+	b.box(Vector3(-aussen * 2.7, 5.0, 0.0), Vector3(3.65, 1.45, 0.26), 0.1)
+	b.set_col(Color("fffaf0"), StilMesh.NEON, 1.2 if not stadt else 2.2)
+	StilHaus.schrift(b, ("BOX >" if T.pit_side > 0.0 else "< BOX"), Vector3(-aussen * 2.7, 5.0, -0.17), 1.0)
+	put("boxschild", b.done(), xf_n(T.P[i] + n * (maxf(wand(T, i, T.pit_side), Track.HW + 1.0) + 0.95), T.H[i], f))
 
 
 func _fans(p: Vector2, y: float, n: Vector2, stufe := 0.0) -> void:

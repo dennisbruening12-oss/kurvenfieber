@@ -12,10 +12,12 @@ uniform vec3 beton : source_color = vec3(0.8, 0.78, 0.76);
 uniform vec3 gras : source_color = vec3(0.5, 0.75, 0.26);
 uniform vec3 fels : source_color = vec3(0.86, 0.68, 0.52);
 uniform float wet = 0.0; uniform float rain = 0.0;
-varying vec3 wpos; varying flat float kind;
-void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; kind = UV2.x; }
+varying vec3 wpos; varying vec3 wn; varying flat float kind;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; kind = UV2.x; wn = normalize(mat3(MODEL_MATRIX) * NORMAL); if (wn.y < 0.0) { wn = -wn; } NORMAL = wn; }
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void fragment() {
+	// Fahrbahnen sind je nach Bauart andersherum gewickelt: Licht immer von oben rechnen
+	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	int k = int(kind + 0.5);
 	vec2 q = wpos.xz;
 	float n1 = texture(noise_a, q * 0.02).r;
@@ -38,13 +40,13 @@ void fragment() {
 	} else if (k == 3 || k == 8) {
 		float rip = sin(q.x * 1.7 + q.y * 2.6 + n1 * 14.0) * 0.5 + 0.5;
 		c = mix(sand_a, sand_b, smoothstep(0.3, 0.8, n1) * 0.4 + rip * 0.12);
-		if (k == 8) c = mix(c, sand_b * 0.8, 0.45 + 0.35 * sin(length(fract(q * 0.09) - 0.5) * 26.0 - TIME * 0.8) * 0.5);
+		if (k == 8) c = mix(c, vec3(0.86, 0.47, 0.22), 0.42 + 0.3 * smoothstep(-0.3, 0.6, sin(length(fract(q * 0.09) - 0.5) * 26.0 - TIME * 1.2)));
 		// Reifenspuren im Sand
 		c *= 1.0 - 0.12 * (smoothstep(0.5, 0.2, abs(abs(UV.x) - 1.6)) + smoothstep(0.5, 0.2, abs(abs(UV.x) - 3.6)));
 		r = 0.95;
 	} else if (k == 4) { c = gras * mix(0.88, 1.12, n1); }
 	else if (k == 7) { c = fels * mix(0.85, 1.1, n1); }
-	else if (k == 2) { c = mix(sand_b, fels, 0.5) * mix(0.9, 1.1, n2); }
+	else if (k == 2) { c = mix(sand_a, sand_b, 0.5) * mix(0.92, 1.08, n2); }
 	else {
 		vec2 f = abs(fract(q * 0.33) - 0.5);
 		c = beton * mix(0.92, 1.06, n1) * mix(1.0, 0.8, smoothstep(0.47, 0.49, max(f.x, f.y)) * nah);

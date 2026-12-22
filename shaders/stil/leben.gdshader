@@ -5,6 +5,7 @@ render_mode cull_disabled, diffuse_lambert_wrap;
 uniform int art = 0;   // 1 Möwe, 2 Fisch, 3 Krabbe, 4 Delfin, 5 Boot, 6 Figur, 7 Ballon, 8 Qualle
 uniform float nacht = 0.0;
 uniform float unterwasser = 0.0;
+uniform float pegel = 100.0;   // Wasserstand: Fische und Quallen bleiben darunter
 uniform vec3 akzent[8] : source_color;
 varying flat vec4 inst;
 varying vec3 wpos;
@@ -70,6 +71,11 @@ void vertex() {
 		p.xz *= 1.0 + pu * 0.12 * step(0.0, p.y);
 		p.xz += vec2(sin(TIME * 1.5 + p.y * 2.0 + ph), cos(TIME * 1.3 + p.y * 2.3)) * 0.12 * step(p.y, 0.0) * -p.y;
 		p.y += pu * 0.25 + sin(TIME * 0.4 + ph) * 0.8;
+	}
+	if (unterwasser > 0.5) {
+		// bei Ebbe liegt das Riff trocken: Schwärme verschwinden, statt in der Luft zu schwimmen
+		float ob = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).y;
+		p *= smoothstep(ob + 0.4, ob + 1.6, pegel);
 	}
 	VERTEX = p;
 	NORMAL = nn;

@@ -1179,6 +1179,8 @@ static func set_water(race: Node, nr: int, y: float, dauer: float = 3.0) -> void
 	var mi: Node3D = nodes.get(nr)
 	if mi == null or not is_instance_valid(mi):
 		return
+	if Stil.on():
+		Stil.pegel(mi, y, dauer)
 	if dauer <= 0.0:
 		mi.position.y = y
 		return

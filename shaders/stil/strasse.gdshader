@@ -9,10 +9,12 @@ uniform vec3 linie_mitte : source_color = vec3(1.0, 0.8, 0.25);
 uniform float leucht = 0.0;       // Linien leuchten (Nacht)
 uniform float hw = 7.0; uniform float lanes = 4.0; uniform float markings = 1.0;
 uniform float wet = 0.0; uniform float rain = 0.0;
-varying vec3 wpos;
-void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+varying vec3 wpos; varying vec3 wn;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize(mat3(MODEL_MATRIX) * NORMAL); if (wn.y < 0.0) { wn = -wn; } NORMAL = wn; }
 float band(float x, float c, float w, float aa) { return 1.0 - smoothstep(w * 0.5 - aa, w * 0.5 + aa, abs(x - c)); }
 void fragment() {
+	// Fahrbahnen sind je nach Bauart andersherum gewickelt: Licht immer von oben rechnen
+	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	float lat = UV.x; float s = UV.y; vec2 q = wpos.xz;
 	float aa = max(fwidth(lat), 0.01) * 0.75;
 	float n1 = texture(noise_a, q * 0.012).r;

@@ -30,7 +30,7 @@ void fragment() {
 	float nass = 1.0 - smoothstep(meer + 0.1, meer + 0.9 + (n2 - 0.5) * 0.8, wpos.y);
 	sand = mix(sand, sand_b * vec3(0.72, 0.66, 0.66), nass * 0.85);
 	// Fels: breite, warme Schichten mit weichen Kanten
-	float hh = wpos.y + (n2 - 0.5) * 5.0 + (n1 - 0.5) * 9.0;
+	float hh = wpos.y + (n2 - 0.5) * 1.2 + (n1 - 0.5) * 7.0;
 	float b1 = smoothstep(0.35, 0.65, sin(hh * 0.62) * 0.5 + 0.5);
 	float b2 = smoothstep(0.55, 0.8, sin(hh * 1.73 + 1.0) * 0.5 + 0.5);
 	vec3 fels = mix(fels_a, fels_b, b1 * 0.75);
