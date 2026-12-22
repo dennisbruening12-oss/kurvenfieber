@@ -299,6 +299,8 @@ func _encode_kinds(mi: MeshInstance3D) -> void:
 		arr[Mesh.ARRAY_TEX_UV2] = kinds
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	mi.mesh = am
+	if Stil.on():
+		return
 	# Dämme/Brückenseiten: Naturstein
 	var rock := StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/rock.png"):
