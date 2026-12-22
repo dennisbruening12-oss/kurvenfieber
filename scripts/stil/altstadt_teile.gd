@@ -1722,18 +1722,24 @@ static func baum(v: int) -> ArrayMesh:
 				var a := k * TAU / 5
 				b.tube(Vector3(0.4, 2.7, 0), Vector3(0.4 + cos(a) * 1.7, 4.9, sin(a) * 1.7), 0.2, 0.08, 6)
 			b.set_col(Color("8fbf4a"), L)
-			b.ball(Vector3(0.4, 5.3, 0), Vector3(2.5, 1.3, 2.5), 13, 7, beule.call(1))
-			for k in 58:
+			for k in 6:
+				var a := k * TAU / 5
+				var p := Vector3(0.4 + cos(a) * 1.35, 5.2 + sin(k * 2.3) * 0.25, sin(a) * 1.35) if k < 5 else Vector3(0.4, 6.0, 0)
+				b.set_col(Color("93bd52").lerp(Color("aed063"), r.randf()), L)
+				b.ball(p, Vector3(1.45, 1.05, 1.45), 12, 7, beule.call(k))
+			for k in 120:
 				var a := k * 2.4
-				var rr := 1.3 + 1.9 * sqrt(r.randf())
-				var o := Vector3(0.4 + cos(a) * rr, 5.5 - rr * 0.24, sin(a) * rr)
-				var len := r.randf_range(2.6, 4.6)
-				b.set_col(Color("8fbf4a").lerp(Color("bcd967"), r.randf()), L)
+				var rr := 1.7 + 1.25 * sqrt(r.randf())
+				var o := Vector3(0.4 + cos(a) * rr, 5.9 - rr * 0.3, sin(a) * rr)
+				var len := r.randf_range(1.8, 4.3)
+				b.set_col(Color("86b048").lerp(Color("b9d56c"), r.randf()), L)
 				var rip: Array = []
-				for q in 5:
-					var t := q / 4.0
-					rip.append(o + Vector3(cos(a) * 0.8 * sin(t * 1.5), -len * t, sin(a) * 0.8 * sin(t * 1.5)))
-				b.blatt(rip, [0.14, 0.2, 0.17, 0.12, 0.02], Vector3(-sin(a), 0, cos(a)), 0.2)
+				for q in 6:
+					var t := q / 5.0
+					rip.append(o + Vector3(cos(a) * 0.55 * sin(t * 1.6), -len * t, sin(a) * 0.55 * sin(t * 1.6)))
+				b.nur_fein = k % 3 == 0
+				b.blatt(rip, [0.1, 0.15, 0.09, 0.14, 0.08, 0.02], Vector3(-sin(a), 0, cos(a)), 0.2)
+			b.nur_fein = false
 			return
 		b.tube(Vector3(0, -0.4, 0), Vector3(0.1, 3.0, 0), 0.32, 0.22, 8)
 		for k in 4:
