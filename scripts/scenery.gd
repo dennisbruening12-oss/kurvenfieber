@@ -270,7 +270,7 @@ func _far_distance() -> void:
 
 
 func _heights() -> void:
-	var eigen := Stil.skript != null and Stil.skript.has_method("hoehe")      # eigene Landschaft der Strecke
+	var eigen := Stil.skript != null and Stil.skript.has_method("landschaft")      # eigene Landschaft der Strecke
 	_far_distance()
 	var gipfel := Stil.art == "gipfelsturm"
 	if gipfel:
@@ -374,7 +374,7 @@ func _heights() -> void:
 				if bname == "hafen":
 					sand *= 0.0
 			if eigen:
-				h = Stil.skript.call("hoehe", wx, wz, d, base)
+				h = Stil.skript.call("landschaft", wx, wz, d, base)
 			hgt[k] = h
 			# Bodenarten
 			var paved := 0.0

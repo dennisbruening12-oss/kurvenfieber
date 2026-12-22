@@ -50,7 +50,7 @@ static func _fluss_breite(x: float) -> float:
 
 
 ## Höhe eines Geländepunkts. d = Abstand zur Fahrbahnmitte, base = Fahrbahnhöhe dort (weiter weg Mittelwert)
-static func hoehe(wx: float, wz: float, d: float, base: float) -> float:
+static func landschaft(wx: float, wz: float, d: float, base: float) -> float:
 	if _n1 == null:
 		_n1 = FastNoiseLite.new()
 		_n1.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
