@@ -442,6 +442,8 @@ func _make_node(o: Obst) -> void:
 		root.add_child(_placeholder(o.kind))
 	root.add_to_group("obstacle_" + o.kind)
 	race.add_child(root)
+	if Stil.skript != null:
+		Stil.skript.call("hindernis", o.kind, root)
 	o.node = root
 	# Warnlicht an Bahnübergängen
 	if o.kind in ["zug", "tram", "bus"]:
@@ -557,6 +559,8 @@ func _make_trap_node(tr: Trap, org: Vector2) -> void:
 		root.add_child(tr.pivot)
 	root.add_to_group("trap_" + tr.kind)
 	race.add_child(root)
+	if Stil.skript != null:
+		Stil.skript.call("hindernis", tr.kind, root)
 	tr.node = root
 
 

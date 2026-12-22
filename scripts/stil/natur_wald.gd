@@ -458,6 +458,20 @@ static func fels(v: int) -> ArrayMesh:
 	)
 
 
+## Runder Brocken für das rollende Hindernis, Mitte im Ursprung
+static func kugelfels() -> ArrayMesh:
+	return _hol("kugelfels", func(b: StilMesh) -> void:
+		var nz := FastNoiseLite.new()
+		nz.seed = 5
+		nz.frequency = 0.8
+		b.set_col(Color("a39da6"))
+		b.ball(Vector3.ZERO, Vector3.ONE * 2.0, 15, 11, func(d: Vector3) -> float: return 1.0 + snappedf(nz.get_noise_3dv(d * 1.6), 0.12) * 0.4)
+		b.set_col(Color("7fae44"))
+		for q: Vector3 in [Vector3(0.6, 0.7, 0.3), Vector3(-0.8, 0.1, -0.5), Vector3(0.2, -0.8, 0.6)]:
+			b.ball(q.normalized() * 1.5, Vector3(0.8, 0.7, 0.75), 9, 6)
+	)
+
+
 ## 0 umgestürzter Stamm mit Moos und Pilzen, 1 Baumstumpf mit Axt, 2 Holzstapel, 3 Hochsitz, 4 Wegweiser
 static func holz(v: int) -> ArrayMesh:
 	return _hol("holz%d" % v, func(b: StilMesh) -> void:

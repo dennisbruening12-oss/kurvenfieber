@@ -33,8 +33,30 @@ static func stil() -> Dictionary:
 		"gelaende": {"meer": SEE_U, "gras_a": Color("4f9a3a"), "gras_b": Color("93c648"), "sand_a": Color("e8d2a4"), "sand_b": Color("c4a47a"),
 			"fels_a": Color("b3afb4"), "fels_b": Color("9a98a6"), "fels_c": Color("777990"), "waldboden": 0.75, "schicht": 0.45},
 		"sockel": Color("9a8f8a"),
-		"felswand": Color("a3a0aa"),
+		"felswand": Color("8f8d98"),
 	}
+
+
+## Umstürzender Baum und rollender Felsbrocken als stilisierte Formen
+static func hindernis(art: String, n: Node3D) -> void:
+	if n.get_child_count() == 0:
+		return
+	if art == "baum":
+		var pv: Node3D = n.get_child(0).get("pivot")
+		if pv != null and pv.get_child_count() > 0 and pv.get_child(0) is MeshInstance3D:
+			var mi: MeshInstance3D = pv.get_child(0)
+			mi.mesh = NaturWald.laub(2)
+			mi.material_override = null
+			mi.scale = Vector3.ONE * (10.5 / mi.mesh.get_aabb().end.y)
+	elif art == "felsbrocken":
+		for c in n.get_child(0).get_children():
+			if c is Node3D and not c is GPUParticles3D:
+				c.visible = false
+		var mi := MeshInstance3D.new()
+		mi.mesh = NaturWald.kugelfels()
+		mi.scale = Vector3.ONE * 0.88
+		mi.position = Vector3(0, 1.7, 0)
+		n.get_child(0).add_child(mi)
 
 
 ## Farben der Begrenzungen: grüne Hecken, Holzbanden mit orange-weißem Streifen
@@ -160,6 +182,18 @@ func _strecke() -> void:
 ## Prüflauf (SOLCHK=1): ragt eine Form oder ein fester Körper in Fahrhöhe in eine Fahrbahn?
 func _pruefe() -> void:
 	D._solid_check()
+	var vz := {}
+	for key: String in sets:
+		var mm: Mesh = sets[key][0]
+		if not vz.has(mm):
+			vz[mm] = [key, mm.surface_get_array_len(0), 0]
+		vz[mm][2] += (sets[key][1] as Array).size()
+	var vl: Array = vz.values()
+	vl.sort_custom(func(x: Array, y: Array) -> bool: return x[1] * x[2] > y[1] * y[2])
+	var su := 0
+	for q: Array in vl:
+		su += q[1]
+	print("ECKEN gesamt ", su, " teuerste ", vl.slice(0, 14))
 	var pj: Array = T.pit.nearest(T.P[0])
 	print("PIT Abstand am Start ", pj, " hw ", T.pit.hw, " Straße ", T.HW)
 	for key: String in sets:
@@ -331,25 +365,22 @@ func _wasser() -> void:
 # ---------- Starttor aus Baumstämmen ----------
 func _tor() -> void:
 	var b := StilMesh.new()
-	var W := 12.6
+	# Pfosten stehen genau auf der Boxenmauer, damit die Boxengasse frei bleibt
+	var W := 9.75
 	for sx: float in [-1.0, 1.0]:
 		for dz: float in [-0.75, 0.75]:
 			b.set_col(NaturWald.RINDE)
-			NaturWald._strang(b, [Vector3(sx * W, -1.0, dz), Vector3(sx * W, 0.6, dz), Vector3(sx * W, 9.6, dz)], [0.95, 0.62, 0.5], 14, 0.07)
+			NaturWald._strang(b, [Vector3(sx * W, -1.0, dz), Vector3(sx * W, 0.6, dz), Vector3(sx * W, 9.6, dz)], [0.44, 0.43, 0.4], 14, 0.07)
 			b.set_col(Color("f0c78a"))
 			b.lathe(Vector3(sx * W, 9.6, dz), [Vector2(0.5, 0), Vector2(0, 0.03)], 12)
 		b.set_col(Color("e8d2a0"))
 		for y: float in [6.6, 8.9]:
 			for dz: float in [-0.75, 0.75]:
 				for k in 3:
-					b.lathe(Vector3(sx * W, y + (k - 1) * 0.19 - 0.09, dz), [Vector2(0.55, 0), Vector2(0.66, 0.05), Vector2(0.66, 0.13), Vector2(0.55, 0.18)], 14)
-		b.set_col(Color("a8a4ac"))
-		for k in 7:
-			var a := k * TAU / 7
-			b.ball(Vector3(sx * W + cos(a) * 1.3, 0.1, sin(a) * 1.7), Vector3(0.6, 0.5, 0.55), 8, 5)
+					b.lathe(Vector3(sx * W, y + (k - 1) * 0.19 - 0.09, dz), [Vector2(0.42, 0), Vector2(0.54, 0.05), Vector2(0.54, 0.13), Vector2(0.42, 0.18)], 14)
 		b.set_col(Color("5fa83e"), StilMesh.LAUB)
 		for k in 6:
-			b.ball(Vector3(sx * (W + 0.3), 0.6 + k * 0.7, -1.3 + (k % 3) * 0.3), Vector3(0.55, 0.45, 0.35), 8, 5)
+			b.ball(Vector3(sx * (W + 0.12), 3.4 + k * 0.55, -1.1 + (k % 3) * 0.25), Vector3(0.4, 0.42, 0.32), 8, 5)
 	for y: float in [6.6, 8.9]:
 		b.set_col(NaturWald.RINDE.lightened(0.05))
 		NaturWald._strang(b, [Vector3(-W - 1.6, y, 0), Vector3(0, y + 0.1, 0), Vector3(W + 1.6, y, 0)], [0.46, 0.42, 0.46], 12, 0.05)
@@ -377,7 +408,7 @@ func _tor() -> void:
 		b.set_col(Color("f3ddb0"))
 	K.put("tor", b.done(), K.xf_n(T.P[0], T.H[0], _f(0)))
 	for sx: float in [-1.0, 1.0]:
-		tier("eule0", NaturWald.eule(0), T.P[0] + T.normal_at(0) * sx * 11.4, T.H[0] + 9.35, PI, 1.7, Color(rng.randf(), 0, 1, 0), leb(4))
+		tier("eule0", NaturWald.eule(0), T.P[0] + T.normal_at(0) * sx * 9.0, T.H[0] + 9.3, PI, 1.7, Color(rng.randf(), 0, 1, 0), leb(4))
 
 
 # ---------- Staumauer ----------
@@ -480,7 +511,7 @@ func _damm() -> void:
 	var bz := b.m.basis.z
 	if bz.dot(ne) < 0.0:
 		b.m.basis = Basis(-b.m.basis.x, b.m.basis.y, -bz)
-	StilHaus.schrift(b, "STAUSEE VELARIA", Vector3(0, 0, -0.1), 6.4)
+	StilHaus.schrift(b, "STAUSEE VELARIA", Vector3(0, 0, -0.1), 5.7)
 	b.m = Transform3D.IDENTITY
 	# Entnahmetürme im Oberen See
 	for u: float in [0.3, 0.7]:
@@ -712,7 +743,7 @@ func _schauplaetze() -> void:
 			K.put("holz3", NaturWald.holz(3), K.xf(p, h(p), rng.randf() * TAU))
 		D.placed.append([p, 2.8])
 	# Lichtstrahlen in Sonnenrichtung
-	if not Stil.nacht:
+	if not Stil.nacht and race.weather in ["tag", "klar"]:
 		var az := Basis.from_euler(Vector3(deg_to_rad(-46.0), deg_to_rad(-42.0), 0)).z
 		for q in 74:
 			var s := rng.randf_range(150, 655) if q < 46 else rng.randf_range(1600, 1890)
@@ -767,16 +798,16 @@ func _tunnel() -> void:
 		return
 	var fm := StandardMaterial3D.new()
 	fm.albedo_color = Color("d8c4c8")
-	fm.albedo_texture = Visuals._noise_tex("waldfels", 0.05, 4, false, 0.0, Visuals._ramp(Color(0.42, 0.38, 0.5), Color(1.15, 1.08, 1.0)))
+	fm.albedo_texture = Visuals._noise_tex("waldfels", 0.03, 3, false, 0.0, Visuals._ramp(Color(0.42, 0.38, 0.5), Color(1.15, 1.08, 1.0)))
 	fm.normal_enabled = true
-	fm.normal_texture = Visuals._noise_tex("waldfels_n", 0.05, 4, true, 14.0)
+	fm.normal_texture = Visuals._noise_tex("waldfels_n", 0.03, 3, true, 18.0)
 	fm.normal_scale = 1.4
 	fm.uv1_triplanar = true
 	fm.uv1_world_triplanar = true
-	fm.uv1_scale = Vector3(0.09, 0.09, 0.09)
+	fm.uv1_scale = Vector3(0.028, 0.028, 0.028)
 	fm.emission_enabled = true
-	fm.emission = Color("3d3560")
-	fm.emission_energy_multiplier = 0.35
+	fm.emission = Color("5a4658")
+	fm.emission_energy_multiplier = 0.45
 	fm.roughness = 0.9
 	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	fm.vertex_color_use_as_albedo = true
@@ -807,8 +838,8 @@ func _tunnel() -> void:
 			K.put("stuetze", _stuetze(), K.xf_n(T.P[i], T.H[i], _f(i)), Color(0, 0, 0, 0), null, false)
 			var w := OmniLight3D.new()
 			w.light_color = Color("ffb566")
-			w.light_energy = 4.0
-			w.omni_range = 16.0
+			w.light_energy = 7.0
+			w.omni_range = 20.0
 			w.position = Vector3(T.P[i].x, T.H[i] + 5.6, T.P[i].y)
 			w.add_to_group("dressing")
 			race.add_child(w)
@@ -1201,8 +1232,8 @@ func _hecken() -> void:
 				if D.road_clear(p) < 0.35:
 					continue
 				var v := 2 if t == T and s > 1590.0 and rng.randf() < 0.6 else rng.randi() % 2
-				var r := rng.randf_range(0.42, 0.62)
-				K.put("busch%d" % v, _busch(v), K.xf(p, t.H[i] + rng.randf_range(0.9, 1.35), rng.randf() * TAU, r), Color(0, 0, 0, 0), null, false, 190.0)
+				var r := rng.randf_range(0.4, 0.6)
+				K.put("busch%d" % v, _busch(v), K.xf(p, t.H[i] + rng.randf_range(1.45, 1.8), rng.randf() * TAU, r), Color(0, 0, 0, 0), null, false, 190.0)
 
 
 func _busch(v: int) -> ArrayMesh:

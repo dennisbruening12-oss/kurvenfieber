@@ -522,7 +522,8 @@ func _extrude(pth: Track, side: float, bt: String, run: Array) -> void:
 					st.set_uv2(Vector2(sk[1], sk[2]))
 				else:
 					st.set_color(col)
-				st.set_uv(Vector2(vv[1], vv[2]))
+				# Laub: UV.y ist die Beweglichkeit im Wind (0..1). Mit Metern statt 0..1 wehte die Hecke auf die Fahrbahn
+				st.set_uv(Vector2(vv[1], minf(vv[2] * 0.12, 0.45) if stil and sk[1] == StilMesh.LAUB else vv[2]))
 				st.add_vertex(vv[0])
 
 
