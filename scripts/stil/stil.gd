@@ -4,8 +4,12 @@ extends RefCounted
 ## Pflanzen, Felsen, Tiere, Himmel, Wasser und Straßen statt der gekauften Bausätze.
 ## Alles nutzt ein gemeinsames Material (shaders/stil/stil.gdshader), darum passt es zusammen.
 ## Vergleich mit dem alten Look: Umgebungsvariable KF_STIL=0.
+## Weitere Strecken: Datei scripts/stil/kulisse_<strecken-id>.gd (extends StilKulisse) mit
+##   static func stil() -> Dictionary   Farben und Einstellungen (siehe info())
+##   static func kante(...) -> Array    optional: Farben der Banden und Mauern
+##   func _strecke()                    Platzierung
 
-const STRECKEN := {"kueste": "kueste", "innenstadt": "stadt", "gipfelsturm": "gipfel"}
+const STRECKEN := {"kueste": "kueste", "innenstadt": "stadt"}
 
 ## Erfundene Marken aus Velaria (nichts Echtes)
 const MARKEN := ["VELA COLA", "NOVA", "FIEBER FM", "TURBOTTO", "LUNA BAR", "KAI & CO", "ORBIT", "ZITRO", "PIXELHAUS", "MOTORINO", "SOLÉA", "BOXENSTOPP"]
@@ -21,24 +25,31 @@ const PAL := {
 		"akzent": ["ff3f8e", "21d4fd", "ffb52e", "9b5cff", "2dffb3", "ff6a3d", "4f8dff", "fff2d8"],
 		"holz": "6a4a5a", "stein": "7d7aa6",
 	},
-	"gipfel": {
-		"wand": ["fff3df", "f6dcb8", "f3e9dc", "e9c9a0", "fbe6d2", "d9b28c", "f1d3c0", "ffffff"],
-		"akzent": ["d8352f", "1f7fc4", "ffb627", "2f9a68", "e8567c", "7a4fc0", "ff7a2f", "f7f3e8"],
-		"holz": "8a5634", "stein": "b4aec2",
-	},
 }
 
 const NAH := 110.0         # bis hierhin (Mitte der Kachel) die volle Form, danach die Fernfassung
 
 static var art := ""        # "kueste" / "stadt" der laufenden Strecke, "" = alter Look
 static var nacht := false
+static var daten := {}     # stil() der laufenden Strecke
+static var skript: GDScript = null
 static var _mats := {}
+static var _pegel := 100.0   # aktueller Meeresspiegel, 100 = kein Meer
 
 
 static func setup(layout: Dictionary, env: Dictionary) -> void:
-	art = STRECKEN.get(str(layout.get("id", "")), "") if OS.get_environment("KF_STIL") != "0" else ""
+	var id := str(layout.get("id", ""))
+	art = ""
+	skript = null
+	daten = {}
+	if gibt_es(id):
+		art = STRECKEN.get(id, id)
+		skript = kulisse(id)
+		if skript != null:
+			daten = skript.call("stil")
 	nacht = env.get("night", false) or layout.get("night", false)
 	_mats.clear()
+	_pegel = 100.0
 	# Formen merken sich ihr Material (Tag/Nacht, Palette): beim Streckenwechsel neu bauen
 	StilHaus._cache.clear()
 	StilNatur._cache.clear()
@@ -48,13 +59,43 @@ static func on() -> bool:
 	return art != ""
 
 
+static func kulisse(id: String) -> GDScript:
+	var p := "res://scripts/stil/kulisse_%s.gd" % id
+	return load(p) if id != "" and ResourceLoader.exists(p) else null
+
+
+## Hat die Strecke den neuen Look?
+static func gibt_es(id: String) -> bool:
+	return OS.get_environment("KF_STIL") != "0" and (STRECKEN.has(id) or kulisse(id) != null)
+
+
+## Einstellung der Strecke, sonst Vorgabe
+static func info(k: String, vorgabe: Variant) -> Variant:
+	return daten.get(k, vorgabe)
+
+
+## Neon-Fassung von Tor, Boxengasse, Tribünen und Schildern
+static func dunkel() -> bool:
+	return art == "stadt" or daten.get("dunkel", false)
+
+
+static func _pal() -> Dictionary:
+	return daten["pal"] if daten.has("pal") else PAL.get(art, PAL["kueste"])
+
+
+static func _setze(m: ShaderMaterial, k: String) -> void:
+	var d: Dictionary = daten.get(k, {})
+	for u in d:
+		m.set_shader_parameter(u, d[u])
+
+
 static func farbe(k: String) -> Color:
-	return Color(PAL[art if art != "" else "kueste"][k])
+	return Color(_pal()[k])
 
 
 static func palette(k: String) -> Array[Color]:
 	var o: Array[Color] = []
-	for h in PAL[art if art != "" else "kueste"][k]:
+	for h in _pal()[k]:
 		o.append(Color(h))
 	return o
 
@@ -85,10 +126,27 @@ static func leben_mat(a: int, unterwasser: bool = false) -> ShaderMaterial:
 	return _mats[key]
 
 
-## Wasserstand an Fische und Quallen melden (Gezeiten)
+## Tiere mit eigenen Drehpunkten (leben.gdshader art 9 bis 11). werte: Uniforms wie kopf, huefte, schlag
+static func tier_mat(name: String, a: int, werte: Dictionary = {}) -> ShaderMaterial:
+	var key := "t_" + name
+	if not _mats.has(key):
+		var m: ShaderMaterial = leben_mat(a).duplicate()
+		for u in werte:
+			m.set_shader_parameter(u, werte[u])
+		m.set_meta("art", a)
+		m.set_shader_parameter("pegel", _pegel)
+		_mats[key] = m
+	return _mats[key]
+
+
+## Wasserstand an alles melden, was schwimmt: Fische, Quallen, Boote, Delfine, Wasservögel (Gezeiten)
 static func pegel(n: Node, y: float, dauer: float) -> void:
-	for a: int in [2, 8]:
-		var m := leben_mat(a, true)
+	_pegel = y
+	var ms: Array[ShaderMaterial] = [leben_mat(2, true), leben_mat(8, true), leben_mat(4), leben_mat(5)]
+	for k in _mats:
+		if (_mats[k] as Material).get_meta("art", 0) == 11:
+			ms.append(_mats[k])
+	for m in ms:
 		var alt = m.get_shader_parameter("pegel")
 		if dauer <= 0.0 or alt == null:
 			m.set_shader_parameter("pegel", y)
@@ -110,6 +168,8 @@ static func viele(parent: Node, mesh: Mesh, items: Array, mat_o: Material = null
 		return
 	var fern: Mesh = mesh.get_meta("fern") if mesh.has_meta("fern") else null
 	var mi := _multi(parent, mesh, items, mat_o)
+	if mat_o is ShaderMaterial and mat_o.shader.resource_path.ends_with("leben.gdshader"):
+		mi.extra_cull_margin = 14.0     # bewegt sich in der Grafikkarte aus seinem Rahmen heraus
 	if fern == null:
 		mi.visibility_range_end = weit
 		if not schatten:
@@ -119,6 +179,7 @@ static func viele(parent: Node, mesh: Mesh, items: Array, mat_o: Material = null
 	mi.visibility_range_end = NAH
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mf := _multi(parent, fern, items, mat_o)
+	mf.extra_cull_margin = mi.extra_cull_margin
 	mf.visibility_range_begin = NAH
 	mf.visibility_range_end = weit
 	mf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -174,6 +235,13 @@ static func umgebung(env: Environment, sky: Sky, layout: Dictionary) -> void:
 	else:
 		for kv in [["oben", "1766c9"], ["mitte", "4fb2f0"], ["rand", "d3f1ff"], ["wolke", "ffffff"], ["wolke_s", "a5c8ee"]]:
 			sm.set_shader_parameter(kv[0], Color(kv[1]))
+	var tz := "nacht" if nacht else ("regen" if regen else ("abend" if abend else "tag"))
+	var hi: Dictionary = (info("himmel", {}) as Dictionary).get(tz, {})
+	for u in hi:
+		if u == "dunst":
+			dunst = hi[u]
+		else:
+			sm.set_shader_parameter(u, hi[u])
 	sky.sky_material = sm
 	env.sky = sky
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
@@ -199,7 +267,10 @@ static func umgebung(env: Environment, sky: Sky, layout: Dictionary) -> void:
 	env.glow_intensity = 0.35 if not nacht else 0.75
 	env.glow_hdr_threshold = 1.3 if not nacht else 0.95
 	env.glow_bloom = 0.0 if not nacht else 0.04
-	if art == "gipfel":
+	var ed: Dictionary = info("env", {})
+	for k in ed:
+		env.set(k, ed[k])
+	if art == "gipfelsturm":
 		KulisseGipfelsturm.umgebung(env, sm, layout)
 
 
@@ -220,6 +291,10 @@ static func sonne(sun: DirectionalLight3D, layout: Dictionary) -> void:
 		sun.rotation_degrees = Vector3(-46, -42, 0)
 		sun.light_color = Color("fff0d2") if not regen else Color("dfe8f2")
 		sun.light_energy = 1.75 if not regen else 0.6
+		if not regen:
+			var sd: Dictionary = info("sonne", {})
+			for k in sd:
+				sun.set(k, sd[k])
 
 
 # ---------- Materialien für Straße, Gelände, Wasser ----------
@@ -237,17 +312,15 @@ static func strasse(hw: float, pit: bool) -> ShaderMaterial:
 		m.set_shader_parameter("linie_mitte", Color("ffb52e"))
 		m.set_shader_parameter("leucht", 0.5 if nacht else 0.0)
 		m.set_shader_parameter("wet", 0.55 if nacht else 0.0)   # spiegelt die Leuchtreklamen
-	elif art == "gipfel":
-		m.set_shader_parameter("belag", Color("6f7488"))
-		m.set_shader_parameter("belag2", Color("7f8498"))
 	else:
 		m.set_shader_parameter("belag", Color("85827f"))
 		m.set_shader_parameter("belag2", Color("94908b"))
+	_setze(m, "strasse")
 	return m
 
 
 static func boden() -> ShaderMaterial:
-	if art == "gipfel":
+	if art == "gipfelsturm":
 		return KulisseGipfelsturm.mat("boden")
 	if not _mats.has("boden"):
 		var m := ShaderMaterial.new()
@@ -257,12 +330,13 @@ static func boden() -> ShaderMaterial:
 			m.set_shader_parameter("pflaster_a", Color("7a74a8"))
 			m.set_shader_parameter("pflaster_b", Color("5d5790"))
 			m.set_shader_parameter("beton", Color("6c688f"))
+		_setze(m, "boden")
 		_mats["boden"] = m
 	return _mats["boden"]
 
 
 static func gelaende(meer: float) -> ShaderMaterial:
-	if art == "gipfel":
+	if art == "gipfelsturm":
 		return KulisseGipfelsturm.mat("gelaende")
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/stil/gelaende.gdshader")
@@ -276,6 +350,7 @@ static func gelaende(meer: float) -> ShaderMaterial:
 		m.set_shader_parameter("platz_b", Color("57527f"))
 		m.set_shader_parameter("fels_a", Color("7a6f9c"))
 		m.set_shader_parameter("fels_b", Color("5a4f80"))
+	_setze(m, "gelaende")
 	return m
 
 
@@ -285,15 +360,14 @@ static func wasser() -> ShaderMaterial:
 	m.set_shader_parameter("noise_a", rausch())
 	m.set_shader_parameter("normal_a", Visuals._noise_tex("water_n", 0.05, 3, true, 3.0))
 	m.set_shader_parameter("nacht", 1.0 if nacht else 0.0)
+	_setze(m, "wasser")
 	return m
 
 
 ## Dämme, Brückenseiten: glatte Farbe
 static func sockel() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color("e3b791") if art == "kueste" else Color("4f4a80")
-	if art == "gipfel":
-		m.albedo_color = Color("a39db8")
+	m.albedo_color = info("sockel", Color("e3b791") if art != "stadt" else Color("4f4a80"))
 	m.roughness = 0.9
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
@@ -311,6 +385,10 @@ static func kerb() -> StandardMaterial3D:
 ## Farbe eines Wandprofil-Abschnitts (edges.gd): [Farbe, Oberflächenart, Zusatz]
 static func kante(bt: String, k: int, n: int, u: float) -> Array:
 	var oben := k > 1 and k < n - 1
+	if skript != null:
+		var e: Array = skript.call("kante", bt, k, n, u)
+		if not e.is_empty():
+			return e
 	if art == "stadt":
 		match bt:
 			"hecke":
@@ -319,8 +397,6 @@ static func kante(bt: String, k: int, n: int, u: float) -> Array:
 				if bt != "boxenmauer" and bt != "bande" and k == 3 or bt == "bande" and k == 5:
 					return [Color("21d4fd") if int(u / 24.0) % 2 == 0 else Color("ff3f8e"), StilMesh.NEON, 2.2]
 				return [Color("5a5590") if oben else Color("454078"), StilMesh.MATT, 0.0]
-	if art == "gipfel":
-		return KulisseGipfelsturm.kante(bt, k, n, u)
 	match bt:
 		"hecke":
 			return [Color("5cab42"), StilMesh.LAUB, 0.0]

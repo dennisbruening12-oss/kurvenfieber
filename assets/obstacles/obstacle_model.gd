@@ -349,7 +349,7 @@ func _rock() -> void:
 	_pos0 = position
 	set_process(true)
 	_rock_dust()
-	if Stil.art == "gipfel":
+	if Stil.art == "gipfelsturm":
 		var mi := MeshInstance3D.new()
 		mi.mesh = NaturGipfel.rollfels()
 		add_child(mi)

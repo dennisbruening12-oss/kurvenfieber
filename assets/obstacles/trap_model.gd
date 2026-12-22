@@ -195,7 +195,7 @@ func _scaffold() -> void:
 
 func _tree() -> void:
 	var H := 10.5
-	if Stil.art == "gipfel":
+	if Stil.art == "gipfelsturm":
 		_mesh(NaturGipfel.tanne(5), Vector3.ZERO, null)
 		_tree_trigger()
 		return

@@ -21,7 +21,7 @@ var _font: Font
 
 static func pfade(id: String) -> Array[String]:
 	var o: Array[String] = []
-	if OS.get_environment("KF_STIL") == "0" or not Stil.STRECKEN.has(id):
+	if not Stil.gibt_es(id):
 		return o
 	for n in range(1, 6):
 		var p := "res://assets/ui/stil/lade_%s_%d.jpg" % [id, n]
@@ -41,8 +41,11 @@ static func make(parent: Node, titel: String, sub: String, id: String) -> StilLa
 func _bauen(titel: String, sub: String, id: String) -> void:
 	clip_contents = true
 	_font = load("res://assets/fonts/SairaSemiCondensed-Bold.ttf")
-	var grund := Color(FARBE[id][0])
-	var akzent := Color(FARBE[id][1])
+	var ku := Stil.kulisse(id)
+	var lade: Dictionary = (ku.call("stil") as Dictionary).get("lade", {}) if ku != null else {}
+	var farbe: Array = lade.get("farbe", FARBE.get(id, FARBE["kueste"]))
+	var grund := Color(farbe[0])
+	var akzent := Color(farbe[1])
 	for p in pfade(id):
 		var r := TextureRect.new()
 		r.texture = load(p)
@@ -92,7 +95,7 @@ func _bauen(titel: String, sub: String, id: String) -> void:
 	var luft2 := Control.new()
 	luft2.custom_minimum_size.y = 22
 	box.add_child(luft2)
-	var ti: Array = TIPPS[id]
+	var ti: Array = lade.get("tipps", TIPPS.get(id, TIPPS["innenstadt"].slice(2)))
 	box.add_child(_text(ti[randi() % ti.size()], 27, Color(1, 1, 1, 0.88)))
 	_stellen()
 

@@ -16,6 +16,23 @@ static var _n2: FastNoiseLite
 # =====================================================================
 #            Gelände, Licht und Materialien (aus stil.gd / scenery.gd)
 # =====================================================================
+static func stil() -> Dictionary:
+	return {
+		"pal": {
+			"wand": ["fff3df", "f6dcb8", "f3e9dc", "e9c9a0", "fbe6d2", "d9b28c", "f1d3c0", "ffffff"],
+			"akzent": ["d8352f", "1f7fc4", "ffb627", "2f9a68", "e8567c", "7a4fc0", "ff7a2f", "f7f3e8"],
+			"holz": "8a5634", "stein": "b4aec2",
+		},
+		"geh": 2.4,
+		"strasse": {"belag": Color("6f7488"), "belag2": Color("7f8498")},
+		"sockel": Color("a39db8"), "felswand": Color("9d97b4"), "tribuene": Color("d99a62"),
+		"lade": {
+			"tipps": ["Im Eistunnel steckt seit der Eiszeit ein Mammut fest. Es schaut dir beim Driften zu.", "Auf dem Schnee am Pass früher bremsen: In Kehre 3 rutscht alles.", "Vor dem Eistunnel steht ein angesägter Baum. Wer ihn antippt, sperrt die Straße für die anderen."],
+			"farbe": ["16305e", "8fe3ff"],
+		},
+	}
+
+
 static func mat(art: String) -> ShaderMaterial:
 	var key := "gipfel_" + art
 	if not Stil._mats.has(key):
@@ -171,7 +188,7 @@ static func kante(bt: String, k: int, n: int, u: float) -> Array:
 # =====================================================================
 #                              Aufbau
 # =====================================================================
-func _eigene() -> void:
+func _strecke() -> void:
 	_tunnel()
 	_schneewaende()
 	_felswaende()
@@ -349,7 +366,7 @@ func _tunnel() -> void:
 			for st in 6:
 				var y := bogen + st * 5.0 + absf(sin(q * 2.3)) * 1.5
 				var p := T.P[e] + n * x + f * (st * 0.45 - 1.9)
-				if y > 29.0 - absf(q) * 2.6 or bogen == 0.0 and D.road_clear(p - f * 2.0) < 2.0:
+				if y > 28.0 - q * q * 1.15 or bogen == 0.0 and D.road_clear(p - f * 2.0) < 2.0:
 					continue
 				put("wand%dtrue" % ((q + st + 8) % 3), NaturGipfel.wand((q + st + 8) % 3, true), xf_n(p, T.H[e] + y, f, Vector3(0.95, 1.1, 1.0)))
 		for side: float in [-1.0, 1.0]:

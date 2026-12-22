@@ -26,6 +26,8 @@ func _ready() -> void:
 	await get_tree().process_frame
 	race.set_process(false)
 	race.set_physics_process(false)
+	if is_instance_valid(race.get("prime_node")):
+		race.prime_node.visible = false      # Vorwärm-Teile aus dem Laden
 	var T: Track = race.T
 	if flut:      # höchster Wasserstand
 		for r in T.water_regions.size():
