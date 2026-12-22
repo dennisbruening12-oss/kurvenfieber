@@ -310,9 +310,10 @@ func _encode_kinds(mi: MeshInstance3D) -> void:
 	rock.normal_texture = Visuals._noise_tex("wall_n", 0.12, 4, true, 6.0)
 	rock.roughness = 0.9
 	rock.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var damm: Material = Stil.sockel() if Stil.on() else rock
 	for c in race.get_children():
 		if c is GeometryInstance3D and c.is_in_group("skirts"):
-			c.material_override = rock
+			c.material_override = damm
 
 
 func _hide(group: String) -> void:
@@ -433,7 +434,8 @@ func _finish(pth: Track, side: float, bt: String, run: Array) -> void:
 			if bt == "hecke":
 				_hedge_cards(pth, side, run)
 		"zaun", "feld", "strand":
-			_fence(pth, side, run, bt == "strand")
+			if not Stil.info("eigener_zaun", false):
+				_fence(pth, side, run, bt == "strand")
 		"fels":
 			if not Stil.on():
 				_rocks(pth, side, run)
@@ -447,7 +449,7 @@ func _wall_point(pth: Track, i: int, side: float) -> Array:
 
 
 func _extrude(pth: Track, side: float, bt: String, run: Array) -> void:
-	var prof: Array = PROFILES[bt]
+	var prof: Array = Stil.info("profil", {}).get(bt, PROFILES[bt]) if Stil.on() else PROFILES[bt]
 	var key := bt
 	if not tools.has(key):
 		var st := SurfaceTool.new()

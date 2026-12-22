@@ -2,7 +2,7 @@ class_name KulisseAutobahn
 extends StilKulisse
 ## Autobahnkreuz im stilisierten Look: Hügelland aus bunten Feldern, Fluss unter Schrägseil- und Bogenbrücke,
 ## Eisenbahnviadukt, Windräder, Höfe, Baustelle, Sternentunnel und Rastplatz. Bauteile: stil_land.gd.
-## gelaende() formt das Gelände (über stil()["formen"] aus scenery.gd), _strecke() stellt alles auf.
+## gelaende_formen() formt das Gelände (Aufruf aus scenery.gd), _strecke() stellt alles auf.
 
 const WASSER := -1.6
 const ZELLE := 60.0
@@ -31,7 +31,6 @@ static func stil() -> Dictionary:
 			"holz": "b27a4a", "stein": "eac9a0",
 		},
 		"geh": 2.4,
-		"formen": KulisseAutobahn.gelaende,
 		"boden_mat": KulisseAutobahn.boden_mat,
 		"lade": {
 			"tipps": ["Der Bergpfad umgeht den Sternentunnel. Er ist kürzer, aber nur eine Spur breit.", "In der Baustelle schwenkt ein Kran über die Strecke. Achte auf seinen Schatten.", "Im Gegenverkehr gilt: früh ausweichen. Camper und Laster bremsen nicht.", "Am Rastplatz führt eine zweite Spur an der Tankstelle vorbei."],
@@ -122,7 +121,7 @@ static func _rast(T: Track) -> Track:
 	return null
 
 
-static func gelaende(s: Scenery) -> void:
+static func gelaende_formen(s: Scenery) -> void:
 	var T := s.T
 	_fluss_bauen(T)
 	_felder_bauen(s)

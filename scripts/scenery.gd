@@ -111,9 +111,8 @@ func _run() -> void:
 		_sea_side()
 	_distance_field()
 	_heights()
-	var formen: Callable = Stil.info("formen", Callable())      # Strecke formt ihr Gelände selbst (Fluss, Täler)
-	if Stil.on() and formen.is_valid():
-		formen.call(self)
+	if Stil.skript != null:
+		Stil.skript.call("gelaende_formen", self)   # Seen, Klippen, Plätze der Strecke
 	_terrain_mesh()
 	for pth in all_paths:
 		_tunnels(pth)
@@ -442,6 +441,8 @@ func _terrain_mesh() -> void:
 			var cap := road - 0.25 + maxf(0.0, dist[k] - (Track.HW + 4.0)) * cut_slope
 			if hgt[k] > cap:
 				hgt[k] = cap
+	if Stil.art == "hafen":
+		KulisseHafen.hafen_gelaende(self)   # Hafenbecken mit geraden Kaikanten
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -720,7 +721,10 @@ func _road_above(pth: Track, c: Vector2, h: float) -> float:
 
 # ---------- Tunnel ----------
 ## Hafen-Tunnel: Gasse aus Containerstapeln (2 hoch) und Containerdach, wo keine andere Fahrbahn darüber liegt
+var stil_container := {}   # Stil: Tunnelcontainer (Name -> Lagen), gezeichnet von KulisseHafen
 func _container_tunnel(pth: Track, ids: Array) -> void:
+	if Stil.on() and pth == T:
+		return   # Stil: hier steht die Fischhalle (KulisseHafen)
 	var names := ["CT_Container_40ft_High_Cube_Blue", "CT_Container_40ft_High_Cube_Orange", "CT_Container_40ft_Standard_Green", "CT_Container_40ft_Reefer_High_Cube"]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(pth.L) + ids[0]
@@ -771,9 +775,12 @@ func _container_tunnel(pth: Track, ids: Array) -> void:
 	for nm in batches:
 		var mesh := Props.mesh("port", nm)
 		if mesh != null:
-			var mm := Props.multi(parent, mesh, batches[nm], true, "dressing", 400.0)
-			if mm:
-				mm.add_to_group("tunnel")
+			if Stil.on():
+				stil_container.get_or_add(nm, []).append_array(batches[nm])
+			else:
+				var mm := Props.multi(parent, mesh, batches[nm], true, "dressing", 400.0)
+				if mm:
+					mm.add_to_group("tunnel")
 			for cxf: Transform3D in batches[nm]:
 				Solids.box(parent, mesh.get_aabb(), cxf)
 
