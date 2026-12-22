@@ -349,6 +349,11 @@ func _rock() -> void:
 	_pos0 = position
 	set_process(true)
 	_rock_dust()
+	if Stil.art == "gipfelsturm":
+		var mi := MeshInstance3D.new()
+		mi.mesh = NaturGipfel.rollfels()
+		add_child(mi)
+		return
 	var path := "res://assets/scenery/rock_1.glb"
 	if ResourceLoader.exists(path):
 		var r: Node3D = load(path).instantiate()
