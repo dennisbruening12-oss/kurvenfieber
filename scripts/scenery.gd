@@ -270,6 +270,7 @@ func _far_distance() -> void:
 
 
 func _heights() -> void:
+	var eigen := Stil.skript != null and Stil.skript.has_method("hoehe")      # eigene Landschaft der Strecke
 	_far_distance()
 	var gipfel := Stil.art == "gipfelsturm"
 	if gipfel:
@@ -372,6 +373,8 @@ func _heights() -> void:
 				sand = maxf(sand, 1.0 - smoothstep(SEA_Y + 0.6, SEA_Y + 2.6, h))
 				if bname == "hafen":
 					sand *= 0.0
+			if eigen:
+				h = Stil.skript.call("hoehe", wx, wz, d, base)
 			hgt[k] = h
 			# Bodenarten
 			var paved := 0.0
@@ -441,6 +444,7 @@ func _terrain_mesh() -> void:
 	var keep := _keep
 	# Böschung des Einschnitts: im Gebirge steil (ca. 50°), im Flachland flacher, sonst wirkt sie wie eine Mauer
 	var cut_slope := lerpf(0.7, 1.2, clampf((float(biome.height) - 0.3) / 0.4, 0.0, 1.0))
+	cut_slope = Stil.info("einschnitt", cut_slope)
 	if biome.get("city", false):
 		_parking_ground()
 	if bname == "hafen":
