@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/../app/bootstrap.php';
 require __DIR__ . '/../app/layout.php';
 require __DIR__ . '/../app/game_profile.php';
+require __DIR__ . '/../app/twitch.php';
 
 $admin = require_admin();
 $tab = ($_GET['tab'] ?? 'anfragen') === 'feedback' ? 'feedback' : 'anfragen';
@@ -54,6 +55,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($ids) {
             flash('ok', count(array_unique($ids)) . ' Konto/Konten: Vorab-Zugang ' . ($on ? 'gegeben (Download ab sofort).' : 'entzogen (Download ab Start der Closed Alpha).'));
+        }
+        redirect($back);
+    }
+
+    if ($action === 'twitch') {
+        $ch = trim((string)($_POST['channel'] ?? ''));
+        // Auch ganze Links annehmen: https://www.twitch.tv/name -> name
+        if (preg_match('#twitch\.tv/([A-Za-z0-9_]+)#', $ch, $m)) {
+            $ch = $m[1];
+        }
+        $ch = strtolower($ch);
+        $mode = (string)($_POST['mode'] ?? 'auto');
+        if ($ch !== '' && !preg_match('/^[a-z0-9_]{3,25}$/', $ch)) {
+            flash('error', 'Twitch-Kanal: bitte den Namen aus der Adresse eingeben, z. B. twitch.tv/NAME.');
+        } elseif (!isset(TWITCH_MODES[$mode])) {
+            flash('error', 'Unbekannter Modus.');
+        } else {
+            set_setting('twitch_channel', $ch);
+            set_setting('twitch_mode', $mode);
+            @unlink(sys_get_temp_dir() . '/kf_twitch_' . md5($ch) . '.json');
+            flash('ok', 'Twitch-Einstellung gespeichert.');
         }
         redirect($back);
     }
@@ -165,6 +187,19 @@ page_head('Verwaltung', 'admin');
       <div><b><?= $fbStats['belohnt'] ?? 0 ?></b><span>belohnt</span></div>
       <div><b><?= $downloads ?></b><span>Downloads</span></div>
     </div>
+
+    <?php $twLive = twitch_is_live(); ?>
+    <form method="post" class="card twitch-card">
+      <?= csrf_field() ?>
+      <input type="hidden" name="action" value="twitch">
+      <strong>Twitch-Live-Hinweis</strong>
+      <label>Kanal <input name="channel" value="<?= e(twitch_channel()) ?>" placeholder="Name aus twitch.tv/NAME" maxlength="80"></label>
+      <label>Anzeigen <select name="mode">
+        <?php foreach (TWITCH_MODES as $k => $t): ?><option value="<?= e($k) ?>"<?= twitch_mode() === $k ? ' selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?>
+      </select></label>
+      <button class="btn btn-small" type="submit">Speichern</button>
+      <span class="small"><?= twitch_channel() === '' ? 'Kein Kanal eingetragen.' : ($twLive ? '🔴 Hinweis wird gerade angezeigt' : 'Hinweis gerade ausgeblendet') ?></span>
+    </form>
 
     <div class="tabs">
       <div>

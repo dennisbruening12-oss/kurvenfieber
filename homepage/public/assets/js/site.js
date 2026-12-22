@@ -68,3 +68,18 @@ document.querySelectorAll('.gp-banner').forEach(function (el) {
   if (el.dataset.c1) el.style.setProperty('--c1', el.dataset.c1);
   if (el.dataset.c2) el.style.setProperty('--c2', el.dataset.c2);
 });
+
+// Twitch-Live-Hinweis: fragt nur unsere eigene Seite, die einmal pro Minute bei Twitch nachsieht.
+(function () {
+  var links = document.querySelectorAll('[data-live-link]');
+  if (!links.length || !window.fetch) { return; }
+  function check() {
+    fetch('/live.php', { credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (d) {
+      links.forEach(function (a) {
+        if (d.live && d.url) { a.href = d.url; a.hidden = false; } else { a.hidden = true; }
+      });
+    }).catch(function () {});
+  }
+  check();
+  setInterval(check, 60000);
+})();
