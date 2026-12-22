@@ -41,6 +41,8 @@ func _run() -> void:
 			_reflection_probes()
 		WarpFx.build(race, T, night)
 		Edges.build(race, T, S)
+		if OS.get_environment("SOLCHK") != "":
+			_solid_check()
 		return
 	_garage_reserve()
 	_grandstands()
