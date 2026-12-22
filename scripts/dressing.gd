@@ -33,6 +33,15 @@ func _run() -> void:
 	night = (el is Dictionary and el.get("night", false)) or T.layout.get("night", false)
 	dusk = night or (el is Dictionary and (el.get("time_of_day", "tag") == "abend" or el.get("weather", "klar") == "regen"))
 	rng.seed = T.title.hash() + 99
+	if Stil.on():
+		# 22.12.: stilisierter Look mit eigenem Baukasten (scripts/stil)
+		_garage_reserve()
+		StilKulisse.build(self)
+		if night and Visuals.level() >= 1:
+			_reflection_probes()
+		WarpFx.build(race, T, night)
+		Edges.build(race, T, S)
+		return
 	_garage_reserve()
 	_grandstands()
 	_tag = "edges"

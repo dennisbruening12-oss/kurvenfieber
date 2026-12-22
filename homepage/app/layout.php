@@ -25,12 +25,13 @@ function page_head(string $title, string $bodyClass = ''): void
 <meta name="theme-color" content="#0b0d14">
 <link rel="icon" type="image/png" href="/assets/img/favicon.png">
 <link rel="apple-touch-icon" href="/assets/img/icon_256.png">
-<link rel="stylesheet" href="/assets/css/style.css?v=2">
-<script src="/assets/js/site.js?v=2" defer></script>
+<link rel="stylesheet" href="/assets/css/style.css?v=4">
+<script src="/assets/js/site.js?v=4" defer></script>
 </head>
 <body class="<?= e($bodyClass) ?>">
 <header class="topbar">
   <a class="brand" href="/"><img src="/assets/img/logo.png" alt="Kurvenfieber" width="180" height="52"></a>
+  <a class="live-badge" href="#" target="_blank" rel="noopener" hidden data-live-link><span class="live-dot"></span>LIVE auf Twitch</a>
   <button class="menu-toggle" type="button" aria-label="Menü" aria-expanded="false">☰</button>
   <nav class="nav">
     <a href="/#spiel">Das Spiel</a>
@@ -51,6 +52,8 @@ function page_head(string $title, string $bodyClass = ''): void
 <?php foreach (take_flashes() as [$type, $msg]): ?>
   <div class="flash flash-<?= e($type) ?>"><?= e($msg) ?></div>
 <?php endforeach; ?>
+<a class="plan-banner" href="#" target="_blank" rel="noopener" hidden data-plan-link><span class="plan-icon">📺</span><span><strong data-plan-head></strong> <span data-plan-info></span></span> <span class="plan-cta">Kanal ansehen →</span></a>
+<a class="live-banner" href="#" target="_blank" rel="noopener" hidden data-live-link><span class="live-dot"></span><strong>Wir sind gerade live auf Twitch!</strong> <span>Jetzt zuschauen →</span></a>
 <main>
 <?php
 }

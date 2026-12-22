@@ -82,11 +82,16 @@ static func build(p: Node3D, track: Track) -> Scenery:
 func _run() -> void:
 	bname = T.layout.get("biome", "alpin")
 	biome = BIOMES.get(bname, BIOMES["alpin"])
+	if Stil.on():
+		biome = biome.duplicate()
+		if bname == "kueste":
+			biome["height"] = 0.42
+			biome["ridge"] = 0.0042
 	all_paths = T.paths()
 	sea = biome.get("sea", false)
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	noise.fractal_octaves = 5
+	noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED if not Stil.on() else FastNoiseLite.FRACTAL_FBM   # Stil: runde Hügel
+	noise.fractal_octaves = 5 if not Stil.on() else 2
 	noise.frequency = biome.ridge
 	noise.seed = T.title.hash()
 	detail.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -110,7 +115,8 @@ func _run() -> void:
 	for pth in all_paths:
 		_tunnels(pth)
 	_water()
-	_rocks_and_trees()
+	if not Stil.on():
+		_rocks_and_trees()
 
 
 # ---------- Meer: auf welcher Seite liegt es? ----------
@@ -659,6 +665,8 @@ func _tex(key: String) -> Texture2D:
 
 
 func _terrain_mat() -> ShaderMaterial:
+	if Stil.on():
+		return Stil.gelaende(SEA_Y if sea else -100.0)
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/terrain.gdshader")
 	sm.set_shader_parameter("noise_a", Visuals._noise_tex("terrain_n", 0.02, 5, false))
@@ -808,6 +816,9 @@ func _rock_face_mat() -> StandardMaterial3D:
 		_rf_mat.uv1_world_triplanar = true
 		_rf_mat.uv1_scale = Vector3(0.12, 0.12, 0.12)
 		_rf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		if Stil.on():
+			_rf_mat.albedo_color = Stil.info("felswand", Color("e0b48e") if Stil.art != "stadt" else Color("5a5590"))
+			return _rf_mat
 		var rt := _tex("rock")
 		_rf_mat.albedo_texture = rt if rt != null else Visuals._noise_tex("rockdetail", 0.08, 5, false, 0.0, Visuals._ramp(Color(0.55, 0.55, 0.55), Color(1.1, 1.1, 1.1)))
 	return _rf_mat
@@ -1050,6 +1061,8 @@ func _water() -> void:
 		_sea_node.add_to_group("water")
 		parent.add_child(_sea_node)
 	var flood_y := _floods()
+	if sea and Stil.on():
+		Stil.pegel(_sea_node, _sea_node.position.y, 0.0)   # Runde 1: Ebbe
 	# Seen: Wasserfläche nur über den Rasterzellen, die zu einem See-Abschnitt gehören
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1168,6 +1181,8 @@ static func set_water(race: Node, nr: int, y: float, dauer: float = 3.0) -> void
 	var mi: Node3D = nodes.get(nr)
 	if mi == null or not is_instance_valid(mi):
 		return
+	if Stil.on():
+		Stil.pegel(mi, y, dauer)
 	if dauer <= 0.0:
 		mi.position.y = y
 		return
@@ -1176,6 +1191,8 @@ static func set_water(race: Node, nr: int, y: float, dauer: float = 3.0) -> void
 
 
 func _water_mat(is_sea: bool) -> Material:
+	if Stil.on():
+		return Stil.wasser()
 	if ResourceLoader.exists("res://shaders/water.gdshader"):
 		var sm := ShaderMaterial.new()
 		sm.shader = load("res://shaders/water.gdshader")
