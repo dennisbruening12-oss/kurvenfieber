@@ -678,6 +678,7 @@ func _ready() -> void:
 			if phase == "quali":
 				sub = "Qualifying · " + sub
 			loader = Loading.make(self, T.title, sub, str(T.layout.get("id", "")))
+			_prime_fx()
 
 
 func _shot_t() -> float:
@@ -2932,6 +2933,8 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 		if loader.tick(delta):
 			loader.finish()
+			if is_instance_valid(prime_node):
+				prime_node.queue_free()
 			if online:
 				# online kein Vorschauflug: warten, bis alle geladen haben (der Host startet dann)
 				state = "wait"
@@ -3041,6 +3044,43 @@ func _preview_cam(delta: float) -> void:
 		state = "count"
 		cam.global_position = cam_pos
 		cam.look_at(kp + fwd * 3.0 + Vector3.UP * 0.8)
+
+
+## Effekte, die erst im Rennen entstehen (Öl, Minen, Nagelband, Nebel, falsche Box, Raketen, Satellit,
+## Reifen), während des Ladebildschirms einmal direkt vor der Kamera zeigen: Der Ladebildschirm verdeckt sie,
+## aber ihre Shader sind danach übersetzt und der erste Treffer im Rennen ruckelt nicht (20.12.).
+var prime_node: Node3D
+
+func _prime_fx() -> void:
+	prime_node = Node3D.new()
+	prime_node.name = "PrimeFx"
+	prime_node.position = Vector3(0, -0.5, -9.0)
+	cam.add_child(prime_node)
+	var x := -6.0
+	for kind in ["oel", "mine", "nagelband", "nebel", "fakebox"]:
+		prime_node.add_child(oil_node(kind, Vector2(x, 0.0), 0.0, 0.0))
+		x += 3.0
+	for kind in ["rakete", "sat", "reifen"]:
+		var n := make_shot_node(kind)
+		n.position = Vector3(x, 0.0, 0.0)
+		prime_node.add_child(n)
+		x += 3.0
+	# Schutzschild (durchsichtig, leuchtend) und Rauch wie bei Schaden
+	prime_node.add_child(mesh_inst(_sphere(1.0), mat(Color(0.5, 0.95, 0.9, 0.28), 0.1, 0.0, 0.6), Vector3(x, 0.5, 0.0)))
+	var smoke := CPUParticles3D.new()
+	smoke.amount = 8
+	smoke.mesh = _sphere(0.25)
+	smoke.material_override = mat(Color(0.25, 0.25, 0.25, 0.55))
+	Visuals.style_smoke(smoke)
+	smoke.emitting = true
+	prime_node.add_child(smoke)
+	# Funken wie beim Treffer
+	var ps := CPUParticles3D.new()
+	ps.amount = 8
+	ps.mesh = _sphere(0.09)
+	ps.material_override = mat(Color.ORANGE, 0.5, 0.0, 3.0)
+	ps.emitting = true
+	prime_node.add_child(ps)
 
 
 ## Ladebildschirm: Kamera springt verdeckt die Strecke ab, damit alles einmal gerendert wurde
