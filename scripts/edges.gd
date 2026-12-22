@@ -312,9 +312,10 @@ func _encode_kinds(mi: MeshInstance3D) -> void:
 	rock.normal_texture = Visuals._noise_tex("wall_n", 0.12, 4, true, 6.0)
 	rock.roughness = 0.9
 	rock.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var damm: Material = Stil.sockel() if Stil.on() else rock
 	for c in race.get_children():
 		if c is GeometryInstance3D and c.is_in_group("skirts"):
-			c.material_override = rock
+			c.material_override = damm
 
 
 func _hide(group: String) -> void:

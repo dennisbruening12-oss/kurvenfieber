@@ -12,6 +12,7 @@ uniform vec3 beton : source_color = vec3(0.8, 0.78, 0.76);
 uniform vec3 gras : source_color = vec3(0.5, 0.75, 0.26);
 uniform vec3 fels : source_color = vec3(0.86, 0.68, 0.52);
 uniform float weg = 0.0;   // 1 = Untergrund "holz/erde" als Waldweg statt Bohlen
+uniform float rand_pflaster = 0.0;   // 1 = Randstreifen (Kies) als Pflaster
 uniform float wet = 0.0; uniform float rain = 0.0;
 varying vec3 wpos; varying vec3 wn; varying flat float kind;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; kind = UV2.x; wn = normalize(mat3(MODEL_MATRIX) * NORMAL); if (wn.y < 0.0) { wn = -wn; } NORMAL = wn; }
@@ -20,6 +21,7 @@ void fragment() {
 	// Fahrbahnen sind je nach Bauart andersherum gewickelt: Licht immer von oben rechnen
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	int k = int(kind + 0.5);
+	if (k == 2 && rand_pflaster > 0.5) { k = 0; }
 	vec2 q = wpos.xz;
 	float n1 = texture(noise_a, q * 0.02).r;
 	float n2 = texture(noise_a, q * 0.12).r;
