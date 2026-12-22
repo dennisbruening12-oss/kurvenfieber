@@ -63,14 +63,26 @@ static func _spitze(q: Vector2, c: Vector2, r: float, h: float, p: float) -> flo
 
 
 static var _tun: PackedVector2Array
+static var _mund: PackedVector2Array      # Tunnelöffnungen
 
 
 ## Vor dem Geländebau: Verlauf des Eistunnels merken, darüber liegt ein eigener Bergrücken
 static func vorbereiten(t: Track) -> void:
 	_tun = PackedVector2Array()
+	_mund = PackedVector2Array()
 	for i in t.N:
 		if t.TUNNEL[i] and i % 5 == 0:
 			_tun.append(t.P[i])
+		if t.TUNNEL[i] != t.TUNNEL[(i + 1) % t.N]:
+			_mund.append(t.P[i])
+
+
+## Über den Öffnungen steigt der Berg flach an, sonst ragt die Stirnwand wie ein Turm heraus
+static func deckel(q: Vector2) -> float:
+	var h := 1e9
+	for p in _mund:
+		h = minf(h, 19.0 + maxf(0.0, q.distance_to(p) - 13.0) * 0.8)
+	return h
 
 
 ## 1 = direkt über dem Tunnel, 0 = weit weg (weich)
@@ -366,7 +378,7 @@ func _tunnel() -> void:
 			for st in 6:
 				var y := bogen + st * 5.0 + absf(sin(q * 2.3)) * 1.5
 				var p := T.P[e] + n * x + f * (st * 0.45 - 1.9)
-				if y > 28.0 - q * q * 1.15 or bogen == 0.0 and D.road_clear(p - f * 2.0) < 2.0:
+				if y > 21.0 - q * q * 0.8 or bogen == 0.0 and D.road_clear(p - f * 2.0) < 2.0:
 					continue
 				put("wand%dtrue" % ((q + st + 8) % 3), NaturGipfel.wand((q + st + 8) % 3, true), xf_n(p, T.H[e] + y, f, Vector3(0.95, 1.1, 1.0)))
 		for side: float in [-1.0, 1.0]:
