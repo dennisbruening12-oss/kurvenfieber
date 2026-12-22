@@ -1,5 +1,5 @@
 class_name KulisseWaldpass
-extends RefCounted
+extends StilKulisse
 ## Waldpass & Stausee, stilisiert: Forstdorf am Start, Zauberwald mit Baumriesen und Wurzeltor, Staumauer zwischen
 ## Oberem See und Burgsee, Kristalltunnel, Wasserfall mit Bären, Campingplatz am Ufer, Herbstwald mit Baumhäusern.
 ## Streckenmeter: 0-141 Start, 141-661 Wald (Erde), 661-947 Felshang, 865-1010 Staumauer, 1049-1211 Tunnel,
@@ -12,13 +12,43 @@ const KREISE_O := [[498.0, 92.0, 44.0], [545.0, 80.0, 70.0], [620.0, 60.0, 80.0]
 const DAMM := [26.0, 152.0]      # z-Bereich der Mauer
 const INSEL := Vector2(318, 112)
 
-var K: StilKulisse
-var D: Dressing
-var T: Track
-var S: Scenery
-var race: Node3D
-var rng: RandomNumberGenerator
+var K: StilKulisse = self
 var _m := {}
+
+
+static func stil() -> Dictionary:
+	return {
+		"pal": {
+			"wand": ["c98a52", "b5713f", "d9a066", "a8623a", "e0b27a", "8f5a3c", "c27a4a", "d18f5a"],
+			"akzent": ["e8743b", "f2b53a", "d9483b", "2f9a8a", "4f9f45", "3f7fc0", "f0923a", "fff0d6"],
+			"holz": "9a6a42", "stein": "a8a4ac",
+		},
+		"geh": 2.4,
+		"heckenblatt": false,
+		"tribuene": Color("d99a62"),
+		"lade": {"farbe": ["123a2c", "ffb347"], "tipps": ["Auf der Staumauer lohnt ein Blick nach links: Dort liegt die Burg im See.", "Der Holzfällerweg ist kürzer, aber eng.", "Im Wald ist der Boden rutschig. Früh bremsen, sauber herausbeschleunigen."]},
+		"strasse": {"belag": Color("77767f"), "belag2": Color("86858c")},
+		# Waldwege: warme Erde statt Holzbohlen, Moosränder
+		"boden": {"weg": 1.0, "sand_a": Color("c99a66"), "sand_b": Color("a87448"), "gras": Color("7fb03e"), "fels": Color("a5a2aa")},
+		"gelaende": {"meer": SEE_U, "gras_a": Color("4f9a3a"), "gras_b": Color("93c648"), "sand_a": Color("e8d2a4"), "sand_b": Color("c4a47a"),
+			"fels_a": Color("b3afb4"), "fels_b": Color("9a98a6"), "fels_c": Color("777990"), "waldboden": 0.75, "schicht": 0.45},
+		"sockel": Color("9a8f8a"),
+		"felswand": Color("a3a0aa"),
+	}
+
+
+## Farben der Begrenzungen: grüne Hecken, Holzbanden mit orange-weißem Streifen
+static func kante(bt: String, k: int, _n: int, u: float) -> Array:
+	match bt:
+		"hecke":
+			return [Color("4f9a3c").lerp(Color("86b83e"), 0.5 + 0.5 * sin(u * 0.31)), StilMesh.LAUB, 0.0]
+		"bande", "leitplanke":
+			if k >= 3 and k <= 5:
+				return [Color("e8743b") if int(u / 2.2) % 2 == 0 else Color("fff6e2"), StilMesh.LACK, 0.0]
+			return [Color("a8744a"), StilMesh.MATT, 0.0]
+		"boxenmauer":
+			return [Color("2f8a7a") if int(u / 3.0) % 2 == 0 else Color("fff6e2"), StilMesh.MATT, 0.0]
+	return []
 
 
 static func _sdf(p: Vector2, kreise: Array) -> float:
@@ -87,31 +117,24 @@ static func gelaende(s: Scenery) -> void:
 			s.mask[k] = mk
 
 
-static func bauen(k: StilKulisse) -> void:
-	var w := KulisseWaldpass.new()
-	w.K = k
-	w.D = k.D
-	w.T = k.T
-	w.S = k.S
-	w.race = k.race
-	w.rng = k.rng
-	w._run()
-
-
-func _run() -> void:
+func _start_tor() -> void:
 	_tor()
+
+
+func _strecke() -> void:
 	_wasser()
 	_damm()
 	_burginsel()
 	_dorf()
 	_schauplaetze()
+	_wasserfall()
 	_felshang()
 	_tunnel()
-	_wasserfall()
 	_camping()
 	_herbst()
 	_seilbahn()
 	_tiere()
+	_hecken()
 	_waldrand()
 	_wald()
 	_unterwuchs()
@@ -265,8 +288,9 @@ func _tor() -> void:
 			b.lathe(Vector3(sx * W, 9.6, dz), [Vector2(0.5, 0), Vector2(0, 0.03)], 12)
 		b.set_col(Color("e8d2a0"))
 		for y: float in [6.6, 8.9]:
-			for k in 3:
-				b.tube(Vector3(sx * W, y + k * 0.16 - 0.16, -1.35), Vector3(sx * W, y + k * 0.16 - 0.16, 1.35), 0.72, 0.72, 10, false)
+			for dz: float in [-0.75, 0.75]:
+				for k in 3:
+					b.lathe(Vector3(sx * W, y + (k - 1) * 0.19 - 0.09, dz), [Vector2(0.55, 0), Vector2(0.66, 0.05), Vector2(0.66, 0.13), Vector2(0.55, 0.18)], 14)
 		b.set_col(Color("a8a4ac"))
 		for k in 7:
 			var a := k * TAU / 7
@@ -357,7 +381,7 @@ func _damm() -> void:
 		var n3 := Vector3(T.normal_at(i).x, 0, T.normal_at(i).y)
 		var f3 := Vector3(_f(i).x, 0, _f(i).y)
 		b.set_col(hell.lightened(0.15))
-		for q in tal.size() - 1:
+		for q in (tal.size() - 1 if k < 4 or k > 12 else 2):   # Mitte frei für den Schriftzug
 			var a: Vector3 = pp.call(i, tal[q])
 			var c: Vector3 = pp.call(i, tal[q + 1])
 			var au := -n3 * 1.1 + Vector3(0, 0.3, 0)
@@ -399,13 +423,12 @@ func _damm() -> void:
 	var a1: Vector3 = pp.call(im, tal[4])
 	var hochv := (a0 - a1).normalized()
 	var quer := hochv.cross(ne).normalized()
-	b.set_col(Color("e8743b"), StilMesh.NEON, 0.9)
+	b.set_col(Color("e2521f"), StilMesh.NEON, 0.95)
 	b.m = Transform3D(Basis(hochv.cross(quer.cross(hochv)), hochv, quer.cross(hochv)).orthonormalized(), a0.lerp(a1, 0.55) - ne * 0.35 + Vector3(0, 0.1, 0))
 	var bz := b.m.basis.z
 	if bz.dot(ne) < 0.0:
 		b.m.basis = Basis(-b.m.basis.x, b.m.basis.y, -bz)
-	b.nur_fein = false
-	StilHaus.schrift(b, "STAUSEE VALMORA", Vector3(0, 0, -0.1), 5.2)
+	StilHaus.schrift(b, "STAUSEE VELARIA", Vector3(0, 0, -0.1), 6.4)
 	b.m = Transform3D.IDENTITY
 	# Entnahmetürme im Oberen See
 	for u: float in [0.3, 0.7]:
@@ -512,7 +535,7 @@ func _dorf() -> void:
 				k += 1
 		s += 15.5
 	K._ketten(T.L - 110.0, T.L + 130.0, 24.0, 8.4, true)
-	_laternen(T.L - 150.0, T.L + 150.0)
+	_waldlaternen(T.L - 150.0, T.L + 150.0)
 	# Leute am Zaun
 	s = T.L - 150.0
 	while s < T.L + 150.0:
@@ -524,7 +547,7 @@ func _dorf() -> void:
 				K._fans(p, h(p), T.normal_at(i) * side)
 
 
-func _laternen(s0: float, s1: float) -> void:
+func _waldlaternen(s0: float, s1: float) -> void:
 	var s := s0
 	var k := 0
 	while s < s1:
@@ -662,14 +685,17 @@ func _felshang() -> void:
 			if K.bnd(i, side) != "fels":
 				continue
 			var p := _pt(s, side, rng.randf_range(0.9, 1.7))
+			var tief := s > 1318.0 and s < 1352.0 and side > 0.0   # Blick auf Wasserfall und Bären
 			if D.road_clear(p) > 0.1:
-				K.put("wf%d" % (rng.randi() % 3), NaturWald.fels(rng.randi() % 3), K.xf(p, T.H[i] - 0.15, rng.randf() * TAU, rng.randf_range(0.75, 1.35)))
+				K.put("wf%d" % (rng.randi() % 3), NaturWald.fels(rng.randi() % 3), K.xf(p, T.H[i] - 0.15, rng.randf() * TAU, rng.randf_range(0.75, 1.35) * (0.55 if tief else 1.0)))
+			if tief:
+				continue
 			var berg := h(_pt(s, side, 12.0)) > T.H[i] + 3.0
 			if rng.randf() < 0.5:
 				var p2 := _pt(s, side, rng.randf_range(3.0, 9.0))
-				if D.road_clear(p2) > 1.8:
+				if D.road_clear(p2) > 1.8 and D._free(p2, 1.0, 0.0):
 					K.put("wf%d" % (3 if berg and rng.randf() < 0.35 else rng.randi() % 3), NaturWald.fels(3 if rng.randf() < 0.0 else rng.randi() % 3), K.xf(p2, h(p2) - 0.4, rng.randf() * TAU, rng.randf_range(1.3, 3.0)))
-			if rng.randf() < 0.16:
+			if rng.randf() < 0.06:
 				var p3 := _pt(s, side, rng.randf_range(2.6, 6.0))
 				if D.road_clear(p3) > 1.5 and D._free(p3, 1.2, 0.0):
 					K.put("nadel", NaturWald.fels(3), K.xf(p3, h(p3) - 0.6, rng.randf() * TAU, rng.randf_range(1.2, 2.2)))
@@ -688,7 +714,10 @@ func _tunnel() -> void:
 	if i0 < 0:
 		return
 	var fm := StandardMaterial3D.new()
-	fm.albedo_color = Color("5d5a78")
+	fm.albedo_color = Color("c2b6cc")
+	fm.emission_enabled = true
+	fm.emission = Color("3d3560")
+	fm.emission_energy_multiplier = 0.35
 	fm.roughness = 0.9
 	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	fm.vertex_color_use_as_albedo = true
@@ -699,7 +728,11 @@ func _tunnel() -> void:
 	var i := i0 + 3
 	while i < i1 - 2:
 		for side: float in [-1.0, 1.0]:
-			if rng.randf() < 0.75:
+			if i % 2 == 0:
+				var pf := T.P[i] + T.normal_at(i) * side * (Scenery.TUN_W + 0.2)
+				if D.road_clear(pf) > 1.2:
+					K.put("wf%d" % (i % 3), NaturWald.fels(i % 3), K.xf(pf, T.H[i] - 0.2, rng.randf() * TAU, rng.randf_range(0.7, 1.5)))
+			if rng.randf() < 0.6:
 				# am Gewölbe: Fußpunkt an der Wand, Spitze zur Mitte
 				var y := rng.randf_range(0.2, 6.6)
 				var x := Scenery.TUN_W * (1.0 if y < 4.0 else sqrt(maxf(0.05, 1.0 - pow((y - 4.0) / 4.5, 2.0)))) - 0.15
@@ -707,13 +740,15 @@ func _tunnel() -> void:
 				var inn := Vector3(-T.normal_at(i).x * side, 0.0, -T.normal_at(i).y * side)
 				var auf := (inn * smoothstep(0.0, 3.0, y) + Vector3(0, 1.0 - y / 5.0, 0)).normalized()
 				var zz := Vector3(_f(i).x, 0, _f(i).y)
-				var g := rng.randf_range(0.45, 0.85)
+				var g := rng.randf_range(0.7, 1.35)
+				if y < 2.5 and D.road_clear(p) < g * 1.1:
+					g = 0.5
 				K.put("krist", m, Transform3D(Basis(auf.cross(zz).normalized() * g, auf * g, zz * g), Vector3(p.x, T.H[i] + y, p.y)), Color(0, 0, 0, 0), null, false)
 		if (i - i0) % 9 == 0:
 			var l := OmniLight3D.new()
 			l.light_color = [Color("6fe8ff"), Color("b58aff"), Color("8affd0")][(i / 9) % 3]
-			l.light_energy = 2.4
-			l.omni_range = 17.0
+			l.light_energy = 5.0
+			l.omni_range = 20.0
 			l.position = Vector3(T.P[i].x, T.H[i] + 4.5, T.P[i].y)
 			l.add_to_group("dressing")
 			race.add_child(l)
@@ -762,20 +797,20 @@ func _wasserfall() -> void:
 		var st := maxf(y, floorf(hh / 5.0) * 5.0 + smoothstep(0.55, 1.0, fposmod(hh, 5.0) / 5.0) * 5.0 + 0.5)
 		pts.append(Vector3(p.x, maxf(st, hh), p.y))
 		y = maxf(st, hh)
-		br.append(lerpf(9.0, 4.5, (a - 13.5) / 64.0))
+		br.append(lerpf(13.0, 7.0, (a - 13.5) / 64.0))
 		a += 1.5
 	var p0 := T.P[i] + n * 13.5
 	pts[0] = Vector3(p0.x, T.H[i] - 0.1, p0.y)
-	br.append(4.5)
+	br.append(7.0)
 	pts.reverse()
 	br.reverse()
 	_band(pts, Vector3(f.x, 0, f.y), br)
 	for k in pts.size():
 		var q: Vector3 = pts[k]
 		var p := Vector2(q.x, q.z)
-		D.placed.append([p, 5.0])
+		D.placed.append([p, 9.5])
 		for sg: float in [-1.0, 1.0]:
-			var g := rng.randf_range(1.1, 2.4)
+			var g := rng.randf_range(1.3, 2.8) if k < pts.size() - 6 else rng.randf_range(0.6, 0.9)
 			var pf := p + f * sg * (float(br[k]) * 0.5 + g * 0.55)
 			if D.road_clear(pf) > g * 0.7:
 				K.put("wf%d" % (k % 3), NaturWald.fels(k % 3), K.xf(pf, minf(q.y, h(pf)) + 0.1, rng.randf() * TAU, g))
@@ -784,7 +819,7 @@ func _wasserfall() -> void:
 	_gischt(Vector3(p0.x, T.H[i] + 0.4, p0.y) + Vector3(n.x, 0, n.y) * 2.0, 16, 4.5, 2.0, 3.0)
 	# Bärenfamilie
 	var bm := leb(1, {"kopf": Vector3(0.75, 1.2, 0), "huefte": 0.95, "nicken": 0.75})
-	for q: Array in [[-8.5, 4.2, 1.25, 0.6], [-12.0, 5.0, 0.7, 0.2], [9.5, 4.4, 1.15, 2.6]]:
+	for q: Array in [[-10.0, 4.6, 1.3, 0.6], [-13.5, 4.2, 0.75, 0.2], [11.0, 4.6, 1.2, 2.6]]:
 		var p: Vector2 = T.P[i] + f * q[0] + n * (11.5 + float(q[1]))
 		tier("baer", NaturWald.baer(), p, h(p) + 0.05, q[3], q[2], Color(rng.randf(), 0, 1.0, 0), bm)
 		D.placed.append([p, 2.5])
@@ -881,10 +916,19 @@ func _herbst() -> void:
 		_riese(s, -1.0 if (s / 27) % 2 == 0 else 1.0, rng.randf_range(5.0, 10.0), (s / 27) % 2)
 
 
+## nächste Stelle mit genug Abstand zu jeder Fahrbahn und zum Wasser
+func _mastplatz(m: Vector2) -> Vector2:
+	for k in 900:
+		var p := m + Vector2.from_angle(k * 2.4) * sqrt(k) * 2.2
+		if D.road_clear(p) > 7.0 and not _nass(p) and D._free(p, 4.0, 0.0):
+			return p
+	return m
+
+
 # ---------- Seilbahn vom Dorf über den Burgsee auf den Berg ----------
 func _seilbahn() -> void:
-	var a := Vector2(176, 78)
-	var b := Vector2(520, 255)
+	var a := _mastplatz(Vector2(176, 78))
+	var b := _mastplatz(Vector2(520, 255))
 	# Talstation innen im Wald, Bergstation oberhalb des Oberen Sees
 	var ya := h(a) + 15.0
 	var yb := h(b) + 14.0
@@ -902,7 +946,7 @@ func _seilbahn() -> void:
 			var c := (a + b) * 0.5 + o
 			K.put("gondel", NaturWald.gondel(), Transform3D(Basis(Vector3.UP, yaw + (0.0 if sg > 0.0 else PI)), Vector3(c.x, (ya + yb) * 0.5, c.y)), Color(k / 4.0, l * 0.5, 1.0, rng.randf()), leb(10, {"steigung": st * sg}))
 	K.put("seil", seil.done(), Transform3D.IDENTITY)
-	for u: float in [0.02, 0.98]:
+	for u: float in [0.0, 1.0]:
 		var p := a.lerp(b, u)
 		K.put("mast", NaturWald.mast(), Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, lerpf(ya, yb, u) - 0.4, p.y)))
 		D.placed.append([p, 3.0])
@@ -1014,7 +1058,7 @@ func _tiere() -> void:
 			for k in (2 if v == 1 else 5):
 				tier("vogel%d" % v, NaturWald.vogel(v), p, se + 0.02, 0.0, 1.35 if k == 0 or v == 1 else 0.7, Color(fposmod(ph - k * (1.3 if v == 0 else 2.6) / (ra * TAU), 1.0), ra, 1.0, 0), leb(6))
 	# springende Fische (Delfinbogen in klein)
-	for q in 60:
+	for q in 22:
 		var p := Vector2(rng.randf_range(200, 420), rng.randf_range(-60, 220))
 		if h(p) < SEE_U - 3.0 and D.road_dist(p) > 20.0 and p.distance_to(INSEL) > 34.0:
 			K.put("sprfisch", StilNatur.fisch(1), K.xf(p, SEE_U - 0.3, rng.randf() * TAU, 1.1), Color(rng.randf(), 5.0, 2.2, rng.randf()), Stil.leben_mat(4), false, 170.0)
@@ -1051,6 +1095,53 @@ func _herbstlich(p: Vector2) -> bool:
 	return p.x < 60.0 or (p.y < -95.0 and p.x < 260.0)
 
 
+## Runde Büsche, Blüten und Blätter auf den Hecken am Weg
+func _hecken() -> void:
+	var pfade: Array[Track] = [T]
+	for b: Track in T.branches:
+		if not b.is_pit:
+			pfade.append(b)
+	for t in pfade:
+		for side: float in [-1.0, 1.0]:
+			var s := 0.0
+			while s < t.L:
+				s += rng.randf_range(0.9, 1.6)
+				var i := t.idx_at(minf(s, t.L - 0.1))
+				var bt := K.bnd(i, side) if t == T else "hecke"
+				if bt != "hecke" or t.TUNNEL[i]:
+					continue
+				var p := t.P[i] + t.normal_at(i) * side * (K.wand(t, i, side) + rng.randf_range(0.55, 0.95))
+				if D.road_clear(p) < 0.35:
+					continue
+				var v := 2 if t == T and s > 1590.0 and rng.randf() < 0.6 else rng.randi() % 2
+				var r := rng.randf_range(0.42, 0.62)
+				K.put("busch%d" % v, _busch(v), K.xf(p, t.H[i] + rng.randf_range(0.9, 1.35), rng.randf() * TAU, r), Color(0, 0, 0, 0), null, false, 190.0)
+
+
+func _busch(v: int) -> ArrayMesh:
+	return NaturWald._hol("busch%d" % v, func(b: StilMesh) -> void:
+		var r := NaturWald._rng(700 + v)
+		var nz := FastNoiseLite.new()
+		nz.seed = v
+		nz.frequency = 1.6
+		var gr: Color = [Color("4f9a3c"), Color("7ab03c"), Color("dc8a30")][v]
+		b.set_col(gr, StilMesh.LAUB)
+		b.ball(Vector3.ZERO, Vector3(1.5, 0.95, 1.1), 11, 7, func(d: Vector3) -> float: return 1.0 + nz.get_noise_3dv(d * 1.5) * 0.35)
+		b.nur_fein = true
+		for k in 42:
+			var d := Vector3(r.randfn(), absf(r.randfn()) + 0.05, r.randfn()).normalized()
+			var p := d * Vector3(1.5, 0.95, 1.1)
+			var q := d.cross(Vector3(r.randf(), r.randf(), r.randf())).normalized() * 0.2
+			b.set_col(gr.lightened(r.randf_range(0.08, 0.4)), StilMesh.LAUB)
+			b.tri(p - q, p + q, p + d * 0.42, d, d, d, Vector2(0, 0.4), Vector2(0, 0.4), Vector2(0, 0.7))
+		for k in 9:
+			var d := Vector3(r.randfn(), absf(r.randfn()) + 0.2, r.randfn()).normalized()
+			b.set_col([Color("fff4fb"), Color("ff8fc4"), Color("e8443a")][v], StilMesh.LAUB)
+			b._ball(d * Vector3(1.58, 1.02, 1.18), Vector3(0.13, 0.1, 0.13), 6, 4)
+		b.nur_fein = false
+	)
+
+
 ## Dichte Reihen direkt hinter der Begrenzung
 func _waldrand() -> void:
 	for reihe in 5:
@@ -1065,7 +1156,7 @@ func _waldrand() -> void:
 				var wald := bt == "hecke"
 				if not wald and (reihe < 2 or rng.randf() < 0.45):
 					continue
-				var p := _pt(s, side, 3.0 + reihe * 4.1 + rng.randf_range(-0.9, 1.2))
+				var p := _pt(s, side, 4.6 + reihe * 4.1 + rng.randf_range(-0.7, 1.2))
 				# Blick auf See und Mauer frei halten
 				if side < 0.0 and s > 800.0 and s < 1030.0:
 					continue
@@ -1074,7 +1165,7 @@ func _waldrand() -> void:
 				if _nass(p) or not _platz(p, 1.7) or _steil(p) > 7.5:
 					continue
 				var herbst := s > 1590.0 and s < 1900.0 or _herbstlich(p)
-				_baum(p, rng.randf_range(0.8, 1.2), (2 if herbst else 1) if rng.randf() < (0.75 if herbst else 0.3) else 0, reihe < 3, false)
+				_baum(p, minf(rng.randf_range(0.8, 1.2), (D.road_clear(p) + 0.6) / 4.2), (2 if herbst else 1) if rng.randf() < (0.75 if herbst else 0.3) else 0, reihe < 3, false)
 				D.placed.append([p, 1.5])
 
 
@@ -1202,8 +1293,9 @@ func _berg(v: int) -> ArrayMesh:
 		var hh: float = [215.0, 170.0, 250.0][v]
 		var ho := func(x: float, z: float) -> float:
 			var d := Vector2(x, z).length() / 190.0
-			return maxf(0.0, 1.0 - d) * hh * (0.62 + 0.5 * (nz.get_noise_2d(x, z) * 0.5 + 0.5)) - 12.0 * d
-		var g := 26
+			var rund := maxf(0.0, 1.05 - sqrt(d * d + 0.0025))
+			return pow(rund, 1.12) * hh * (0.55 + 0.62 * (nz.get_noise_2d(x + 517.0, z + 283.0) * 0.5 + 0.5)) - 12.0 * d
+		var g := 36
 		var c := 380.0 / g
 		for z in g:
 			for x in g:
@@ -1221,6 +1313,6 @@ func _berg(v: int) -> ArrayMesh:
 			var q := b.v[i]
 			var w := q.y + nz.get_noise_2d(q.x * 3.0, q.z * 3.0) * 26.0
 			var fels := Color("8d93b4").lerp(Color("6d7299"), smoothstep(0.75, 0.45, b.n[i].y))
-			var col := Color("4f8a5e").lerp(fels, smoothstep(42.0, 82.0, w))
-			b.c[i] = col.lerp(Color("fbfdff"), smoothstep(108.0, 128.0, w) * smoothstep(0.3, 0.6, b.n[i].y))
+			var col := Color("4f8a5e").lerp(fels, smoothstep(38.0, 74.0, w))
+			b.c[i] = col.lerp(Color("fbfdff"), smoothstep(112.0, 134.0, w) * smoothstep(0.32, 0.56, b.n[i].y))
 	)

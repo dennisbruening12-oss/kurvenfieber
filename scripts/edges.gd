@@ -430,7 +430,7 @@ func _finish(pth: Track, side: float, bt: String, run: Array) -> void:
 			_extrude(pth, side, bt, run)
 		"hecke", "mauer", "boxenmauer", "bande":
 			_extrude(pth, side, bt, run)
-			if bt == "hecke":
+			if bt == "hecke" and Stil.info("heckenblatt", true):
 				_hedge_cards(pth, side, run)
 		"zaun", "feld", "strand":
 			_fence(pth, side, run, bt == "strand")

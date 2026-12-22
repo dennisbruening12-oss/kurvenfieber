@@ -111,8 +111,8 @@ func _run() -> void:
 		_sea_side()
 	_distance_field()
 	_heights()
-	if Stil.art == "wald":
-		KulisseWaldpass.gelaende(self)
+	if Stil.skript != null:
+		Stil.skript.call("gelaende", self)   # Seen, Dämme und Berge der stilisierten Strecke
 	_terrain_mesh()
 	for pth in all_paths:
 		_tunnels(pth)
@@ -819,7 +819,7 @@ func _rock_face_mat() -> StandardMaterial3D:
 		_rf_mat.uv1_scale = Vector3(0.12, 0.12, 0.12)
 		_rf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		if Stil.on():
-			_rf_mat.albedo_color = Color("e0b48e") if Stil.art == "kueste" else (Color("a3a0aa") if Stil.art == "wald" else Color("5a5590"))
+			_rf_mat.albedo_color = Stil.info("felswand", Color("e0b48e") if Stil.art != "stadt" else Color("5a5590"))
 			return _rf_mat
 		var rt := _tex("rock")
 		_rf_mat.albedo_texture = rt if rt != null else Visuals._noise_tex("rockdetail", 0.08, 5, false, 0.0, Visuals._ramp(Color(0.55, 0.55, 0.55), Color(1.1, 1.1, 1.1)))
@@ -1063,6 +1063,8 @@ func _water() -> void:
 		_sea_node.add_to_group("water")
 		parent.add_child(_sea_node)
 	var flood_y := _floods()
+	if sea and Stil.on():
+		Stil.pegel(_sea_node, _sea_node.position.y, 0.0)   # Runde 1: Ebbe
 	# Seen: Wasserfläche nur über den Rasterzellen, die zu einem See-Abschnitt gehören
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

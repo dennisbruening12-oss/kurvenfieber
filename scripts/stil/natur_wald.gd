@@ -105,9 +105,9 @@ static func tanne(v: int) -> ArrayMesh:
 			b.fern.set_col(c.lightened(0.07), L)
 			b.fern._tube(Vector3(0, y - rr * 0.32, 0), Vector3(0, y + hh * 0.72, 0), rr * 0.93, 0.0, 7, false)
 			b.nur_fein = true
-			b.set_col(c.darkened(0.3), L)
-			b._tube(Vector3(0, y - rr * 0.1, 0), Vector3(0, y + hh * 0.7, 0), rr * 0.7, 0.0, 9, false)
-			var nz := 13 - q / 2
+			b.set_col(c.darkened(0.2), L)
+			b._tube(Vector3(0, y - rr * 0.22, 0), Vector3(0, y + hh * 0.72, 0), rr * 0.82, 0.0, 10, false)
+			var nz := 17 - q
 			for k in nz:
 				var a := (k + 0.5 * (q % 2)) * TAU / nz + r.randf_range(-0.12, 0.12)
 				var l := rr * r.randf_range(0.9, 1.1)
@@ -116,7 +116,7 @@ static func tanne(v: int) -> ArrayMesh:
 				var i0 := b.v.size()
 				b.set_col(c.lerp(c.darkened(0.12), r.randf()), L)
 				b.blatt([o, o + dir * l * 0.45 + Vector3(0, -l * 0.2, 0), o + dir * l * 0.8 + Vector3(0, -l * 0.46, 0), o + dir * l * 1.06 + Vector3(0, -l * 0.55, 0)],
-					[0.1, l * 0.26 + 0.08, l * 0.2 + 0.05, 0.02], Vector3(-sin(a), 0, cos(a)), 0.55)
+					[0.1, l * 0.2 + 0.08, l * 0.17 + 0.05, 0.02], Vector3(-sin(a), 0, cos(a)), 0.55)
 				var hell := c.lightened(0.32).lerp(Color("b9d85a"), 0.22)
 				_tönen(b, i0, func(p: Vector3, _n: Vector3, cc: Color) -> Color: return cc.lerp(hell, smoothstep(0.5, 1.08, Vector2(p.x, p.z).length() / l) * 0.75))
 			b.nur_fein = false
@@ -205,16 +205,16 @@ static func riese(v: int) -> ArrayMesh:
 		_tönen(b.fern, j0, fm)
 		# Kronenetagen
 		var gr := Color("2f7a4c") if v == 0 else Color("47904a")
-		for q in 9:
-			var t := q / 8.0
-			var y := lerpf(h * 0.42, h * 1.0, t)
-			var rr := lerpf(7.6, 1.6, pow(t, 0.8))
+		for q in 14:
+			var t := q / 13.0
+			var y := lerpf(h * 0.4, h * 1.02, t)
+			var rr := lerpf(7.8, 1.7, pow(t, 0.9))
 			var c := gr.lerp(Color("8fc24e"), t * 0.35)
 			b.fern.set_col(c, L)
 			b.fern._tube(Vector3(0, y - rr * 0.18, 0), Vector3(0, y + rr * 0.6, 0), rr * 0.95, 0.0, 8, false)
 			b.nur_fein = true
-			b.set_col(c.darkened(0.3), L)
-			b._tube(Vector3(0, y, 0), Vector3(0, y + rr * 0.6, 0), rr * 0.66, 0.0, 10, false)
+			b.set_col(c.darkened(0.22), L)
+			b._tube(Vector3(0, y - rr * 0.1, 0), Vector3(0, y + rr * 0.6, 0), rr * 0.8, 0.0, 10, false)
 			for k in 15:
 				var a := (k + 0.5 * (q % 2)) * TAU / 15 + r.randf_range(-0.1, 0.1)
 				var l := rr * r.randf_range(0.85, 1.15)
@@ -444,16 +444,16 @@ static func fels(v: int) -> ArrayMesh:
 		nz.frequency = 0.9
 		var kl := [[Vector3.ZERO, Vector3(1.3, 1.05, 1.1)], [Vector3(1.0, -0.2, 0.5), Vector3(0.8, 0.65, 0.75)], [Vector3(-0.8, -0.3, 0.6), Vector3(0.65, 0.5, 0.6)]]
 		if v == 3:
-			kl = [[Vector3(0, 1.6, 0), Vector3(0.85, 2.7, 0.8)], [Vector3(0.7, 0.5, 0.3), Vector3(0.75, 1.5, 0.75)], [Vector3(-0.6, 0.1, 0.2), Vector3(0.7, 0.9, 0.7)]]
+			kl = [[Vector3(0, 1.0, 0), Vector3(1.0, 1.7, 0.9)], [Vector3(0.25, 2.6, 0.15), Vector3(0.7, 1.0, 0.62)], [Vector3(0.9, 0.4, 0.3), Vector3(0.8, 1.2, 0.8)], [Vector3(-0.8, 0.1, 0.35), Vector3(0.8, 0.8, 0.75)]]
 		elif v == 4:
 			kl = [[Vector3.ZERO, Vector3(1.6, 0.45, 1.2)], [Vector3(0.3, 0.35, 0.1), Vector3(1.0, 0.35, 0.8)]]
 		for q: Array in kl:
 			var c0: Vector3 = q[0]
-			b.set_col(Color("b4b2b8").lerp(Color("85889c"), r.randf() * 0.7))
+			b.set_col(Color("aaa7ae").lerp(Color("82849a"), r.randf() * 0.75))
 			b.ball(c0, q[1], 14, 10, func(d: Vector3) -> float:
 				var k := 1.0 + nz.get_noise_3dv(d * 1.2 + c0 * 3.0) * 0.45
 				var m := maxf(absf(d.x), maxf(absf(d.y), absf(d.z)))
-				return k * lerpf(1.0, 0.72 / m, 0.45))
+				return k * lerpf(1.0, 0.72 / m, 0.6))
 		_moos(b, 0, 0, 0.72, Color("7fae44"))
 	)
 
@@ -938,14 +938,17 @@ static func ufer(v: int) -> ArrayMesh:
 					b.set_col(Color("7a4a2c"))
 					b.tube(o + Vector3(0, h - 0.1, 0), o + Vector3(0, h + 0.42, 0), 0.075, 0.075, 7)
 		else:
-			for k in 9:
-				var a := k * 2.4
-				var d := Vector3(cos(a) * 0.5, 1.0, sin(a) * 0.5).normalized()
-				var o := Vector3(cos(a), 0, sin(a)) * k * 0.09
-				var l := r.randf_range(0.8, 2.3)
-				b.set_col([Color("5fe8ff"), Color("b07aff"), Color("7affc8")][k % 3], N, 1.5)
-				b.tube(o, o + d * l * 0.75, 0.2, 0.24, 6, false)
-				b.tube(o + d * l * 0.75, o + d * l, 0.24, 0.0, 6, false)
+			b.set_col(Color("8d86a6"))
+			b.ball(Vector3(0, -0.1, 0), Vector3(1.0, 0.4, 0.95), 9, 5)
+			for k in 6:
+				var a := k * 1.257
+				var d := Vector3(cos(a) * 0.42, 1.0, sin(a) * 0.42).normalized() if k > 0 else Vector3.UP
+				var o := Vector3(cos(a), 0, sin(a)) * (0.42 if k > 0 else 0.0)
+				var l := r.randf_range(0.9, 1.5) if k > 0 else 2.3
+				b.set_col([Color("2fb8e8"), Color("8a4df0"), Color("35d8a8")][k % 3], N, 1.0)
+				b.tube(o, o + d * l * 0.72, 0.24, 0.32, 6, false)
+				b.set_col([Color("8ff0ff"), Color("c8a0ff"), Color("a8ffdc")][k % 3], N, 1.1)
+				b.tube(o + d * l * 0.72, o + d * l, 0.32, 0.0, 6, false)
 	)
 
 
@@ -1084,7 +1087,7 @@ static func eule(v: int) -> ArrayMesh:
 		b._ball(Vector3(0, 0.45, 0), Vector3(0.3, 0.45, 0.32), 13, 10)
 		b.set_col(hell)
 		b._ball(Vector3(0.09, 0.42, 0), Vector3(0.25, 0.38, 0.25), 12, 9)
-		b.set_col(Color("b98050"))
+		b.set_col(Color("dcb98c"))
 		for q in 4:
 			for k in 3:
 				b._ball(Vector3(0.33 - absf(k - 1) * 0.04 - q * 0.004, 0.2 + q * 0.14, (k - 1) * 0.13 + (q % 2) * 0.05), Vector3(0.025, 0.035, 0.05), 5, 4)

@@ -13,6 +13,7 @@ uniform vec3 platz_a : source_color = vec3(0.86, 0.76, 0.66);
 uniform vec3 platz_b : source_color = vec3(0.76, 0.64, 0.56);
 uniform float meer = -100.0;     // Meeresspiegel: darunter Riffboden mit Lichtmustern, darüber nasser Sand
 uniform float nacht = 0.0;
+uniform float schicht = 1.0;     // Deutlichkeit der Gesteinsschichten, darunter mehr Risse und Flecken
 uniform float waldboden = 0.0;   // Stärke von Laub und Nadeln am Boden (Vertexfarbe b)
 varying vec3 wpos; varying vec3 wn; varying vec4 vm;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize(mat3(MODEL_MATRIX) * NORMAL); vm = COLOR; }
@@ -34,9 +35,18 @@ void fragment() {
 	float hh = wpos.y + (n2 - 0.5) * 1.2 + (n1 - 0.5) * 7.0;
 	float b1 = smoothstep(0.35, 0.65, sin(hh * 0.62) * 0.5 + 0.5);
 	float b2 = smoothstep(0.55, 0.8, sin(hh * 1.73 + 1.0) * 0.5 + 0.5);
-	vec3 fels = mix(fels_a, fels_b, b1 * 0.75);
-	fels = mix(fels, fels_c, b2 * 0.35);
+	vec3 fels = mix(fels_a, fels_b, b1 * 0.75 * schicht);
+	fels = mix(fels, fels_c, b2 * 0.35 * schicht);
 	fels *= mix(0.9, 1.08, n3);
+	if (schicht < 1.0) {
+		// Risse und Blöcke quer durch die Wand statt gleichmäßiger Bänder
+		vec2 wq = abs(wn.x) > abs(wn.z) ? wpos.zy : wpos.xy;
+		float r1 = N(wq * vec2(0.03, 0.012) + 0.2);
+		float r2 = N(wq * vec2(0.075, 0.05) + 0.6);
+		fels = mix(fels, fels_c * 0.85, (1.0 - smoothstep(0.0, 0.05, abs(r1 - 0.5))) * 0.55 * (1.0 - schicht));
+		fels *= mix(0.72, 1.14, smoothstep(0.32, 0.66, r1 * 0.55 + r2 * 0.45));
+		fels = mix(fels, gras_a * 0.9, smoothstep(0.58, 0.7, r2) * smoothstep(0.75, 0.45, slope) * 0.7);
+	}
 	// Pflaster: große Platten mit weichen Fugen
 	vec2 pq = wpos.xz * 0.42; pq.x += floor(pq.y) * 0.5;
 	vec2 pf = abs(fract(pq) - 0.5);

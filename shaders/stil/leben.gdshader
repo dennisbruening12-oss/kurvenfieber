@@ -2,10 +2,16 @@ shader_type spatial;
 // Tiere, Boote und Zuschauer: Bewegung komplett in der Grafikkarte, kostet die Spiellogik nichts.
 // INSTANCE_CUSTOM: x = Phase 0..1, y = Radius / Strecke (m), z = Tempo, w = Farbe 0..1 (Akzent-Palette)
 render_mode cull_disabled, diffuse_lambert_wrap;
-uniform int art = 0;   // 1 Möwe, 2 Fisch, 3 Krabbe, 4 Delfin, 5 Boot, 6 Figur, 7 Ballon, 8 Qualle
+uniform int art = 0;   // 1 Möwe, 2 Fisch, 3 Krabbe, 4 Delfin, 5 Boot, 6 Figur, 7 Ballon, 8 Qualle,
+// 9 Vierbeiner, 10 Bodenvogel, 11 Schwimmer. Bei 9 bis 11 sagt UV.x, welches Teil es ist:
+// 0 Körper, 1 Kopf/Hals, 2 und 3 Beine (gegengleich), 4 Schwanz, 5 Flügel
 uniform float nacht = 0.0;
 uniform float unterwasser = 0.0;
 uniform float pegel = 100.0;   // Wasserstand: Fische und Quallen bleiben darunter
+uniform vec3 kopf = vec3(0.6, 1.0, 0.0);   // Drehpunkt des Halses (9 bis 11)
+uniform float kopf_tief = 0.9;             // wie weit der Kopf beim Fressen sinkt (Bogenmaß)
+uniform float huefte = 0.7;                // Höhe des Beinansatzes (9)
+uniform float schlag = 7.0;                // Flügelschlag je Sekunde (1): große Vögel 2 bis 3
 uniform vec3 akzent[8] : source_color;
 varying flat vec4 inst;
 varying vec3 wpos;
@@ -24,7 +30,7 @@ void vertex() {
 	if (art == 1) {
 		// Möwe: Vorwärts = +X, Flügel entlang Z
 		float gl = smoothstep(-0.2, 0.5, sin(t * 0.7 + ph));
-		float f = sin(TIME * 7.0 + ph * 3.0) * 0.55 * gl + 0.12;
+		float f = sin(TIME * schlag + ph * 3.0) * 0.55 * gl + 0.12;
 		p.y += abs(p.z) * f + p.z * p.z * -0.12 * f;
 		float a = t + ph;
 		mat3 r = rotY(-a - 1.5708) * rotX(-0.35);
@@ -71,6 +77,58 @@ void vertex() {
 		p.xz *= 1.0 + pu * 0.12 * step(0.0, p.y);
 		p.xz += vec2(sin(TIME * 1.5 + p.y * 2.0 + ph), cos(TIME * 1.3 + p.y * 2.3)) * 0.12 * step(p.y, 0.0) * -p.y;
 		p.y += pu * 0.25 + sin(TIME * 0.4 + ph) * 0.8;
+	}
+	else if (art == 9) {
+		// Vierbeiner, vorwärts = +X. R > 0: läuft im Kreis mit Radius R, R = 0: steht und frisst
+		float teil = floor(UV.x + 0.5);
+		float geht = step(0.01, R);
+		if (teil == 1.0) {
+			float fr = smoothstep(-0.2, 0.5, sin(TIME * 0.35 + ph)) * (1.0 - geht);
+			float w = -fr * kopf_tief + sin(TIME * mix(2.2, 5.0 * inst.z, geht) + ph) * 0.05;
+			mat3 r = rotZ(w) * rotY(sin(TIME * 0.5 + ph * 2.0) * 0.35 * (1.0 - fr) * (1.0 - geht));
+			p = r * (p - kopf) + kopf; nn = r * nn;
+		} else if (teil == 2.0 || teil == 3.0) {
+			float w = sin(TIME * 6.0 * inst.z + ph + (teil == 2.0 ? 0.0 : 3.1416)) * 0.5 * geht;
+			p.x += clamp(huefte - p.y, 0.0, 3.0) * w;
+		} else if (teil == 4.0) {
+			p.z += sin(TIME * 2.6 + ph) * clamp(huefte + 0.3 - p.y, 0.0, 1.5) * 0.4;
+		}
+		if (geht > 0.5) {
+			p.y += abs(sin(TIME * 6.0 * inst.z + ph)) * 0.05;
+			float a = TIME * inst.z * 1.3 / R + ph;
+			mat3 r = rotY(-a - 1.5708);
+			p = r * p + vec3(cos(a) * R, 0.0, sin(a) * R); nn = r * nn;
+		}
+	} else if (art == 10) {
+		// Tauben, Hühner: picken und hüpfen ein Stück
+		float teil = floor(UV.x + 0.5);
+		if (teil == 1.0) {
+			float pi2 = smoothstep(0.3, 0.6, sin(TIME * 0.8 + ph)) * (0.5 + 0.5 * sin(TIME * 9.0 + ph));
+			mat3 r = rotZ(-pi2 * kopf_tief);
+			p = r * (p - kopf) + kopf; nn = r * nn;
+		}
+		float u = t * 0.35 + ph;
+		float sp = floor(u) + smoothstep(0.75, 1.0, fract(u));
+		p.y += sin(smoothstep(0.75, 1.0, fract(u)) * 3.1416) * 0.12;
+		mat3 r = rotY(sp * 2.4 + ph);
+		p = r * p + vec3(cos(sp * 1.9) * R, 0.0, sin(sp * 2.7) * R); nn = r * nn;
+	} else if (art == 11) {
+		// Schwäne, Enten, Robben: gleiten im Kreis, schaukeln auf dem Wasser
+		float teil = floor(UV.x + 0.5);
+		if (teil == 1.0) {
+			mat3 r = rotZ(-smoothstep(0.75, 0.95, sin(TIME * 0.3 + ph * 2.0)) * kopf_tief) * rotY(sin(TIME * 0.45 + ph) * 0.3);
+			p = r * (p - kopf) + kopf; nn = r * nn;
+		}
+		p.y += sin(TIME * 1.1 + ph) * 0.05;
+		if (R > 0.0) {
+			float a = t * 0.8 / R + ph;
+			mat3 r = rotY(-a - 1.5708);
+			p = r * p + vec3(cos(a) * R, 0.0, sin(a) * R); nn = r * nn;
+		}
+	}
+	if ((art == 4 || art == 5 || art == 11) && pegel < 99.0) {
+		// Meer mit Gezeiten: die Lage im Mesh gilt für den normalen Meeresspiegel -1.6
+		p.y += (pegel + 1.6) / length(MODEL_MATRIX[1].xyz);
 	}
 	if (unterwasser > 0.5) {
 		// bei Ebbe liegt das Riff trocken: Schwärme verschwinden, statt in der Luft zu schwimmen
