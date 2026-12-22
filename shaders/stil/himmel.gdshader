@@ -8,6 +8,7 @@ uniform vec3 wolke_s : source_color = vec3(0.62, 0.76, 0.95);
 uniform float menge = 0.5;
 uniform float nacht = 0.0;
 uniform float energie = 1.0;
+uniform float polarlicht = 0.0;   // Nordlicht bei Nacht (Gipfelsturm)
 
 float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -64,7 +65,18 @@ void sky() {
 		float m = smoothstep(0.085, 0.082, md);
 		float kr = vn(d.xy * 38.0) * 0.6 + vn(d.xy * 80.0) * 0.4;
 		c = mix(c, mix(vec3(1.0, 0.86, 0.72), vec3(1.0, 0.72, 0.68), smoothstep(0.4, 0.6, kr)), m);
-		c += vec3(0.75, 0.35, 0.6) * exp(-md * 7.0) * 0.45;
+		c += mix(vec3(0.75, 0.35, 0.6), vec3(0.45, 0.6, 0.8), polarlicht) * exp(-md * 7.0) * 0.45;
+		if (polarlicht > 0.0 && h > 0.02) {
+			// wehende Vorhänge: helle Unterkante, nach oben grün -> violett auslaufend
+			vec2 pq = d.xz / (h + 0.2);
+			for (int o = 0; o < 3; o++) {
+				float fo = float(o);
+				float w = pq.y * 0.8 + sin(pq.x * 1.1 + TIME * 0.07 + fo * 2.1) * 0.5 + vn(pq * 1.6 + vec2(TIME * 0.05, fo * 7.0)) * 0.9 - 1.6 + fo * 1.5;
+				float v = smoothstep(0.0, 0.05, w) * exp(-max(w, 0.0) * 2.6);
+				float st = 0.6 + 0.4 * vn(vec2(pq.x * 9.0 + fo * 5.0, TIME * 0.25));
+				c += mix(vec3(0.1, 0.95, 0.55), vec3(0.55, 0.25, 0.95), smoothstep(0.05, 0.7, w)) * v * st * 0.55 * polarlicht * smoothstep(0.02, 0.2, h);
+			}
+		}
 	} else if (!AT_CUBEMAP_PASS) {
 		c += LIGHT0_COLOR * (smoothstep(0.9993, 0.9996, sd) * 6.0 + pow(sd, 180.0) * 0.6 + pow(sd, 14.0) * 0.12);
 	}

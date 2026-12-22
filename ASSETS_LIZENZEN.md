@@ -66,7 +66,7 @@ Vor dem Release: zu jeder Zeile oben die genaue CGTrader-URL und den Autor aus d
 
 | Datei | Inhalt | Hinweis |
 |---|---|---|
-| scripts/stil/, shaders/stil/, assets/ui/stil/ | Stilisierter Look der Strecken (Küste, Innenstadt, Hauptstadt, Hafen, Bergdorf, Altstadt, Waldpass): Häuser, Pflanzen, Tiere, Boote, Riff, Figuren, Himmel, Wasser, Ladebilder (eigene Spielaufnahmen) | prozedural, Schrift Saira (OFL), nur erfundene Marken |
+| scripts/stil/, shaders/stil/, assets/ui/stil/ | Stilisierter Look der Strecken (Küste, Innenstadt, Hauptstadt, Hafen, Bergdorf, Altstadt, Gipfelsturm, Waldpass): Häuser, Pflanzen, Tiere, Boote, Riff, Figuren, Himmel, Wasser, Ladebilder (eigene Spielaufnahmen) | prozedural, Schrift Saira (OFL), nur erfundene Marken |
 | assets/obstacles/*.tscn, obstacle_model.gd | Zug, Tram, Bus, Kranlast, Welle, Felsbrocken, Schranke | prozedural; Kranlast nutzt Container aus port.glb (CGTrader-Abo), Felsbrocken nutzt rock_1.glb (idea.ai) |
 | scenes/podium.tscn, scripts/podium.gd | Gameshow-Bühne für die Siegerehrung | prozedural, fiktive Beschriftung "KURVENFIEBER" |
 | Regen-Effekt in scripts/visuals.gd | Partikel | prozedural |
