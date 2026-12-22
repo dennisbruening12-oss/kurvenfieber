@@ -5,7 +5,7 @@ extends RefCounted
 ## Wird von Dressing statt der Bausatz-Ausstattung aufgerufen. Fahrlogik bleibt unverändert.
 
 const KACHEL := 72.0
-const GEH := {"kueste": 2.4, "stadt": 3.0}   # Gehweg zwischen Streckenwand und Hausfront (m)
+const GEH := {"kueste": 2.4, "stadt": 3.0, "autobahn": 2.4}   # Gehweg zwischen Streckenwand und Hausfront (m)
 
 var D: Dressing
 var race: Node3D
@@ -18,7 +18,7 @@ var weg: StilMesh   # Gehwege (eigenes Material)
 
 
 static func build(d: Dressing) -> void:
-	var k := StilKulisse.new()
+	var k: StilKulisse = KulisseAutobahn.new() if Stil.art == "autobahn" else StilKulisse.new()
 	k.D = d
 	k.race = d.race
 	k.T = d.T
@@ -352,7 +352,7 @@ func _tribuene(s: float, side: float, l: float, reihen: int) -> bool:
 	var key := "trib%d_%d" % [int(l), reihen]
 	if not _mesh.has(key):
 		var b := StilMesh.new()
-		var ho := Color("d99a62") if Stil.art == "kueste" else Color("4a4486")
+		var ho := Color("d99a62") if Stil.art != "stadt" else Color("4a4486")
 		for r in reihen:
 			b.set_col(ho.lightened(0.08 * (r % 2)))
 			b.box(Vector3(0, 0.3 + r * 0.32 - 1.5, r + 0.5), Vector3(l, 0.8 + r * 0.64 + 1.5, 1.0), 0.05)

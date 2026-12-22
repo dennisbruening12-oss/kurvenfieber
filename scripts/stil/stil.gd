@@ -5,7 +5,7 @@ extends RefCounted
 ## Alles nutzt ein gemeinsames Material (shaders/stil/stil.gdshader), darum passt es zusammen.
 ## Vergleich mit dem alten Look: Umgebungsvariable KF_STIL=0.
 
-const STRECKEN := {"kueste": "kueste", "innenstadt": "stadt"}
+const STRECKEN := {"kueste": "kueste", "innenstadt": "stadt", "autobahn": "autobahn"}
 
 ## Erfundene Marken aus Velaria (nichts Echtes)
 const MARKEN := ["VELA COLA", "NOVA", "FIEBER FM", "TURBOTTO", "LUNA BAR", "KAI & CO", "ORBIT", "ZITRO", "PIXELHAUS", "MOTORINO", "SOLÉA", "BOXENSTOPP"]
@@ -20,6 +20,11 @@ const PAL := {
 		"wand": ["5a4f8c", "3f5a94", "7a4a86", "2f6f8f", "8a4f6e", "4a4680", "35507a", "6a5aa8", "a35a78"],
 		"akzent": ["ff3f8e", "21d4fd", "ffb52e", "9b5cff", "2dffb3", "ff6a3d", "4f8dff", "fff2d8"],
 		"holz": "6a4a5a", "stein": "7d7aa6",
+	},
+	"autobahn": {
+		"wand": ["fff6e6", "ffe9c9", "fbd9b0", "f7c7a0", "ffffff", "f3e2b8", "e9efe0", "ffdcc4"],
+		"akzent": ["e23b36", "ffc52e", "f2709c", "fff6e6", "ff8a2b", "2a9fc4", "3aa655", "7b4fd0"],
+		"holz": "b27a4a", "stein": "eac9a0",
 	},
 }
 
@@ -250,6 +255,8 @@ static func boden() -> ShaderMaterial:
 
 
 static func gelaende(meer: float) -> ShaderMaterial:
+	if art == "autobahn":
+		return KulisseAutobahn.boden_mat()
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/stil/gelaende.gdshader")
 	m.set_shader_parameter("noise_a", rausch())

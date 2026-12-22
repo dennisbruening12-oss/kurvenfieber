@@ -286,8 +286,13 @@ func _make_node(c: Car, q: int) -> void:
 	root.add_child(body)
 	var col := Color(COLORS[q % COLORS.size()])
 	var ok := false
+	if Stil.art == "autobahn":
+		# Stil: rundliche Camper, Laster und Kleinwagen passend zur Landschaft
+		var v := q % StilLand.AUTO_N
+		Stil.viele(body, StilLand.auto(v), [[Transform3D.IDENTITY, Color(0, 0, 0, fposmod(q * 0.375 + 0.06, 1.0))]])
+		ok = true
 	var path := "res://assets/obstacles/verkehr_%d.tscn" % (q % 3)
-	if ResourceLoader.exists(path):
+	if not ok and ResourceLoader.exists(path):
 		body.add_child((load(path) as PackedScene).instantiate())
 		ok = true
 	if not ok:

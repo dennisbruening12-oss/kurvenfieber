@@ -111,6 +111,8 @@ func _run() -> void:
 		_sea_side()
 	_distance_field()
 	_heights()
+	if Stil.art == "autobahn":
+		KulisseAutobahn.gelaende(self)
 	_terrain_mesh()
 	for pth in all_paths:
 		_tunnels(pth)
@@ -817,7 +819,7 @@ func _rock_face_mat() -> StandardMaterial3D:
 		_rf_mat.uv1_scale = Vector3(0.12, 0.12, 0.12)
 		_rf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		if Stil.on():
-			_rf_mat.albedo_color = Color("e0b48e") if Stil.art == "kueste" else Color("5a5590")
+			_rf_mat.albedo_color = Color("e0b48e") if Stil.art != "stadt" else Color("5a5590")
 			return _rf_mat
 		var rt := _tex("rock")
 		_rf_mat.albedo_texture = rt if rt != null else Visuals._noise_tex("rockdetail", 0.08, 5, false, 0.0, Visuals._ramp(Color(0.55, 0.55, 0.55), Color(1.1, 1.1, 1.1)))
