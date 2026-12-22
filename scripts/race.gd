@@ -3607,14 +3607,14 @@ func _build_warps() -> void:
 				var p3 := b.origin - b.basis.y * 0.35 - b.basis.z * hw
 				var p4 := b.origin - b.basis.y * 0.35 + b.basis.z * hw
 				st.set_normal(-a.basis.y)
-				st.set_color(Color("7a7f87"))
+				st.set_color(Color("7a7f87") if not Stil.on() else (Color("1f8fa0") if (q / 4) % 2 == 0 else Color("fff4df")))
 				for v in [p1, p2, p3, p2, p4, p3]:
 					st.add_vertex(v)
 			var top := Track.warp_xf(w, ln * 0.5, 0.0, 0.0).origin
 			for sd: float in [-1.0, 1.0]:
 				var base: Vector3 = Track.warp_xf(w, ln * 0.5, 0.0, 0.0).origin
 				var foot := Vector3(base.x, float(w["h0"]) - 2.0, base.z) + Vector3((w["n"] as Vector2).x, 0, (w["n"] as Vector2).y) * sd * (Track.LOOP_HW + 3.0)
-				var pil := mesh_inst(_cyl(0.35, 0.45, top.y - foot.y), mat(Color("9aa0a8"), 0.5, 0.6))
+				var pil := mesh_inst(_cyl(0.35, 0.45, top.y - foot.y), mat(Color("9aa0a8") if not Stil.on() else Color("fff4df"), 0.5, 0.6 if not Stil.on() else 0.0))
 				pil.position = Vector3(foot.x, (top.y + foot.y) * 0.5, foot.z)
 				pil.add_to_group("warp_geo")
 				add_child(pil)
