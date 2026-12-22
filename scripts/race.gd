@@ -283,8 +283,10 @@ var box_s := 0.0
 var cam: Camera3D
 var cam_yaw := 0.0
 var cam_look := 0.0      # Umschau-Winkel (rechter Stick)
-const CAM_BACK := 6.3    # Abstand der Verfolgerkamera (vorher 8,6: Auto wirkte zu klein)
-const CAM_UP := 2.35
+const CAM_BACK := 5.3    # Abstand der Verfolgerkamera (vorher 8,6: Auto wirkte zu klein)
+const CAM_UP := 2.0
+const CAM_MIT := 0.85     # Anteil der Fahrt, den die Kamera sofort mitmacht (22.12.: vorher 0, sie hing bei Tempo gut 4 m zurück)
+var cam_kp := {}         # Kart -> Position im letzten Bild
 var cam_pos := Vector3.ZERO
 var hud: Hud
 var sfx: Visuals
@@ -2991,12 +2993,17 @@ func _chase_cam(v: Dictionary, delta: float) -> void:
 		c.global_transform = Transform3D(Basis.looking_at(wdir, wup), cpos)
 		v["yaw"] = kk.ra
 		v["pos"] = cpos
+		cam_kp.erase(kk)
 		return
 	var fwd := Vector3(cos(yaw + look), 0, sin(yaw + look))
 	var kp := Vector3(kk.rpos.x, kk.y if kk.fall <= 0.0 else maxf(kk.y, kk.path.H[kk.ti] + 2.0), kk.rpos.y)
 	var target := kp - fwd * CAM_BACK + Vector3.UP * CAM_UP
+	var weg: Vector3 = kp - (cam_kp[kk] as Vector3) if cam_kp.has(kk) else Vector3.ZERO
+	cam_kp[kk] = kp
 	if kk.fall > 0.0:
 		target = cpos
+	elif weg.length() < 6.0:      # Versetzen (Rücksetzen auf die Strecke) nicht mitnehmen
+		cpos += Vector3(weg.x, 0.0, weg.z) * CAM_MIT
 	cpos = cpos.lerp(target, 1.0 - exp(-(10.0 if absf(look) > 0.05 else 8.0) * delta))
 	if absf(look) > 0.3:
 		cpos = target   # beim Umschauen ohne Nachziehen
@@ -3009,7 +3016,7 @@ func _chase_cam(v: Dictionary, delta: float) -> void:
 			cpos.y = maxf(cpos.y, gh + 1.3)
 	c.global_position = cpos
 	c.look_at(kp + fwd * 3.0 + Vector3.UP * 1.0)
-	var want_fov := 68.0 + absf(kk.sp) / MAXSP * 10.0 + (8.0 if kk.boost > 0.0 else 0.0)
+	var want_fov := 66.0 + absf(kk.sp) / MAXSP * 9.0 + (8.0 if kk.boost > 0.0 else 0.0)
 	c.fov = lerpf(c.fov, want_fov, 1.0 - exp(-4.0 * delta))
 	v["yaw"] = yaw
 	v["pos"] = cpos
@@ -3729,6 +3736,7 @@ static func weather_layout(base: Dictionary, w: String) -> Dictionary:
 func build_world() -> void:
 	# Licht, Himmel, Spiegelungen pro Strecke (siehe visuals.gd)
 	env_layout = weather_layout(T.layout, weather)
+	Stil.setup(T.layout, env_layout)
 	Visuals.setup_environment(self, env_layout)
 
 	# Boden

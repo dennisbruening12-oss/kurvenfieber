@@ -240,6 +240,8 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 		env.volumetric_fog_ambient_inject = 0.2
 		env.volumetric_fog_sky_affect = 0.0
 		env.volumetric_fog_temporal_reprojection_enabled = true
+	if Stil.on():
+		Stil.umgebung(env, sky, layout)
 	env_ref = env
 	_fog_dry = {"c": env.fog_light_color, "b": env.fog_depth_begin, "e": env.fog_depth_end, "d": env.fog_density}
 	var we := WorldEnvironment.new()
@@ -270,6 +272,8 @@ static func setup_environment(parent: Node, layout: Dictionary = {}) -> void:
 	sun.directional_shadow_blend_splits = level() >= 2
 	sun.directional_shadow_fade_start = 0.85
 	sun.light_volumetric_fog_energy = 1.4
+	if Stil.on():
+		Stil.sonne(sun, layout)
 	parent.add_child(sun)
 	sun_ref = sun
 
@@ -343,6 +347,8 @@ static func asphalt_mat() -> StandardMaterial3D:
 
 ## Fahrbahn ab 19.12.: Shader mit Markierungen, Reifenspuren, Flicken und Pfützen (UV aus world.gd)
 static func road_mat(hw: float, pit: bool) -> ShaderMaterial:
+	if Stil.on():
+		return Stil.strasse(hw, pit)
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/road.gdshader")
 	if ResourceLoader.exists("res://assets/textures/asphalt.png"):
@@ -1352,9 +1358,9 @@ func _underwater(_delta: float) -> void:
 		return
 	_wet = wet
 	if wet:
-		env_ref.fog_light_color = Color("1d5f6e")
-		env_ref.fog_depth_begin = 2.0
-		env_ref.fog_depth_end = 70.0
+		env_ref.fog_light_color = Color("1d5f6e") if not Stil.on() else Color("16a5bd")
+		env_ref.fog_depth_begin = 2.0 if not Stil.on() else 2.0
+		env_ref.fog_depth_end = 70.0 if not Stil.on() else 80.0
 		env_ref.fog_density = 1.0
 		env_ref.fog_sky_affect = 1.0
 		if _bubbles == null:
