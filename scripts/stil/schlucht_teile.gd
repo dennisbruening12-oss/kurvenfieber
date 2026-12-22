@@ -964,13 +964,13 @@ static func stollenrahmen(portal: bool) -> ArrayMesh:
 		if portal:
 			b.box(Vector3(0, H + 1.35, 0.1), Vector3(X * 2.0 + 0.4, 0.5, 0.6), 0.08, true)
 			b.set_col(Color("3c2a30"))
-			b.box(Vector3(0, H + 1.7, -0.6), Vector3(11.5, 2.3, 0.3), 0.1, true)
+			b.box(Vector3(0, H + 1.7, -0.6), Vector3(17.4, 2.3, 0.3), 0.1, true)
 			b.set_col(Color("ffc23a"), N, 1.7)
 			StilHaus.schrift(b, "KRISTALLMINE", Vector3(0, H + 1.7, -0.82), 1.7)
-			for k in 12:
+			for k in 18:
 				for y: float in [0.45, 2.95]:
 					b.set_col(Color("fff0c0"), N, 3.0)
-					b.ball(Vector3(-5.5 + k, H + y, -0.8), Vector3.ONE * 0.13, 6, 4)
+					b.ball(Vector3(-8.5 + k, H + y, -0.8), Vector3.ONE * 0.13, 6, 4)
 	)
 
 
@@ -989,7 +989,7 @@ static func gleis() -> ArrayMesh:
 ## Brustkorb über der Straße: Rippenpaar mit Wirbel (0), Schädel (1), Schwanzwirbel (2), Kralle/Arm (3)
 static func saurier(v: int) -> ArrayMesh:
 	return _hol("saurier%d" % v, func(b: StilMesh) -> void:
-		var kn := Color("fff0d2")
+		var kn := Color("ffe6b4")
 		var kn2 := Color("e6c79a")
 		match v:
 			0:

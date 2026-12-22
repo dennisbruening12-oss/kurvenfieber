@@ -10,7 +10,7 @@ uniform vec3 s0 : source_color = vec3(0.72, 0.27, 0.17);
 uniform vec3 s1 : source_color = vec3(0.90, 0.45, 0.22);
 uniform vec3 s2 : source_color = vec3(0.98, 0.64, 0.36);
 uniform vec3 s3 : source_color = vec3(1.0, 0.82, 0.58);
-uniform vec3 s4 : source_color = vec3(0.60, 0.22, 0.24);
+uniform vec3 s4 : source_color = vec3(0.64, 0.29, 0.27);
 uniform vec3 sand_a : source_color = vec3(0.98, 0.74, 0.43);
 uniform vec3 sand_b : source_color = vec3(0.90, 0.54, 0.29);
 uniform vec3 steppe : source_color = vec3(0.70, 0.71, 0.33);
@@ -21,7 +21,8 @@ float N(vec2 p) { return texture(noise_a, p).r; }
 float h1(float p) { return fract(sin(p * 91.345) * 47453.21); }
 vec3 band(float id) {
 	float r = h1(id);
-	vec3 c = r < 0.28 ? s1 : (r < 0.5 ? s2 : (r < 0.7 ? s0 : (r < 0.86 ? s4 : s3)));
+	vec3 c = r < 0.28 ? s1 : (r < 0.5 ? s2 : (r < 0.7 ? s0 : (r < 0.87 ? s4 : s3)));
+	c = mix(c, s1, 0.2);      // Bänder verwandt halten, sonst wirkt der Fels gestreift
 	return c * mix(0.92, 1.06, h1(id + 7.3));
 }
 void fragment() {

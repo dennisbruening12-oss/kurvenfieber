@@ -268,6 +268,7 @@ func _far_distance() -> void:
 
 
 func _heights() -> void:
+	var eigen := Stil.skript != null and Stil.skript.has_method("hoehe")      # eigene Landschaft der Strecke
 	_far_distance()
 	var cnt := nx * nz
 	hgt.resize(cnt)
@@ -356,8 +357,8 @@ func _heights() -> void:
 				sand = maxf(sand, 1.0 - smoothstep(SEA_Y + 0.6, SEA_Y + 2.6, h))
 				if bname == "hafen":
 					sand *= 0.0
-			if Stil.art == "schlucht":
-				h = KulisseFelsenschlucht.hoehe(wx, wz, d, base)
+			if eigen:
+				h = Stil.skript.call("hoehe", wx, wz, d, base)
 			hgt[k] = h
 			# Bodenarten
 			var paved := 0.0
@@ -425,8 +426,7 @@ func _terrain_mesh() -> void:
 	var keep := _keep
 	# Böschung des Einschnitts: im Gebirge steil (ca. 50°), im Flachland flacher, sonst wirkt sie wie eine Mauer
 	var cut_slope := lerpf(0.7, 1.2, clampf((float(biome.height) - 0.3) / 0.4, 0.0, 1.0))
-	if Stil.art == "schlucht":
-		cut_slope = 5.0   # senkrechte Schluchtwände, davor stehen die Klippen der Kulisse
+	cut_slope = Stil.info("einschnitt", cut_slope)
 	if biome.get("city", false):
 		_parking_ground()
 	if bname == "hafen":
@@ -821,7 +821,7 @@ func _rock_face_mat() -> StandardMaterial3D:
 		_rf_mat.uv1_scale = Vector3(0.12, 0.12, 0.12)
 		_rf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		if Stil.on():
-			_rf_mat.albedo_color = Color("e0b48e") if Stil.art == "kueste" else Color("5a5590")
+			_rf_mat.albedo_color = Stil.info("felswand", Color("e0b48e") if Stil.art != "stadt" else Color("5a5590"))
 			return _rf_mat
 		var rt := _tex("rock")
 		_rf_mat.albedo_texture = rt if rt != null else Visuals._noise_tex("rockdetail", 0.08, 5, false, 0.0, Visuals._ramp(Color(0.55, 0.55, 0.55), Color(1.1, 1.1, 1.1)))
@@ -1065,6 +1065,8 @@ func _water() -> void:
 		_sea_node.add_to_group("water")
 		parent.add_child(_sea_node)
 	var flood_y := _floods()
+	if sea and Stil.on():
+		Stil.pegel(_sea_node, _sea_node.position.y, 0.0)   # Runde 1: Ebbe
 	# Seen: Wasserfläche nur über den Rasterzellen, die zu einem See-Abschnitt gehören
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

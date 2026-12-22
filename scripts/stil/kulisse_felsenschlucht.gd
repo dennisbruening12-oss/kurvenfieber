@@ -1,5 +1,4 @@
-class_name KulisseFelsenschlucht
-extends RefCounted
+extends StilKulisse
 ## Felsenschlucht im stilisierten Look: enge Canyons mit geschichteten Klippen und Felsbögen, Westernstadt am Start,
 ## Saurierskelett, Fluss-Schlucht mit Wasserfällen und Dampfzug unter der Kanone, Kristallmine im Tunnel,
 ## Steppe mit Wildpferden und Oase. Bauteile: schlucht_teile.gd, Farben/Schichten: shaders/stil/schlucht.gdshader.
@@ -28,12 +27,6 @@ const LICHTUNG := [[Vector2(196, 24), 26.0], [Vector2(206, 60), 20.0]]
 static var _n1: FastNoiseLite
 static var _n2: FastNoiseLite
 
-var K: StilKulisse
-var race: Node3D
-var T: Track
-var D: Dressing
-var S: Scenery
-var rng := RandomNumberGenerator.new()
 var leben := {}      # Schlüssel -> [Mesh, Art, Items, Rand]
 var lichter := 0
 
@@ -85,7 +78,7 @@ static func hoehe(wx: float, wz: float, d: float, base: float) -> float:
 	q -= frei * 0.9
 	var stufen := 7.0 * smoothstep(0.40, 0.435, q) + 8.0 * smoothstep(0.52, 0.555, q) + 11.0 * smoothstep(0.63, 0.67, q) + 16.0 * smoothstep(0.75, 0.80, q)
 	stufen += 26.0 * smoothstep(120.0, 330.0, d) * smoothstep(0.45, 0.6, q)
-	var r := smoothstep(11.6, 15.6, d)
+	var r := smoothstep(14.0, 17.6, d)      # Raster 2,5 m: früher ansteigend stünden Zacken vor der Klippe
 	var h := base + r * (stufen + 0.35 + (_n2.get_noise_2d(wx * 0.8, wz * 0.8) + 0.3) * 1.3 * (1.0 - frei)) - 0.12
 	h = lerpf(h, STEPPE_Y, ebene * smoothstep(14.0, 42.0, d))
 	var dt := p.distance_to(TEICH)
@@ -115,66 +108,46 @@ static func hoehe(wx: float, wz: float, d: float, base: float) -> float:
 # =====================================================================
 #                        Farben und Licht
 # =====================================================================
-static func himmel(sm: ShaderMaterial, env: Environment, layout: Dictionary) -> void:
-	var regen: bool = layout.get("weather", "klar") == "regen"
-	var abend: bool = layout.get("time_of_day", "tag") == "abend"
-	if Stil.nacht:
-		for kv in [["oben", "0a1040"], ["mitte", "2a2f7a"], ["rand", "b8608a"], ["wolke", "7a5aa8"], ["wolke_s", "2c2a62"]]:
-			sm.set_shader_parameter(kv[0], Color(kv[1]))
-		env.fog_light_color = Color("5a4488")
-		env.fog_depth_end = 760.0
-	elif not regen and not abend:
-		for kv in [["oben", "0f6fc4"], ["mitte", "4cc0ea"], ["rand", "ffe6bf"], ["wolke", "fffaf0"], ["wolke_s", "e8b9a8"]]:
-			sm.set_shader_parameter(kv[0], Color(kv[1]))
-		sm.set_shader_parameter("menge", 0.42)
-		env.fog_light_color = Color("ffd9b0")
-		env.ambient_light_color = Color("b9bff0")
-	elif abend:
-		for kv in [["oben", "3a3a9a"], ["mitte", "e8688a"], ["rand", "ffbf6a"], ["wolke", "ffd0a0"], ["wolke_s", "b04a80"]]:
-			sm.set_shader_parameter(kv[0], Color(kv[1]))
-		env.fog_light_color = Color("ff9f78")
-	env.fog_depth_begin = 130.0
-	env.fog_density = 0.62
-
-
-static func strasse(m: ShaderMaterial) -> void:
-	m.set_shader_parameter("belag", Color("8a7076"))
-	m.set_shader_parameter("belag2", Color("9c7f7e"))
-	m.set_shader_parameter("linie", Color("fff0d8"))
-	m.set_shader_parameter("linie_mitte", Color("ffc23a"))
-
-
-static func boden(m: ShaderMaterial) -> void:
-	for kv in [["sand_a", "fcc67c"], ["sand_b", "e89a56"], ["fels", "e2955c"], ["beton", "d9a27a"], ["holz_a", "c48a58"], ["holz_b", "9a6238"], ["pflaster_a", "e8b084"], ["pflaster_b", "cf8a60"]]:
-		m.set_shader_parameter(kv[0], Color(kv[1]))
-
-
-static func leeren() -> void:
-	Teile._cache.clear()
+static func stil() -> Dictionary:
+	Teile._cache.clear()      # Formen merken sich ihr Material: beim Streckenwechsel neu bauen
+	return {
+		"pal": {
+			"wand": ["e8b06a", "d9705a", "f3dcae", "7fb0a8", "e2c26a", "c98a6a", "a9b87a", "f0c9a0"],
+			"akzent": ["1fa6a8", "d5373d", "ffc23a", "3f6fb8", "4f9a5c", "b45cff", "ff8a3d", "fff1d8"],
+			"holz": "b98250", "stein": "e8b084",
+		},
+		"geh": 2.4,
+		"strasse": {"belag": Color("8a7076"), "belag2": Color("9c7f7e"), "linie": Color("fff0d8"), "linie_mitte": Color("ffc23a")},
+		"boden": {"sand_a": Color("fcc67c"), "sand_b": Color("e89a56"), "fels": Color("e2955c"), "beton": Color("d9a27a"),
+			"holz_a": Color("c48a58"), "holz_b": Color("9a6238"), "pflaster_a": Color("e8b084"), "pflaster_b": Color("cf8a60")},
+		"himmel": {
+			"tag": {"oben": Color("0f6fc4"), "mitte": Color("4cc0ea"), "rand": Color("ffe6bf"), "wolke": Color("fffaf0"), "wolke_s": Color("e8b9a8"), "menge": 0.42, "dunst": Color("ffd9b0")},
+			"abend": {"oben": Color("3a3a9a"), "mitte": Color("e8688a"), "rand": Color("ffbf6a"), "wolke": Color("ffd0a0"), "wolke_s": Color("b04a80"), "dunst": Color("ff9f78")},
+			"nacht": {"oben": Color("0a1040"), "mitte": Color("2a2f7a"), "rand": Color("b8608a"), "wolke": Color("7a5aa8"), "wolke_s": Color("2c2a62"), "dunst": Color("5a4488")},
+		},
+		"env": {"fog_depth_begin": 130.0, "fog_density": 0.62},
+		"gelaende_mat": func() -> Material: return Teile.fels_mat("boden"),
+		"sockel_mat": func() -> Material: return Teile.fels_mat(),
+		"einschnitt": 5.0,      # senkrechte Schluchtwände, davor stehen die Klippen
+		"lade": {
+			"tipps": ["Im Treibsand sinkst du ein. Der Felssims daneben ist schmal, aber trocken.", "Die Kanone schießt dich über die Schlucht. Schau nach unten: Dort fährt der Dampfzug.", "In der Kristallmine wird es eng. Wer innen bleibt, spart Zeit."],
+			"farbe": ["5a1f2a", "ffc23a"],
+		},
+	}
 
 
 # =====================================================================
 #                             Aufbau
 # =====================================================================
-static func build(k: StilKulisse) -> void:
-	var f := KulisseFelsenschlucht.new()
-	f.K = k
-	f.race = k.race
-	f.T = k.T
-	f.D = k.D
-	f.S = k.S
-	f.rng.seed = 1848
-	f._run()
-
-
-func _run() -> void:
+func _strecke() -> void:
+	rng.seed = 1848
 	for g in ["bounds_fels", "bounds_zaun"]:
 		D._hide(g)
-	_stadt()
+	_westernstadt()
 	_felsboegen()
-	_klippen(T)
+	_felsklippen(T)
 	for b: Track in T.branches:
-		_klippen(b)
+		_felsklippen(b)
 	_saurier()
 	_treibsand()
 	_mine()
@@ -231,7 +204,7 @@ func _licht(p: Vector3, c: Color, e: float, r: float) -> void:
 
 func _cowboy(p: Vector2, y: float, weg: Vector2) -> void:
 	var v := rng.randi() % 4
-	K.put("cowboy%d" % v, Teile.cowboy(v), K.xf_n(p, y, weg, Vector3.ONE * rng.randf_range(0.98, 1.14)), Color(rng.randf(), 1.0, rng.randf_range(0.7, 1.2), rng.randf()), Stil.leben_mat(6), false, 260.0)
+	put("cowboy%d" % v, Teile.cowboy(v), xf_n(p, y, weg, Vector3.ONE * rng.randf_range(0.98, 1.14)), Color(rng.randf(), 1.0, rng.randf_range(0.7, 1.2), rng.randf()), Stil.leben_mat(6), false, 260.0)
 
 
 # ---------- Westernstadt ----------
@@ -240,7 +213,7 @@ func _in_stadt(s: float) -> bool:
 	return s < 126.0 or s > T.L - 84.0
 
 
-func _stadt() -> void:
+func _westernstadt() -> void:
 	var n := Vector2(0, 1)      # rechts der Startgeraden (die liegt genau auf der x-Achse)
 	var x := -80.0
 	var v := 0
@@ -250,9 +223,9 @@ func _stadt() -> void:
 		if x + float(hs.w) > 128.0:
 			break
 		var c := Vector2(x + float(hs.w) * 0.5, 15.6)
-		var lage := K.xf_n(c, T.H[T.idx_at(fposmod(c.x, T.L))] + 0.15, n)
+		var lage := xf_n(c, T.H[T.idx_at(fposmod(c.x, T.L))] + 0.15, n)
 		var f: Color = farben[(v * 3) % farben.size()]
-		K.put("whaus%d" % (v % Teile.HAUS_N), hs.mesh, lage, Color(f.r, f.g, f.b, (v * 5 % 8 + 0.5) / 8.0))
+		put("whaus%d" % (v % Teile.HAUS_N), hs.mesh, lage, Color(f.r, f.g, f.b, (v * 5 % 8 + 0.5) / 8.0))
 		Solids.box(race, AABB(Vector3(-hs.w * 0.5, -1, -2.6), Vector3(hs.w, hs.h, hs.d + 2.6)), lage)
 		D.placed.append([c + n * 5.0, float(hs.w) * 0.6])
 		# Leute auf dem Gehsteig
@@ -260,7 +233,7 @@ func _stadt() -> void:
 			_cowboy(c + Vector2(rng.randf_range(-0.45, 0.45) * float(hs.w), -rng.randf_range(0.7, 2.1)), lage.origin.y + 0.27, n)
 		x += float(hs.w) + (0.5 if v % 4 != 3 else 5.0)
 		if v % 4 == 3:       # Gasse mit Heu, Fässern, Wagen
-			K.put("wkram%d" % (v % 3), Teile.kram(v % 3), K.xf(Vector2(x - 2.6, 17.5), 0.2, 0.4 if v % 3 != 0 else 1.5), K.akz())
+			put("wkram%d" % (v % 3), Teile.kram(v % 3), xf(Vector2(x - 2.6, 17.5), 0.2, 0.4 if v % 3 != 0 else 1.5), akz())
 		v += 1
 	# zweite Reihe und Straßenzug hinter der Box
 	for q: Array in [[-68.0, 34.0, 3], [-50.0, 37.0, 0], [-31.0, 34.0, 6], [-12.0, 38.0, 8], [9.0, 35.0, 2], [30.0, 37.0, 5], [50.0, 34.0, 3], [72.0, 37.0, 0], [94.0, 35.0, 6], [114.0, 36.0, 4],
@@ -271,47 +244,47 @@ func _stadt() -> void:
 			continue
 		var hs := Teile.haus(q[2])
 		var f: Color = farben[int(absf(q[0])) % farben.size()]
-		K.put("whaus%d" % q[2], hs.mesh, K.xf_n(p, h(p) + 0.2, nn), Color(f.r, f.g, f.b, rng.randf()))
+		put("whaus%d" % q[2], hs.mesh, xf_n(p, h(p) + 0.2, nn), Color(f.r, f.g, f.b, rng.randf()))
 		D.placed.append([p + nn * 5.0, 7.0])
 	# Zaun an der Streckenwand
 	x = -82.0
 	while x < 126.0:
-		K.put("wkram7", Teile.kram(7), K.xf(Vector2(x, 11.25), T.H[T.idx_at(fposmod(x, T.L))], 0.0))
+		put("wkram7", Teile.kram(7), xf(Vector2(x, 11.25), T.H[T.idx_at(fposmod(x, T.L))], 0.0))
 		x += 4.0
 	x = 101.0
 	while x < 126.0:
-		K.put("wkram7", Teile.kram(7), K.xf(Vector2(x, -11.25), T.H[T.idx_at(x)], 0.0))
+		put("wkram7", Teile.kram(7), xf(Vector2(x, -11.25), T.H[T.idx_at(x)], 0.0))
 		if int(x) % 3 == 0:
 			_cowboy(Vector2(x, -12.6), T.H[T.idx_at(x)], Vector2(0, -1))
 		x += 4.0
 	# Wasserturm, Windräder
 	for q: Array in [[Vector2(116, -18), 0.0], [Vector2(-74, 26), 0.4]]:
 		if D.road_clear(q[0]) > 3.0:
-			K.put("wturm", Teile.wasserturm(), K.xf_n(q[0], h(q[0]) + 0.1, Vector2(0, signf(q[0].y))))
+			put("wturm", Teile.wasserturm(), xf_n(q[0], h(q[0]) + 0.1, Vector2(0, signf(q[0].y))))
 			D.placed.append([q[0], 3.5])
 	for q: Vector2 in [Vector2(104, 26), Vector2(-40, 29), Vector2(88, -52), Vector2(-86, -30), Vector2(20, 47), Vector2(-20, 170), Vector2(70, 300)]:
 		_windrad(q, 1.15)
 	# Wimpel über der Hauptstraße
 	for xx: float in [22.0, 46.0, 70.0, 94.0, 116.0, -22.0, -44.0, -66.0]:
 		var i := T.idx_at(fposmod(xx, T.L))
-		K.put("wimpelw", StilNatur.wimpel(29.0, Stil.nacht), K.xf_n(T.P[i], T.H[i] + 8.0, Vector2(1, 0)))
+		put("wimpelw", StilNatur.wimpel(29.0, Stil.nacht), xf_n(T.P[i], T.H[i] + 8.0, Vector2(1, 0)))
 	for q: Vector2 in [Vector2(-88, 13.5), Vector2(129, 13.8)]:
-		K.put("wkram4", Teile.kram(4), K.xf_n(q, h(q), Vector2(1, 0)))
+		put("wkram4", Teile.kram(4), xf_n(q, h(q), Vector2(1, 0)))
 
 
 func _windrad(p: Vector2, s: float) -> void:
 	if D.road_clear(p) < 3.0 or not D._free(p, 1.6, 0.0):
 		return
 	var yaw := rng.randf_range(-0.6, 0.6)
-	var lage := K.xf(p, h(p), yaw, s)
-	K.put("windturm", Teile.windrad(0), lage)
+	var lage := xf(p, h(p), yaw, s)
+	put("windturm", Teile.windrad(0), lage)
 	tier("windfluegel", Teile.windrad(1), 8, lage, Color(rng.randf(), 11.0, rng.randf_range(1.2, 2.2), 0), 4.0)
 	D.placed.append([p, 2.2])
 
 
 # ---------- Klippen entlang der Streckenwand ----------
 const STUFEN := 8
-func _klippen(p: Track) -> void:
+func _felsklippen(p: Track) -> void:
 	var last := p.N if p.closed else p.N - 1
 	for side: float in [-1.0, 1.0]:
 		var lauf: Array = []
@@ -402,7 +375,7 @@ func _klippe_bauen(roh: Array, side: float) -> void:
 			var t0 := float(k) / STUFEN
 			var t1 := (k + 0.9) / STUFEN
 			var sims := nz.get_noise_2d(u * 0.55 + k * 31.0, k * 17.0) * 1.5
-			var grund := t0 * o * 0.42 + (0.5 + pf * 0.75 + kamin + sims * 0.8) * stark * minf(1.0, o / 3.0) + 0.1 * nz.get_noise_2d(u * 6.0, k * 9.0)
+			var grund := t0 * o * 0.42 * clampf((hoch - 1.5) / 6.0, 0.0, 1.0) + (0.5 + pf * 0.75 + kamin + sims * 0.8) * stark * minf(1.0, o / 3.0) + 0.1 * nz.get_noise_2d(u * 6.0, k * 9.0)
 			# Schutt am Fuß tritt vor
 			if k == 0:
 				grund *= 0.35
@@ -482,17 +455,17 @@ func _klippen_leben(fein: Array, _side: float) -> void:
 		var r := rng.randf()
 		var g := rng.randf_range(0.8, 1.3)
 		if absf(h(p + N * 1.5) - y) > 1.6:
-			K.put("brocken%d" % (i % 4), Teile.brocken(i % 4), K.xf(p, y, r * 60.0, g * 0.9))
+			put("brocken%d" % (i % 4), Teile.brocken(i % 4), xf(p, y, r * 60.0, g * 0.9))
 		elif r < 0.2:
-			K.put("sag%d" % (i % 4), Teile.saguaro(i % 4), K.xf(p, y, r * 60.0, g * 0.85), Color(0, 0, 0, 0))
+			put("sag%d" % (i % 4), Teile.saguaro(i % 4), xf(p, y, r * 60.0, g * 0.85), Color(0, 0, 0, 0))
 		elif r < 0.38:
-			K.put("ohr%d" % (i % 2), Teile.ohrenkaktus(i % 2), K.xf(p, y, r * 60.0, g * 1.2))
+			put("ohr%d" % (i % 2), Teile.ohrenkaktus(i % 2), xf(p, y, r * 60.0, g * 1.2))
 		elif r < 0.72:
-			K.put("strauch%d" % (i % 3), Teile.strauch(i % 3), K.xf(p, y - 0.05, r * 60.0, g * 1.5), Color(0, 0, 0, 0), null, false, 180.0)
+			put("strauch%d" % (i % 3), Teile.strauch(i % 3), xf(p, y - 0.05, r * 60.0, g * 1.5), Color(0, 0, 0, 0), null, false, 180.0)
 		elif r < 0.8:
-			K.put("kugelk", Teile.kugelkaktus(), K.xf(p, y, r * 60.0, g))
+			put("kugelk", Teile.kugelkaktus(), xf(p, y, r * 60.0, g))
 		else:
-			K.put("brocken%d" % (i % 4), Teile.brocken(i % 4), K.xf(p, y, r * 60.0, g * 0.8))
+			put("brocken%d" % (i % 4), Teile.brocken(i % 4), xf(p, y, r * 60.0, g * 0.8))
 
 
 # ---------- Felsbögen über der Straße ----------
@@ -503,14 +476,14 @@ func _felsboegen() -> void:
 			continue
 		var f := _dir(q[0])
 		var spiegel := 1.0 if int(q[0]) % 2 == 0 else -1.0
-		K.put("fbogen%d" % q[1], Teile.felsbogen(q[1]), K.xf_n(T.P[i], T.H[i] - 0.4, f * spiegel))
+		put("fbogen%d" % q[1], Teile.felsbogen(q[1]), xf_n(T.P[i], T.H[i] - 0.4, f * spiegel))
 		for sd: float in [-1.0, 1.0]:
 			D.placed.append([T.P[i] + T.normal_at(i) * sd * 16.0, 4.5])
 		if q[1] == 1:       # Geier sitzen oben
 			var n := T.normal_at(i)
 			for k in 2:
 				var c := T.P[i] + n * (-1.5 + k * 2.6)
-				tier("geier_sitzt", Teile.geier(true), 4, K.xf(c, T.H[i] + 18.35, atan2(f.y, -f.x), 1.5), Color(rng.randf(), 0, 1, 0), 2.0)
+				tier("geier_sitzt", Teile.geier(true), 4, xf(c, T.H[i] + 18.35, atan2(f.y, -f.x), 1.5), Color(rng.randf(), 0, 1, 0), 2.0)
 
 
 # ---------- Saurierskelett ----------
@@ -521,21 +494,21 @@ func _saurier() -> void:
 		var gr := 0.86 + 0.14 * sin(PI * (k + 1.5) / 10.0)
 		var f := _dir(s)
 		var z := Vector3(f.x, 0, f.y)
-		K.put("saurier0", Teile.saurier(0), Transform3D(Basis(Vector3.UP.cross(z), Vector3.UP, z) * Basis.from_scale(Vector3(1.0, gr, 1.45)), Vector3(T.P[i].x, T.H[i] - 0.3, T.P[i].y)))
+		put("saurier0", Teile.saurier(0), Transform3D(Basis(Vector3.UP.cross(z), Vector3.UP, z) * Basis.from_scale(Vector3(1.0, gr, 1.45)), Vector3(T.P[i].x, T.H[i] - 0.3, T.P[i].y)))
 	# Schädel neben der Einfahrt, schaut den Fahrern entgegen
 	var i := T.idx_at(188.0)
 	var n := T.normal_at(i)
 	var c := T.P[i] + n * 18.5
 	var f := _dir(188.0)
-	K.put("saurier1", Teile.saurier(1), K.xf_n(c, h(c) - 0.5, (f * 0.75 + n * 0.65).normalized(), Vector3.ONE * 1.25))
+	put("saurier1", Teile.saurier(1), xf_n(c, h(c) - 0.5, (f * 0.75 + n * 0.65).normalized(), Vector3.ONE * 1.25))
 	D.placed.append([c, 6.0])
-	tier("geier_sitzt", Teile.geier(true), 4, K.xf(c + n * 1.5, h(c) + 7.9, 2.4, 1.4), Color(0.3, 0, 1, 0), 2.0)
+	tier("geier_sitzt", Teile.geier(true), 4, xf(c + n * 1.5, h(c) + 7.9, 2.4, 1.4), Color(0.3, 0, 1, 0), 2.0)
 	for k in 6:
 		var i2 := T.idx_at(196.0 + k * 1.4)
 		var c2 := T.P[i2] + T.normal_at(i2) * (15.6 - k * 0.3)
-		K.put("saurier2", Teile.saurier(2), K.xf_n(c2, h(c2) + 0.2, _dir(196.0 + k * 1.4), Vector3.ONE * 1.1))
+		put("saurier2", Teile.saurier(2), xf_n(c2, h(c2) + 0.2, _dir(196.0 + k * 1.4), Vector3.ONE * 1.1))
 	var c3 := T.P[i] + n * 26.0 + f * 8.0
-	K.put("saurier3", Teile.saurier(3), K.xf_n(c3, h(c3), f, Vector3.ONE * 1.3))
+	put("saurier3", Teile.saurier(3), xf_n(c3, h(c3), f, Vector3.ONE * 1.3))
 	D.placed.append([c3, 3.0])
 
 
@@ -544,13 +517,13 @@ func _treibsand() -> void:
 	for q: Array in [[281.0, 1.0], [281.0, -1.0]]:
 		var i := T.idx_at(q[0])
 		var n: Vector2 = T.normal_at(i) * q[1]
-		K.put("wkram9", Teile.kram(9), K.xf_n(T.P[i] + n * 9.6, T.H[i], _dir(q[0])))
+		put("wkram9", Teile.kram(9), xf_n(T.P[i] + n * 9.6, T.H[i], _dir(q[0])))
 	# versinkender Planwagen und Fässer am Rand
 	for q: Array in [[318.0, -9.0, 0, 0.35], [352.0, 9.3, 2, 0.5], [372.0, -9.4, 5, 0.0], [392.0, -9.1, 2, 0.3]]:
 		var i := T.idx_at(q[0])
 		var p := T.P[i] + T.normal_at(i) * float(q[1])
 		var b := Basis(Vector3.UP, -T.TA[i] + 0.2) * Basis(Vector3(0, 0, 1), float(q[3]))
-		K.put("wkram%d" % q[2], Teile.kram(q[2]), Transform3D(b, Vector3(p.x, T.H[i] - (0.75 if q[2] == 0 else 0.3), p.y)), K.akz())
+		put("wkram%d" % q[2], Teile.kram(q[2]), Transform3D(b, Vector3(p.x, T.H[i] - (0.75 if q[2] == 0 else 0.3), p.y)), akz())
 
 
 # ---------- Kristallmine im Tunnel ----------
@@ -623,7 +596,7 @@ func _mine() -> void:
 		for sd: float in [-1.0, 1.0]:
 			var n := T.normal_at(i) * sd
 			if sd > 0.0:
-				K.put("minengleis", Teile.gleis(), K.xf_n(T.P[i] + n * 12.55, T.H[i], f))
+				put("minengleis", Teile.gleis(), xf_n(T.P[i] + n * 12.55, T.H[i], f))
 			if rng.randf() < 0.8:
 				var v := (nr / 2 + (0 if sd < 0.0 else 1) + (1 if rng.randf() < 0.2 else 0)) % 4
 				var hoch := rng.randf() < 0.32
@@ -635,35 +608,35 @@ func _mine() -> void:
 					var z3 := Vector3(f.x, 0, f.y)
 					var achse := (Vector3(-n.x, 0, -n.y) * 0.8 + Vector3(0, -0.8, 0)).normalized()
 					var x3 := achse.cross(z3).normalized()
-					K.put("kristall%d" % v, Teile.kristall(v), Transform3D(Basis(x3, achse, x3.cross(achse)) * Basis.from_scale(Vector3.ONE * g), Vector3(p.x, T.H[i] + rng.randf_range(6.6, 7.6), p.y)), Color(0, 0, 0, 0), null, false)
+					put("kristall%d" % v, Teile.kristall(v), Transform3D(Basis(x3, achse, x3.cross(achse)) * Basis.from_scale(Vector3.ONE * g), Vector3(p.x, T.H[i] + rng.randf_range(6.6, 7.6), p.y)), Color(0, 0, 0, 0), null, false)
 				else:
-					K.put("kristall%d" % v, Teile.kristall(v), K.xf(p, T.H[i] - 0.1, rng.randf() * TAU, g), Color(0, 0, 0, 0), null, false)
+					put("kristall%d" % v, Teile.kristall(v), xf(p, T.H[i] - 0.1, rng.randf() * TAU, g), Color(0, 0, 0, 0), null, false)
 		if acc > 8.6:
 			acc = 0.0
 			nr += 1
-			K.put("stollen", Teile.stollenrahmen(false), K.xf_n(T.P[i], T.H[i], f), Color(0, 0, 0, 0), null, false)
+			put("stollen", Teile.stollenrahmen(false), xf_n(T.P[i], T.H[i], f), Color(0, 0, 0, 0), null, false)
 			if nr % 2 == 0:
 				var sd := 1.0 if nr % 4 == 0 else -1.0
 				var p := T.P[i] + T.normal_at(i) * sd * 10.0
 				_licht(Vector3(p.x, T.H[i] + 3.0, p.y), [Color("b45cff"), Color("2fd8e0"), Color("ff5fa8"), Color("ffb52e")][(nr / 2) % 4], 5.0, 17.0)
 			if nr % 3 == 1:
-				K.put("wkram6", Teile.kram(6), K.xf_n(T.P[i] + T.normal_at(i) * 12.55 + f * 3.0, T.H[i] + 0.18, Vector2(-f.y, f.x)))
+				put("wkram6", Teile.kram(6), xf_n(T.P[i] + T.normal_at(i) * 12.55 + f * 3.0, T.H[i] + 0.18, Vector2(-f.y, f.x)))
 			for q in 3:
 				var p := T.P[i] + f * rng.randf_range(-4, 4)
-				tier("fledermaus", Teile.fledermaus(), 10, K.xf(p, T.H[i] + 6.0, 0.0, 1.5), Color(rng.randf(), rng.randf_range(3.0, 7.0), rng.randf_range(0.9, 1.6), 0), 10.0)
+				tier("fledermaus", Teile.fledermaus(), 10, xf(p, T.H[i] + 6.0, 0.0, 1.5), Color(rng.randf(), rng.randf_range(3.0, 7.0), rng.randf_range(0.9, 1.6), 0), 10.0)
 	for e: Array in [[ids[0], -1.0], [ids[-1], 1.0]]:
 		var i: int = e[0]
 		var f := Vector2(cos(T.TA[i]), sin(T.TA[i])) * float(e[1])
-		K.put("stollenportal", Teile.stollenrahmen(true), K.xf_n(T.P[i] + f * 0.8, T.H[i], -f))
+		put("stollenportal", Teile.stollenrahmen(true), xf_n(T.P[i] + f * 0.8, T.H[i], -f))
 		var q := T.P[i] + f * 5.0 + Vector2(-f.y, f.x) * 21.0
 		if D.road_clear(q) > 3.0:
-			K.put("wkram8", Teile.kram(8), K.xf_n(q, h(q), -f), Color("c4553a"))
+			put("wkram8", Teile.kram(8), xf_n(q, h(q), -f), Color("c4553a"))
 			D.placed.append([q, 5.0])
 	# Kristalle auch vor den Portalen
 	for s: float in [T.SS[ids[0]] - 5.0, T.SS[ids[0]] - 11.0, T.SS[ids[-1]] + 5.0, T.SS[ids[-1]] + 10.0]:
 		var i := T.idx_at(s)
 		for sd: float in [-1.0, 1.0]:
-			K.put("kristall%d" % (int(s) % 4), Teile.kristall(int(s) % 4), K.xf(T.P[i] + T.normal_at(i) * sd * 11.4, T.H[i] - 0.1, s, 0.9))
+			put("kristall%d" % (int(s) % 4), Teile.kristall(int(s) % 4), xf(T.P[i] + T.normal_at(i) * sd * 11.4, T.H[i] - 0.1, s, 0.9))
 
 
 func _flaeche(m: Mesh, mat: Material) -> MeshInstance3D:
@@ -702,7 +675,10 @@ func _wasserfall(p: Vector2, r: Vector2, breite: float, y1: float, lang: float) 
 	var letzte := oben
 	for i in n + 1:
 		var c := p + r * lang * i / n
-		var y := maxf(y1 - 0.5, maxf(h(c), maxf(h(c + quer * breite * 0.4), h(c - quer * breite * 0.4))) + 0.45)
+		var y := y1 - 0.5
+		for u: float in [-0.5, -0.25, 0.0, 0.25, 0.5]:      # vor jeder Felskante bleiben
+			for t: float in [-1.3, 0.0]:
+				y = maxf(y, h(c + quer * breite * u + r * t) + 0.7)
 		y = minf(y, letzte)
 		letzte = y
 		pts.append(Vector3(c.x, y, c.y))
@@ -763,12 +739,12 @@ func _fluss() -> void:
 		if y > FLUSS_Y + 3.0:
 			continue
 		if t % 9 == 0:
-			K.put("hoodoo%d" % (t % 3), Teile.hoodoo(t % 3), K.xf(p, maxf(y, FLUSS_Y - 2.0), t, rng.randf_range(1.0, 2.0)))
+			put("hoodoo%d" % (t % 3), Teile.hoodoo(t % 3), xf(p, maxf(y, FLUSS_Y - 2.0), t, rng.randf_range(1.0, 2.0)))
 		else:
-			K.put("brocken%d" % (t % 4), Teile.brocken(t % 4), K.xf(p, FLUSS_Y - 0.3, t * 2.0, rng.randf_range(0.9, 2.8)))
+			put("brocken%d" % (t % 4), Teile.brocken(t % 4), xf(p, FLUSS_Y - 0.3, t * 2.0, rng.randf_range(0.9, 2.8)))
 	_haengebruecke(Vector2(398, 243 - 33.0), Vector2(398, 243 + 33.0))
 	for q: Vector2 in [Vector2(250, 384), Vector2(214, 428)]:
-		K.put("brocken1", Teile.brocken(1), K.xf(q, SPALT_Y, 1.0, 1.6))
+		put("brocken1", Teile.brocken(1), xf(q, SPALT_Y, 1.0, 1.6))
 
 
 func _haengebruecke(a: Vector2, b: Vector2) -> void:
@@ -811,7 +787,7 @@ func _haengebruecke(a: Vector2, b: Vector2) -> void:
 		for sg: float in [-1.0, 1.0]:
 			var p: Vector3 = f.call(t)
 			st.tube(p + quer * sg * 1.15 - Vector3(0, 1.5, 0), p + quer * sg * 1.15 + Vector3(0, 2.2, 0), 0.2, 0.17, 8)
-	K.put("hbruecke", st.done(), Transform3D.IDENTITY)
+	put("hbruecke", st.done(), Transform3D.IDENTITY)
 
 
 # ---------- Dampfzug auf dem Holzviadukt ----------
@@ -823,7 +799,7 @@ func _bahn() -> void:
 		var stufe := 1.0
 		if hh > 2.0:
 			stufe = ceilf((hh + 1.0) / 4.0) * 4.0
-		K.put("geruest%d" % int(stufe), Teile.geruest(stufe), Transform3D(Basis.IDENTITY, Vector3(GLEIS_X, GLEIS_Y, z + 4.0)))
+		put("geruest%d" % int(stufe), Teile.geruest(stufe), Transform3D(Basis.IDENTITY, Vector3(GLEIS_X, GLEIS_Y, z + 4.0)))
 		z += 8.0
 	# Zug fährt durch, verschwindet an beiden Enden in Tafelbergen
 	var lang := GLEIS_Z.y - GLEIS_Z.x + 60.0
@@ -835,7 +811,7 @@ func _bahn() -> void:
 			tier("rauch%d" % int(ph * 2.0), Teile.rauch(), 6, Transform3D(Basis.IDENTITY, start + Vector3(0, 4.9, -1.7)), Color(ph, lang, tempo, (k + 0.5) / 14.0), lang)
 	for q: Array in [[GLEIS_Z.x - 22.0, 1.55, 1.0], [GLEIS_Z.y + 22.0, 1.7, -1.0]]:
 		var p := Vector2(GLEIS_X, q[0])
-		K.put("tafel1", Teile.tafelberg(1), Transform3D(Basis(Vector3.UP, PI * 0.5) * Basis.from_scale(Vector3(q[1], 1.3, q[1])), Vector3(p.x, 6.0, p.y)))
+		put("tafel1", Teile.tafelberg(1), Transform3D(Basis(Vector3.UP, PI * 0.5) * Basis.from_scale(Vector3(q[1], 1.3, q[1])), Vector3(p.x, 6.0, p.y)))
 		D.placed.append([p, 44.0])
 		# dunkles Tunnelloch mit Holzrahmen
 		var b := StilMesh.new()
@@ -845,7 +821,7 @@ func _bahn() -> void:
 		for sg: float in [-1.0, 1.0]:
 			b.box(Vector3(sg * 2.7, 2.4, 0), Vector3(0.6, 6.4, 0.9), 0.06, true)
 		b.box(Vector3(0, 5.5, 0), Vector3(7.0, 0.7, 1.0), 0.06, true)
-		K.put("bahntunnel%d" % int(q[2]), b.done(), K.xf_n(Vector2(GLEIS_X, GLEIS_Z.x + 14.0 if q[2] > 0.0 else GLEIS_Z.y - 14.0), GLEIS_Y - 0.4, Vector2(0, -q[2])))
+		put("bahntunnel%d" % int(q[2]), b.done(), xf_n(Vector2(GLEIS_X, GLEIS_Z.x + 14.0 if q[2] > 0.0 else GLEIS_Z.y - 14.0), GLEIS_Y - 0.4, Vector2(0, -q[2])))
 
 
 # ---------- Zirkuskanone ----------
@@ -861,7 +837,7 @@ func _kanone() -> void:
 				c.visible = false
 			elif c is Label3D and c.text == "KANONE":
 				c.visible = false
-		K.put("kanone", Teile.kanone(), Transform3D(race._basis_y_to(fwd), base))
+		put("kanone", Teile.kanone(), Transform3D(race._basis_y_to(fwd), base))
 		# Speichenräder, Sockel, Leuchtschild
 		var b := StilMesh.new()
 		for sg: float in [-1.0, 1.0]:
@@ -888,7 +864,7 @@ func _kanone() -> void:
 			for y: float in [11.15, 14.05]:
 				b.set_col(Color("fff0c0") if k % 2 == 0 else Color("ff5a3a"), StilMesh.NEON, 3.0)
 				b.ball(Vector3(-5.7 + k * 0.543, y, -5.75), Vector3.ONE * 0.15, 6, 4)
-		K.put("kanone2", b.done(), K.xf_n(T.P[i], base.y - 1.0, f))
+		put("kanone2", b.done(), xf_n(T.P[i], base.y - 1.0, f))
 
 
 # ---------- Tafelberge und Säulen ----------
@@ -918,10 +894,10 @@ func _tafelberge() -> void:
 		if D.road_dist(p) > 80.0 and t % 3 != 0:
 			continue
 		var g := rng.randf_range(0.8, 1.5)
-		K.put("hoodoo%d" % (t % 3), Teile.hoodoo(t % 3), K.xf(p, h(p), t, g))
+		put("hoodoo%d" % (t % 3), Teile.hoodoo(t % 3), xf(p, h(p), t, g))
 		D.placed.append([p, 2.5 * g])
 		if t % 5 == 0:
-			tier("geier_sitzt", Teile.geier(true), 4, K.xf(p, h(p) + g * [6.5, 10.3, 5.1][t % 3], rng.randf() * TAU, 1.3), Color(rng.randf(), 0, 1, 0), 2.0)
+			tier("geier_sitzt", Teile.geier(true), 4, xf(p, h(p) + g * [6.5, 10.3, 5.1][t % 3], rng.randf() * TAU, 1.3), Color(rng.randf(), 0, 1, 0), 2.0)
 
 
 ## Flächen, die frei bleiben: Fluss, Bahn, Teich, Mitte der Steppe
@@ -944,7 +920,7 @@ func _berg(p: Vector2, v: int, g: float, abst: float) -> bool:
 	if abst > 0.0 and ((p - STEPPE) / STEPPE_R).length() < 1.0:
 		return false
 	var y := minf(h(p + Vector2(r, 0)), minf(h(p - Vector2(r, 0)), minf(h(p + Vector2(0, r)), h(p - Vector2(0, r)))))
-	K.put("tafel%d" % v, Teile.tafelberg(v), Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(g, g * rng.randf_range(0.8, 1.15), g)), Vector3(p.x, y, p.y)))
+	put("tafel%d" % v, Teile.tafelberg(v), Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(g, g * rng.randf_range(0.8, 1.15), g)), Vector3(p.x, y, p.y)))
 	D.placed.append([p, r])
 	return true
 
@@ -960,42 +936,42 @@ func _steppe() -> void:
 		if y < TEICH_Y + 0.1:
 			continue
 		if k % 2 == 0:
-			K.put("palme%d" % (k % 3), StilNatur.palme(k % 3), K.xf(p, y, a, rng.randf_range(0.8, 1.15)))
+			put("palme%d" % (k % 3), StilNatur.palme(k % 3), xf(p, y, a, rng.randf_range(0.8, 1.15)))
 			D.placed.append([p, 1.4])
 		else:
-			K.put("busch%d" % (k % 4), StilNatur.busch(k % 4), K.xf(p, y - 0.1, a, rng.randf_range(0.8, 1.3)))
+			put("busch%d" % (k % 4), StilNatur.busch(k % 4), xf(p, y - 0.1, a, rng.randf_range(0.8, 1.3)))
 	for k in 60:
 		var a := k * 2.4
 		var p := TEICH + Vector2(cos(a), sin(a)) * rng.randf_range(TEICH_R - 5.0, TEICH_R - 1.5)
-		K.put("ros1", StilNatur.rosette(1), K.xf(p, maxf(h(p), TEICH_Y - 0.6), a, rng.randf_range(1.0, 1.7)), K.akz(), null, false, 200.0)
+		put("ros1", StilNatur.rosette(1), xf(p, maxf(h(p), TEICH_Y - 0.6), a, rng.randf_range(1.0, 1.7)), akz(), null, false, 200.0)
 	# Pferde trinken und grasen
 	for k in 9:
 		var a := 0.35 * k - 1.2
 		var p := TEICH + Vector2(cos(a), sin(a)) * (TEICH_R + 2.2)
-		tier("pferd_grast", Teile.pferd(), 4, K.xf(p, h(p), PI - a + rng.randf_range(-0.3, 0.3), 1.25), Color(rng.randf(), 0, 1, rng.randf()), 3.0)
+		tier("pferd_grast", Teile.pferd(), 4, xf(p, h(p), PI - a + rng.randf_range(-0.3, 0.3), 1.25), Color(rng.randf(), 0, 1, rng.randf()), 3.0)
 	for k in 14:
 		var p := STEPPE + Vector2(rng.randf_range(-95, -20), rng.randf_range(-85, 80))
 		if p.distance_to(TEICH) > TEICH_R + 4.0 and D.road_clear(p) > 4.0:
-			tier("pferd_grast", Teile.pferd(), 4, K.xf(p, h(p), rng.randf() * TAU, 1.25), Color(rng.randf(), 0, 1, rng.randf()), 3.0)
+			tier("pferd_grast", Teile.pferd(), 4, xf(p, h(p), rng.randf() * TAU, 1.25), Color(rng.randf(), 0, 1, rng.randf()), 3.0)
 	# Pueblo am Südrand, Blick zur Strecke
 	for q: Array in [[Vector2(-34, 336), 2], [Vector2(-20, 342), 0], [Vector2(-6, 336), 1], [Vector2(8, 343), 2], [Vector2(22, 337), 0], [Vector2(36, 344), 1], [Vector2(-14, 326), 1], [Vector2(14, 325), 2], [Vector2(-28, 322), 0], [Vector2(30, 327), 2]]:
 		var p: Vector2 = q[0]
 		if D.road_clear(p) < 12.0 or not D._free(p, 4.0, 0.0):
 			continue
-		K.put("pueblo%d" % q[1], Teile.pueblo(q[1]), K.xf_n(p, h(p), Vector2(rng.randf_range(-0.15, 0.15), -1).normalized(), Vector3.ONE * 1.2), K.akz())
+		put("pueblo%d" % q[1], Teile.pueblo(q[1]), xf_n(p, h(p), Vector2(rng.randf_range(-0.15, 0.15), -1).normalized(), Vector3.ONE * 1.2), akz())
 		D.placed.append([p + Vector2(0, -3), 5.0])
 	# Lager mit Feuer und Planwagen
 	for c: Vector2 in [Vector2(-78, 178), Vector2(-88, 282), Vector2(64, 92)]:
 		if D.road_clear(c) < 5.0:
 			continue
-		K.put("wkram3", Teile.kram(3), K.xf(c, h(c), 0.0, 1.2), Color(0, 0, 0, 0), null, false)
+		put("wkram3", Teile.kram(3), xf(c, h(c), 0.0, 1.2), Color(0, 0, 0, 0), null, false)
 		if Stil.nacht:
 			_licht(Vector3(c.x, h(c) + 1.6, c.y), Color("ff9a4a"), 5.0, 22.0)
 		for k in 4:
 			var a := k * 1.6 + 0.4
 			var p := c + Vector2(cos(a), sin(a)) * 7.5
 			if D.road_clear(p) > 3.0:
-				K.put("wkram0", Teile.kram(0), K.xf(p, h(p), -a + PI * 0.5, 1.1))
+				put("wkram0", Teile.kram(0), xf(p, h(p), -a + PI * 0.5, 1.1))
 				D.placed.append([p, 3.0])
 			var p2 := c + Vector2(cos(a + 0.8), sin(a + 0.8)) * 2.6
 			_cowboy(p2, h(p2), Vector2(cos(a + 0.8), sin(a + 0.8)))
@@ -1024,33 +1000,33 @@ func _wildnis() -> void:
 		var v := t % 4
 		if sl > 3.2:
 			if r < 0.4:
-				K.put("brocken%d" % v, Teile.brocken(v), K.xf(p, y - 0.4, r * 60.0, rng.randf_range(1.0, 3.0)))
+				put("brocken%d" % v, Teile.brocken(v), xf(p, y - 0.4, r * 60.0, rng.randf_range(1.0, 3.0)))
 			continue
 		var mitte := ((p - Vector2(28, 238)) / Vector2(66, 52)).length() < 1.0      # Laufbahn der Wildpferde
 		if mitte and r < 0.62:
 			continue
 		if r < 0.13:
-			K.put("sag%d" % v, Teile.saguaro(v), K.xf(p, y, r * 90.0, rng.randf_range(0.85, 1.4)))
+			put("sag%d" % v, Teile.saguaro(v), xf(p, y, r * 90.0, rng.randf_range(0.85, 1.4)))
 			D.placed.append([p, 1.2])
 		elif r < 0.2:
-			K.put("josua%d" % (v % 2), Teile.josua(v % 2), K.xf(p, y, r * 90.0, rng.randf_range(0.9, 1.5)), Color(0, 0, 0, 0), null, true, 420.0)
+			put("josua%d" % (v % 2), Teile.josua(v % 2), xf(p, y, r * 90.0, rng.randf_range(0.9, 1.5)), Color(0, 0, 0, 0), null, true, 420.0)
 			D.placed.append([p, 1.6])
 		elif r < 0.62:
-			K.put("strauch%d" % (v % 3), Teile.strauch(v % 3), K.xf(p, y - 0.05, r * 90.0, rng.randf_range(1.0, 2.1)), Color(0, 0, 0, 0), null, false, 260.0)
+			put("strauch%d" % (v % 3), Teile.strauch(v % 3), xf(p, y - 0.05, r * 90.0, rng.randf_range(1.0, 2.1)), Color(0, 0, 0, 0), null, false, 260.0)
 		elif r < 0.74:
-			K.put("ohr%d" % (v % 2), Teile.ohrenkaktus(v % 2), K.xf(p, y, r * 90.0, rng.randf_range(1.0, 1.8)), Color(0, 0, 0, 0), null, true, 300.0)
+			put("ohr%d" % (v % 2), Teile.ohrenkaktus(v % 2), xf(p, y, r * 90.0, rng.randf_range(1.0, 1.8)), Color(0, 0, 0, 0), null, true, 300.0)
 		elif r < 0.8:
-			K.put("kugelk", Teile.kugelkaktus(), K.xf(p, y, r * 90.0, rng.randf_range(0.9, 1.5)), Color(0, 0, 0, 0), null, true, 260.0)
+			put("kugelk", Teile.kugelkaktus(), xf(p, y, r * 90.0, rng.randf_range(0.9, 1.5)), Color(0, 0, 0, 0), null, true, 260.0)
 		elif r < 0.84:
-			K.put("ros0", StilNatur.rosette(0), K.xf(p, y, r * 90.0, rng.randf_range(0.9, 1.6)), Color(0, 0, 0, 0), null, false, 260.0)
+			put("ros0", StilNatur.rosette(0), xf(p, y, r * 90.0, rng.randf_range(0.9, 1.6)), Color(0, 0, 0, 0), null, false, 260.0)
 		elif r < 0.855:
-			K.put("totholz", Teile.totholz(), K.xf(p, y, r * 900.0, rng.randf_range(0.9, 1.5)))
-			tier("geier_sitzt", Teile.geier(true), 4, K.xf(p + Vector2(0.15, 0), y + 1.7, r * 700.0, 1.1), Color(rng.randf(), 0, 1, 0), 2.0)
+			put("totholz", Teile.totholz(), xf(p, y, r * 900.0, rng.randf_range(0.9, 1.5)))
+			tier("geier_sitzt", Teile.geier(true), 4, xf(p + Vector2(0.15, 0), y + 1.7, r * 700.0, 1.1), Color(rng.randf(), 0, 1, 0), 2.0)
 			D.placed.append([p, 1.5])
 		elif r < 0.862:
-			K.put("wkram5", Teile.kram(5), K.xf(p, y, r * 900.0, 1.2))
+			put("wkram5", Teile.kram(5), xf(p, y, r * 900.0, 1.2))
 		else:
-			K.put("brocken%d" % v, Teile.brocken(v), K.xf(p, y - 0.3, r * 90.0, rng.randf_range(0.5, 1.7)))
+			put("brocken%d" % v, Teile.brocken(v), xf(p, y - 0.3, r * 90.0, rng.randf_range(0.5, 1.7)))
 
 
 # ---------- Tiere ----------
@@ -1060,12 +1036,12 @@ func _tiere() -> void:
 		var i := T.idx_at(k * T.L / 22.0 + rng.randf_range(-20, 20))
 		var p := T.P[i] + Vector2(rng.randf_range(-25, 25), rng.randf_range(-25, 25))
 		for q in 1 + k % 3:
-			tier("geier", Teile.geier(false), 1, K.xf(p, T.H[i] + rng.randf_range(20.0, 34.0) + q * 3.0, 0.0, rng.randf_range(1.5, 2.1)), Color(rng.randf(), rng.randf_range(12.0, 28.0), rng.randf_range(0.22, 0.4), 0), 34.0)
+			tier("geier", Teile.geier(false), 1, xf(p, T.H[i] + rng.randf_range(20.0, 34.0) + q * 3.0, 0.0, rng.randf_range(1.5, 2.1)), Color(rng.randf(), rng.randf_range(12.0, 28.0), rng.randf_range(0.22, 0.4), 0), 34.0)
 	# Wildpferde galoppieren im Kreis über die Steppe
 	for herde: Array in [[Vector2(28, 238), 58.0, 15, 0.0], [Vector2(28, 238), 40.0, 9, 0.45]]:
 		for k in int(herde[2]):
 			var ph := float(herde[3]) + k * 0.018 + rng.randf() * 0.012
-			tier("pferd%d" % int(herde[1]), Teile.pferd(), 3, K.xf(herde[0], STEPPE_Y, 0.0, 1.3), Color(ph, float(herde[1]) / 1.3, 9.0, rng.randf()), 75.0)
+			tier("pferd%d" % int(herde[1]), Teile.pferd(), 3, xf(herde[0], STEPPE_Y, 0.0, 1.3), Color(ph, float(herde[1]) / 1.3, 9.0, rng.randf()), 75.0)
 	# Echsen, Rennkuckucke, Schlangen, Präriehunde neben der Strecke
 	var s := 130.0
 	while s < T.L - 90.0:
@@ -1086,11 +1062,11 @@ func _tiere() -> void:
 			continue
 		if r < 0.6:
 			var v := rng.randi() % 3
-			tier("echse%d" % v, Teile.echse(v), 2, K.xf(p, T.H[i] + 0.02, -T.TA[i], rng.randf_range(1.3, 2.0)), Color(rng.randf(), rng.randf_range(2.5, 4.5), rng.randf_range(0.8, 1.5), 0), 8.0)
+			tier("echse%d" % v, Teile.echse(v), 2, xf(p, T.H[i] + 0.02, -T.TA[i], rng.randf_range(1.3, 2.0)), Color(rng.randf(), rng.randf_range(2.5, 4.5), rng.randf_range(0.8, 1.5), 0), 8.0)
 		elif r < 0.78:
-			tier("kuckuck", Teile.rennkuckuck(), 11, K.xf(p, T.H[i] + 0.02, -T.TA[i], 1.25), Color(rng.randf(), rng.randf_range(6.0, 9.0), 1.1, 0), 10.0)
+			tier("kuckuck", Teile.rennkuckuck(), 11, xf(p, T.H[i] + 0.02, -T.TA[i], 1.25), Color(rng.randf(), rng.randf_range(6.0, 9.0), 1.1, 0), 10.0)
 		else:
-			tier("schlange", Teile.schlange(), 12, K.xf(p, T.H[i] + 0.02, atan2(n.y, -n.x), 1.0), Color(rng.randf(), 0, 1, 0), 2.0)
+			tier("schlange", Teile.schlange(), 12, xf(p, T.H[i] + 0.02, atan2(n.y, -n.x), 1.0), Color(rng.randf(), 0, 1, 0), 2.0)
 	for t in 2600:
 		var p := Vector2(rng.randf_range(-130, 170), rng.randf_range(20, 390))
 		var d := D.road_dist(p)
@@ -1100,14 +1076,14 @@ func _tiere() -> void:
 			continue
 		for q in 3:
 			var p2 := p + Vector2(rng.randf_range(-2, 2), rng.randf_range(-2, 2))
-			tier("phund", Teile.praeriehund(), 9, K.xf(p2, h(p2), rng.randf() * TAU, rng.randf_range(1.0, 1.35)), Color(rng.randf(), 0, rng.randf_range(0.8, 1.5), 0), 2.0)
+			tier("phund", Teile.praeriehund(), 9, xf(p2, h(p2), rng.randf() * TAU, rng.randf_range(1.0, 1.35)), Color(rng.randf(), 0, rng.randf_range(0.8, 1.5), 0), 2.0)
 		D.placed.append([p, 9.0])
 	# Steppenroller treiben über Straße und Ebene
-	for q: Array in [[30.0, 0.0], [96.0, 0.0], [240.0, 0.0], [470.0, 0.0], [690.0, 0.0], [1210.0, 0.0], [1290.0, 0.0], [1500.0, 0.0], [1720.0, 0.0], [1900.0, 0.0], [2080.0, 0.0]]:
+	for q: Array in [[96.0, 0.0], [470.0, 0.0], [690.0, 0.0], [1210.0, 0.0], [1500.0, 0.0], [1900.0, 0.0]]:
 		var i := T.idx_at(q[0])
-		for k in 2:
-			tier("roller", Teile.steppenroller(), 7, K.xf(T.P[i], T.H[i] + 0.05, -T.TA[i] + (0.0 if k == 0 else PI), rng.randf_range(0.9, 1.4)), Color(rng.randf(), 30.0, rng.randf_range(2.5, 4.5), 0), 22.0)
+		for k in 1:
+			tier("roller", Teile.steppenroller(), 7, xf(T.P[i], T.H[i] + 0.05, -T.TA[i] + (0.0 if k == 0 else PI), rng.randf_range(0.7, 0.95)), Color(rng.randf(), 30.0, rng.randf_range(2.5, 4.5), 0), 22.0)
 	# Heißluftballons
 	for k in 8:
 		var p := Vector2(rng.randf_range(-150, 640), rng.randf_range(-160, 480))
-		K.put("ballon", StilNatur.ballon(), K.xf(p, rng.randf_range(62, 115), rng.randf() * TAU, rng.randf_range(1.2, 1.9)), Color(rng.randf(), 12.0, 1.0, rng.randf()), Stil.leben_mat(7))
+		put("ballon", StilNatur.ballon(), xf(p, rng.randf_range(62, 115), rng.randf() * TAU, rng.randf_range(1.2, 1.9)), Color(rng.randf(), 12.0, 1.0, rng.randf()), Stil.leben_mat(7))
