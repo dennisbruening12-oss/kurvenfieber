@@ -5,7 +5,7 @@ extends RefCounted
 ## Alles nutzt ein gemeinsames Material (shaders/stil/stil.gdshader), darum passt es zusammen.
 ## Vergleich mit dem alten Look: Umgebungsvariable KF_STIL=0.
 
-const STRECKEN := {"kueste": "kueste", "innenstadt": "stadt"}
+const STRECKEN := {"kueste": "kueste", "innenstadt": "stadt", "felsenschlucht": "schlucht"}
 
 ## Erfundene Marken aus Velaria (nichts Echtes)
 const MARKEN := ["VELA COLA", "NOVA", "FIEBER FM", "TURBOTTO", "LUNA BAR", "KAI & CO", "ORBIT", "ZITRO", "PIXELHAUS", "MOTORINO", "SOLÉA", "BOXENSTOPP"]
@@ -21,6 +21,13 @@ const PAL := {
 		"akzent": ["ff3f8e", "21d4fd", "ffb52e", "9b5cff", "2dffb3", "ff6a3d", "4f8dff", "fff2d8"],
 		"holz": "6a4a5a", "stein": "7d7aa6",
 	},
+	"schlucht": PAL_SCHLUCHT,
+}
+
+const PAL_SCHLUCHT := {
+	"wand": ["e8b06a", "d9705a", "f3dcae", "7fb0a8", "e2c26a", "c98a6a", "a9b87a", "f0c9a0"],
+	"akzent": ["1fa6a8", "d5373d", "ffc23a", "3f6fb8", "4f9a5c", "b45cff", "ff8a3d", "fff1d8"],
+	"holz": "b98250", "stein": "e8b084",
 }
 
 const NAH := 110.0         # bis hierhin (Mitte der Kachel) die volle Form, danach die Fernfassung
@@ -37,6 +44,7 @@ static func setup(layout: Dictionary, env: Dictionary) -> void:
 	# Formen merken sich ihr Material (Tag/Nacht, Palette): beim Streckenwechsel neu bauen
 	StilHaus._cache.clear()
 	StilNatur._cache.clear()
+	KulisseFelsenschlucht.leeren()
 
 
 static func on() -> bool:
@@ -194,6 +202,8 @@ static func umgebung(env: Environment, sky: Sky, layout: Dictionary) -> void:
 	env.glow_intensity = 0.35 if not nacht else 0.75
 	env.glow_hdr_threshold = 1.3 if not nacht else 0.95
 	env.glow_bloom = 0.0 if not nacht else 0.04
+	if art == "schlucht":
+		KulisseFelsenschlucht.himmel(sm, env, layout)
 
 
 static func sonne(sun: DirectionalLight3D, layout: Dictionary) -> void:
@@ -230,6 +240,8 @@ static func strasse(hw: float, pit: bool) -> ShaderMaterial:
 		m.set_shader_parameter("linie_mitte", Color("ffb52e"))
 		m.set_shader_parameter("leucht", 0.5 if nacht else 0.0)
 		m.set_shader_parameter("wet", 0.55 if nacht else 0.0)   # spiegelt die Leuchtreklamen
+	elif art == "schlucht":
+		KulisseFelsenschlucht.strasse(m)
 	else:
 		m.set_shader_parameter("belag", Color("85827f"))
 		m.set_shader_parameter("belag2", Color("94908b"))
@@ -245,11 +257,15 @@ static func boden() -> ShaderMaterial:
 			m.set_shader_parameter("pflaster_a", Color("7a74a8"))
 			m.set_shader_parameter("pflaster_b", Color("5d5790"))
 			m.set_shader_parameter("beton", Color("6c688f"))
+		elif art == "schlucht":
+			KulisseFelsenschlucht.boden(m)
 		_mats["boden"] = m
 	return _mats["boden"]
 
 
 static func gelaende(meer: float) -> ShaderMaterial:
+	if art == "schlucht":
+		return SchluchtTeile.fels_mat("boden")
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/stil/gelaende.gdshader")
 	m.set_shader_parameter("noise_a", rausch())
@@ -275,7 +291,9 @@ static func wasser() -> ShaderMaterial:
 
 
 ## Dämme, Brückenseiten: glatte Farbe
-static func sockel() -> StandardMaterial3D:
+static func sockel() -> Material:
+	if art == "schlucht":
+		return SchluchtTeile.fels_mat()
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color("e3b791") if art == "kueste" else Color("4f4a80")
 	m.roughness = 0.9

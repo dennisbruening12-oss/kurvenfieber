@@ -356,6 +356,8 @@ func _heights() -> void:
 				sand = maxf(sand, 1.0 - smoothstep(SEA_Y + 0.6, SEA_Y + 2.6, h))
 				if bname == "hafen":
 					sand *= 0.0
+			if Stil.art == "schlucht":
+				h = KulisseFelsenschlucht.hoehe(wx, wz, d, base)
 			hgt[k] = h
 			# Bodenarten
 			var paved := 0.0
@@ -423,6 +425,8 @@ func _terrain_mesh() -> void:
 	var keep := _keep
 	# Böschung des Einschnitts: im Gebirge steil (ca. 50°), im Flachland flacher, sonst wirkt sie wie eine Mauer
 	var cut_slope := lerpf(0.7, 1.2, clampf((float(biome.height) - 0.3) / 0.4, 0.0, 1.0))
+	if Stil.art == "schlucht":
+		cut_slope = 5.0   # senkrechte Schluchtwände, davor stehen die Klippen der Kulisse
 	if biome.get("city", false):
 		_parking_ground()
 	if bname == "hafen":

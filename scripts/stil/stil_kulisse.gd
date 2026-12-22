@@ -5,7 +5,7 @@ extends RefCounted
 ## Wird von Dressing statt der Bausatz-Ausstattung aufgerufen. Fahrlogik bleibt unverändert.
 
 const KACHEL := 72.0
-const GEH := {"kueste": 2.4, "stadt": 3.0}   # Gehweg zwischen Streckenwand und Hausfront (m)
+const GEH := {"kueste": 2.4, "stadt": 3.0, "schlucht": 2.4}   # Gehweg zwischen Streckenwand und Hausfront (m)
 
 var D: Dressing
 var race: Node3D
@@ -41,6 +41,8 @@ func _run() -> void:
 	_box()
 	if Stil.art == "kueste":
 		_kueste()
+	elif Stil.art == "schlucht":
+		KulisseFelsenschlucht.build(self)
 	else:
 		_stadt()
 	if not weg.v.is_empty():
