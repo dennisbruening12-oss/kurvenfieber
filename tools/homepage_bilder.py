@@ -16,6 +16,7 @@ WAHL = {
     "innenstadt": (1, 0.55),
     "hauptstadt": (1, 0.35),
     "hafen": (1, 0.3),
+    "felsenschlucht": (1, 0.3),
     "altstadt": (1, 0.4),
     "gipfelsturm": (2, 0.5),   # Eishöhle, sonst zu ähnlich wie Bergdorf
 }
