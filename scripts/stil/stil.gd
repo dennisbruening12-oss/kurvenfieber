@@ -34,6 +34,9 @@ static func setup(layout: Dictionary, env: Dictionary) -> void:
 	art = STRECKEN.get(str(layout.get("id", "")), "") if OS.get_environment("KF_STIL") != "0" else ""
 	nacht = env.get("night", false) or layout.get("night", false)
 	_mats.clear()
+	# Formen merken sich ihr Material (Tag/Nacht, Palette): beim Streckenwechsel neu bauen
+	StilHaus._cache.clear()
+	StilNatur._cache.clear()
 
 
 static func on() -> bool:
