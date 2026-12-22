@@ -158,6 +158,14 @@ func put(key: String, mesh: Mesh, t: Transform3D, cu: Color = Color(0, 0, 0, 0),
 		var g: float = {1: 26.0, 2: 27.0, 3: 16.0, 4: 72.0, 6: 6.0, 8: 68.0, 9: 22.0}.get(_m.find_key(m), 1.5)
 		for q: ArrayMesh in [mesh, mesh.get_meta("fern") if mesh.has_meta("fern") else mesh]:
 			q.custom_aabb = q.get_aabb().grow(g)
+	var o := Vector2(t.origin.x, t.origin.z)
+	if D.road_dist(o) > 75.0:
+		# weit weg von der Strecke: größere Kacheln, weniger Zeichenaufrufe
+		var kk := "hf_%s|weit|%d|%d" % [key, floori(o.x / 220.0), floori(o.y / 220.0)]
+		if not sets.has(kk):
+			sets[kk] = [mesh, [], m, schatten, weit]
+		sets[kk][1].append([t, cu])
+		return
 	super.put("hf_" + key, mesh, t, cu, m, schatten, weit)
 
 
