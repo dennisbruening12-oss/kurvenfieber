@@ -275,7 +275,7 @@ func nassmat(a: int, farbe: Color = Color.WHITE, staerke: float = 1.0) -> Shader
 	var key := "w%d%s%.2f" % [a, farbe, staerke]
 	if not _lm.has(key):
 		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/stil/wasserfall.gdshader")
+		m.shader = load("res://shaders/stil/wald_wasser.gdshader")
 		m.set_shader_parameter("art", a)
 		m.set_shader_parameter("noise_a", Stil.rausch())
 		m.set_shader_parameter("nacht", 1.0 if Stil.nacht else 0.0)
