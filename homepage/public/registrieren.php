@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/../app/bootstrap.php';
 require __DIR__ . '/../app/layout.php';
+require __DIR__ . '/../app/auto_freigabe.php';
 
 if (current_user()) {
     redirect('/konto.php');
@@ -64,12 +65,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$errors) {
         note_attempt('register');
-        q('INSERT INTO users (username, email, password_hash, controller, discord, motivation, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+        $auto = auto_approve_active();   // Auto-Modus aus der Verwaltung: sofort bestätigt
+        q('INSERT INTO users (username, email, password_hash, controller, discord, motivation, created_at, alpha_status, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
             $v['username'], $v['email'], password_hash($pass, PASSWORD_DEFAULT),
             $v['controller'], $v['discord'], $v['motivation'], now_utc(),
+            $auto ? 'bestaetigt' : 'offen', $auto ? now_utc() : null,
         ]);
         login_user((int)db()->lastInsertId());
-        flash('ok', 'Willkommen bei Kurvenfieber! Deine Anmeldung für die Closed Alpha ist eingegangen.');
+        flash('ok', $auto
+            ? 'Willkommen bei Kurvenfieber! Du bist sofort für die Closed Alpha freigeschaltet.'
+            : 'Willkommen bei Kurvenfieber! Deine Anmeldung für die Closed Alpha ist eingegangen.');
         redirect('/konto.php');
     }
 }
@@ -80,7 +85,11 @@ page_head('Registrieren');
 <section class="section form-page">
   <div class="card form-card">
     <h1>Für die Closed Alpha registrieren</h1>
-    <p class="muted">Mit deinem Konto bewirbst du dich gleichzeitig als Tester. Den Status siehst du danach jederzeit in deinem Konto.</p>
+    <?php if (auto_approve_active()): ?>
+      <p><span class="badge badge-ok">Sofort dabei</span> Wer sich jetzt registriert, ist direkt für die Closed Alpha freigeschaltet.</p>
+    <?php else: ?>
+      <p class="muted">Mit deinem Konto bewirbst du dich gleichzeitig als Tester. Den Status siehst du danach jederzeit in deinem Konto.</p>
+    <?php endif; ?>
     <?php if ($errors): ?>
       <div class="errors"><?php foreach ($errors as $er): ?><p><?= e($er) ?></p><?php endforeach; ?></div>
     <?php endif; ?>

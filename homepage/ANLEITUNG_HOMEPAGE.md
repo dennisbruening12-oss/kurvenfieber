@@ -64,6 +64,11 @@ Als Admin kannst du den Download in deinem Konto sofort testen.
 sudo -u kurvenfieber git -C /opt/kurvenfieber/spiel pull
 bash /opt/kurvenfieber/spiel/homepage/server/install_homepage.sh kurvenfieber.eu
 ```
+Nur die Homepage, während auf dem Server Rennen laufen (die Spieldateien der Raum-Server bleiben unberührt):
+
+```bash
+cd /opt/kurvenfieber/spiel && sudo -u kurvenfieber git fetch -q origin main && rm -rf /tmp/kf_web && mkdir /tmp/kf_web && sudo -u kurvenfieber git archive origin/main homepage | tar -x -C /tmp/kf_web && bash /tmp/kf_web/homepage/server/install_homepage.sh kurvenfieber.eu
+```
 `config.php`, Datenbank und Spieldatei bleiben dabei erhalten. Das Skript legt neue Tabellen an (z. B. Spielprofil, 19.12.), installiert fehlende PHP-Module (php-gd fürs Profilbild) und startet PHP neu.
 
 ## Alltag
@@ -71,6 +76,7 @@ bash /opt/kurvenfieber/spiel/homepage/server/install_homepage.sh kurvenfieber.eu
 | Was | Wie |
 |---|---|
 | Anfragen bestätigen | Seite → Verwaltung → Anfragen „Offen“ |
+| Anmeldungen automatisch bestätigen | Verwaltung → „Auto-Modus für Anmeldungen“ → Dauer wählen → „Einschalten“. Abgelehnte bleiben abgelehnt |
 | Feedback belohnen | Verwaltung → Feedback „Offen“ → Belohnung eintragen → „Freigeben + belohnen“ |
 | Nutzer hat Passwort vergessen | Verwaltung → beim Nutzer „Passwort zurücksetzen“ → angezeigtes Passwort schicken |
 | Eigenes Passwort vergessen | `KF_CONFIG=/var/www/kurvenfieber/config.php php /var/www/kurvenfieber/tools/setup.php passwort Dennis` |
