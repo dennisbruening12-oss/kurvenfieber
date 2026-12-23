@@ -207,6 +207,8 @@ if ($cmd === 'tabellen') {
         ['room_reservations', 'user_id', 'INT NOT NULL DEFAULT 0'],
         // Vorab-Zugang zum Download vor dem Start der Closed Alpha (Freunde), 20.12.
         ['users', 'early_access', 'INT NOT NULL DEFAULT 0'],
+        // Zeitpunkt des ersten Downloads für die Übersicht "Spieler", 23.12.
+        ['users', 'first_download', 'DATETIME NULL'],
     ];
     foreach ($addCols as [$table, $col, $def]) {
         try {

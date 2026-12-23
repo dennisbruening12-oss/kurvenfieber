@@ -71,6 +71,13 @@ function can_download(array $u): bool
     return is_released() || !empty($u['early_access']);
 }
 
+// Download zählen. Den Zeitpunkt nur beim wirklich ersten Mal merken: Wer schon vor dem 23.12.2026 geladen
+// hatte, bekommt kein falsches Datum. first_download steht vorn, weil MariaDB SET von links nach rechts auswertet.
+function note_download(int $uid): void
+{
+    q('UPDATE users SET first_download = CASE WHEN downloads = 0 THEN ? ELSE first_download END, downloads = downloads + 1 WHERE id = ?', [now_utc(), $uid]);
+}
+
 // Ordner mit Kurvenfieber_Setup.exe, manifest.json und files/ (schreibt server/client/client_build.sh)
 function updates_dir(): string
 {

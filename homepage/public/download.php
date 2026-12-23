@@ -16,7 +16,7 @@ if (!can_download($u)) {
 
 $setup = 'Kurvenfieber_Setup.exe';
 if (is_file(updates_dir() . '/' . $setup)) {
-    q('UPDATE users SET downloads = downloads + 1 WHERE id = ?', [$u['id']]);
+    note_download((int)$u['id']);
     send_update_file($setup, $setup);
 }
 
@@ -26,5 +26,5 @@ if (!is_file($file)) {
     flash('error', 'Die Spieldatei wird gerade hochgeladen. Bitte versuche es in ein paar Minuten noch einmal.');
     redirect('/konto.php');
 }
-q('UPDATE users SET downloads = downloads + 1 WHERE id = ?', [$u['id']]);
+note_download((int)$u['id']);
 send_update_file(basename($file), (string)cfg('download_name', basename($file)));

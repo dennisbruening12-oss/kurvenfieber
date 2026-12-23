@@ -77,6 +77,7 @@ cd /opt/kurvenfieber/spiel && sudo -u kurvenfieber git fetch -q origin main && r
 |---|---|
 | Anfragen bestätigen | Seite → Verwaltung → Anfragen „Offen“ |
 | Anmeldungen automatisch bestätigen | Verwaltung → „Auto-Modus für Anmeldungen“ → Dauer wählen → „Einschalten“. Abgelehnte bleiben abgelehnt |
+| Sehen, wer geladen hat, wie lange gespielt wurde und wer online ist | Verwaltung → „Spieler“ (Alle / Online / Geladen, nie gestartet) |
 | Feedback belohnen | Verwaltung → Feedback „Offen“ → Belohnung eintragen → „Freigeben + belohnen“ |
 | Nutzer hat Passwort vergessen | Verwaltung → beim Nutzer „Passwort zurücksetzen“ → angezeigtes Passwort schicken |
 | Eigenes Passwort vergessen | `KF_CONFIG=/var/www/kurvenfieber/config.php php /var/www/kurvenfieber/tools/setup.php passwort Dennis` |
