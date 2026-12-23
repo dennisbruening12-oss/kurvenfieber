@@ -109,6 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             q('DELETE FROM feedback WHERE user_id = ?', [$u['id']]);
             friends_delete_user((int)$u['id']);
+            @unlink(avatar_file((int)$u['id']));   // Profilbild liegt als Datei, nicht in der Datenbank
             q('DELETE FROM users WHERE id = ?', [$u['id']]);
             $_SESSION = [];
             session_regenerate_id(true);

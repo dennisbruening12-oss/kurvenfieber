@@ -5,10 +5,11 @@ require __DIR__ . '/../app/layout.php';
 require __DIR__ . '/../app/game_profile.php';
 require __DIR__ . '/../app/twitch.php';
 require __DIR__ . '/../app/auto_freigabe.php';
+require __DIR__ . '/../app/players.php';
 
 $admin = require_admin();
-$tab = ($_GET['tab'] ?? 'anfragen') === 'feedback' ? 'feedback' : 'anfragen';
-$filter = (string)($_GET['status'] ?? 'offen');
+$tab = in_array($_GET['tab'] ?? '', ['feedback', 'spieler'], true) ? $_GET['tab'] : 'anfragen';
+$filter = (string)($_GET['status'] ?? ($tab === 'spieler' ? 'alle' : 'offen'));
 $search = trim((string)($_GET['suche'] ?? ''));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -183,9 +184,14 @@ foreach (q('SELECT status, COUNT(*) AS n FROM feedback GROUP BY status')->fetchA
 }
 $downloads = (int)q('SELECT COALESCE(SUM(downloads), 0) FROM users')->fetchColumn();
 
+$players = players_all();
+$online = count(players_filter($players, 'online', ''));
+
 $where = [];
 $params = [];
-if ($tab === 'anfragen') {
+if ($tab === 'spieler') {
+    $rows = players_filter($players, $filter, $search);
+} elseif ($tab === 'anfragen') {
     $where[] = "role <> 'admin'";
     if (isset(ALPHA_STATUS[$filter])) {
         $where[] = 'alpha_status = ?';
@@ -211,7 +217,7 @@ if ($tab === 'anfragen') {
 
 function tablink(string $tab, string $status, string $label, ?int $n = null): string
 {
-    $active = ($_GET['tab'] ?? 'anfragen') === $tab && ($_GET['status'] ?? 'offen') === $status;
+    $active = $GLOBALS['tab'] === $tab && $GLOBALS['filter'] === $status;
     return '<a class="pill' . ($active ? ' active' : '') . '" href="/admin.php?' . e(http_build_query(['tab' => $tab, 'status' => $status])) . '">' . e($label) . ($n !== null ? ' <b>' . $n . '</b>' : '') . '</a>';
 }
 
@@ -227,6 +233,7 @@ page_head('Verwaltung', 'admin');
       <div><b><?= $fbStats['offen'] ?? 0 ?></b><span>Feedback offen</span></div>
       <div><b><?= $fbStats['belohnt'] ?? 0 ?></b><span>belohnt</span></div>
       <div><b><?= $downloads ?></b><span>Downloads</span></div>
+      <div><b><?= $online ?></b><span>gerade online</span></div>
     </div>
 
     <?php $autoOn = auto_approve_active(); $offen = $stats['offen'] ?? 0; ?>
@@ -300,6 +307,10 @@ page_head('Verwaltung', 'admin');
         <?= tablink('feedback', 'abgelehnt', 'Abgelehnt', $fbStats['abgelehnt'] ?? 0) ?>
         <?= tablink('feedback', 'alle', 'Alle') ?>
       </div>
+      <div>
+        <strong>Spieler:</strong>
+        <?php foreach (PLAYER_FILTERS as $k => $t): ?><?= tablink('spieler', $k, $t, count(players_filter($players, $k, ''))) ?> <?php endforeach; ?>
+      </div>
     </div>
     <form class="searchbar" method="get">
       <input type="hidden" name="tab" value="<?= e($tab) ?>">
@@ -309,7 +320,37 @@ page_head('Verwaltung', 'admin');
       <a class="btn btn-small btn-ghost" href="/admin.php?export=csv">Tester als CSV</a>
     </form>
 
-    <?php if ($tab === 'anfragen'): ?>
+    <?php if ($tab === 'spieler'): ?>
+      <p class="small muted">Stand <?= e(de_time(now_utc())) ?> · <a href="/admin.php?<?= e(http_build_query(['tab' => $tab, 'status' => $filter, 'suche' => $search])) ?>">Aktualisieren</a>. Die Spielzeit kommt nach jedem beendeten Rennen vom Spiel und zählt auch Zeit im Menü.</p>
+      <?php if (!$rows): ?>
+        <p class="muted">Keine Einträge.</p>
+      <?php else: ?>
+      <div class="table-wrap">
+      <table class="table admin-table">
+        <thead><tr><th>Fahrer</th><th>Status</th><th>Spielzeit</th><th>Rennen</th><th>Downloads</th><th>Erste Anmeldung im Launcher/Spiel</th></tr></thead>
+        <tbody>
+        <?php foreach ($rows as $p): ?>
+          <tr>
+            <td><strong><?= e($p['username']) ?></strong><?= $p['role'] === 'admin' ? ' <span class="small muted">(Admin)</span>' : '' ?><div class="small muted"><?= e($p['email']) ?></div></td>
+            <td>
+              <?php if ($p['status'] !== 'offline'): ?>
+                <span class="badge badge-ok"><?= $p['status'] === 'race' ? 'Im Rennen' : 'Online im Menü' ?></span>
+              <?php else: ?>
+                Offline<div class="small muted"><?= $p['last_seen'] !== null ? 'zuletzt ' . e(de_time($p['last_seen'])) : 'Spiel nie gestartet' ?></div>
+              <?php endif; ?>
+            </td>
+            <td><?= $p['playtime'] !== null ? e(de_duration($p['playtime'])) : '<span class="muted">noch keine</span>' ?></td>
+            <td><?= (int)$p['races'] ?></td>
+            <td><?= (int)$p['downloads'] ?><?php if ($p['downloads']): ?><div class="small muted"><?= $p['first_download'] ? 'zuerst ' . e(de_time($p['first_download'])) : 'Datum nicht erfasst' ?></div><?php endif; ?></td>
+            <td><?= $p['first_login'] ? e(de_time($p['first_login'])) : '<span class="muted">keine</span>' ?></td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+      </div>
+      <?php endif; ?>
+
+    <?php elseif ($tab === 'anfragen'): ?>
       <?php if (!$rows): ?>
         <p class="muted">Keine Einträge.</p>
       <?php else: ?>
