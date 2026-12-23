@@ -11,6 +11,7 @@ const CARS := {
 	"konzept": {"path": "res://assets/cars/concept_car.glb", "rot": PI / 2.0, "scale": 0.86, "offset": Vector3(-0.21, 0.08, 0), "paint": "materials"},
 }
 ## Gekaufte markenlose Autos (CGTrader, denniswoo1993): je ein Rumpf "body" und vier drehbare Räder "wheel_fl/fr/rl/rr".
+## Achtung: "wheel_f*" sitzt hinten, "wheel_r*" vorn (Front ist +Z), siehe front_wheels().
 ## Schlüssel "shc_a01".."shc_a10" und "shc_b01".."shc_b05"; Modell-Front zeigt nach +Z (per Foto geprüft 07.12.).
 const SHC_SCALE := 0.8
 ## Karosserie-Formen für unterschiedliche Fahrzeugtypen aus denselben Modellen: Schlüssel "shc_b01@suv".
@@ -1102,6 +1103,16 @@ static func _stream(path: String, loop: bool) -> AudioStream:
 
 var _wheels := {}   # Kart -> {"w": [Node3D], "front": [bool], "r": float, "yaw": float, "st": float}
 
+## Welche Räder sitzen vorn? Nach Lage im Kart (Fahrtrichtung +X) statt nach Namen:
+## bei den shc-Modellen heißen die hinteren Räder "wheel_fl/fr".
+static func front_wheels(ws: Array, kart: Node3D) -> Array:
+	var xs: Array = ws.map(func(w: Node3D) -> float: return _rel(w, kart).origin.x)
+	if xs.is_empty():
+		return []
+	var mid: float = (float(xs.min()) + float(xs.max())) * 0.5
+	return xs.map(func(x: float) -> bool: return x > mid + 0.01)
+
+
 func _collect_wheels() -> void:
 	for k in race.karts:
 		if k.node == null:
@@ -1110,10 +1121,9 @@ func _collect_wheels() -> void:
 		ws.append_array(k.node.find_children("SB_Wheel_*", "Node3D", true, false))   # Motorrad
 		if ws.is_empty():
 			continue
-		var fr: Array = []
+		var fr := front_wheels(ws, k.node)
 		var r := 0.35
 		for w: Node3D in ws:
-			fr.append(String(w.name).begins_with("wheel_f") or String(w.name).begins_with("SB_Wheel_F"))
 			var mi := w as MeshInstance3D
 			if mi and mi.mesh:
 				r = (_rel(mi, k.node) * mi.mesh.get_aabb()).size.y * 0.5
