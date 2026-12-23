@@ -4,6 +4,7 @@ require __DIR__ . '/../app/bootstrap.php';
 require __DIR__ . '/../app/layout.php';
 require __DIR__ . '/../app/game_profile.php';
 require __DIR__ . '/../app/twitch.php';
+require __DIR__ . '/../app/auto_freigabe.php';
 
 $admin = require_admin();
 $tab = ($_GET['tab'] ?? 'anfragen') === 'feedback' ? 'feedback' : 'anfragen';
@@ -56,6 +57,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($ids) {
             flash('ok', count(array_unique($ids)) . ' Konto/Konten: Vorab-Zugang ' . ($on ? 'gegeben (Download ab sofort).' : 'entzogen (Download ab Start der Closed Alpha).'));
         }
+        redirect($back);
+    }
+
+    // Auto-Modus: neue Anmeldungen werden sofort bestätigt.
+    if ($action === 'auto_start') {
+        $dauer = (string)($_POST['dauer'] ?? '');
+        if (!isset(AUTO_DAUER[$dauer])) {
+            flash('error', 'Auto-Modus: unbekannte Dauer.');
+            redirect($back);
+        }
+        auto_approve_start($dauer);
+        $n = isset($_POST['offene']) ? approve_all_open() : 0;
+        flash('ok', 'Auto-Modus ist an: Neue Anmeldungen werden sofort bestätigt.' . ($n ? ' ' . $n . ' wartende Anfrage(n) bestätigt.' : ''));
+        redirect($back);
+    }
+
+    if ($action === 'auto_stop') {
+        auto_approve_stop();
+        flash('ok', 'Auto-Modus ist aus: Neue Anmeldungen warten wieder auf deine Bestätigung.');
         redirect($back);
     }
 
@@ -208,6 +228,23 @@ page_head('Verwaltung', 'admin');
       <div><b><?= $fbStats['belohnt'] ?? 0 ?></b><span>belohnt</span></div>
       <div><b><?= $downloads ?></b><span>Downloads</span></div>
     </div>
+
+    <?php $autoOn = auto_approve_active(); $offen = $stats['offen'] ?? 0; ?>
+    <form method="post" class="card twitch-card">
+      <?= csrf_field() ?>
+      <strong>Auto-Modus für Anmeldungen <?= $autoOn ? '<span class="badge badge-ok">AN</span>' : '<span class="badge badge-warte">AUS</span>' ?></strong>
+      <?php if ($autoOn): ?>
+        <span class="small">Neue Anmeldungen werden sofort bestätigt, <?= auto_approve_until() ? 'bis ' . e(de_time(gmdate('Y-m-d H:i:s', auto_approve_until()))) : 'bis du ausschaltest' ?>.</span>
+        <button class="btn btn-small" name="action" value="auto_stop">Ausschalten</button>
+      <?php else: ?>
+        <label>Dauer <select name="dauer">
+          <?php foreach (AUTO_DAUER as $k => $t): ?><option value="<?= e((string)$k) ?>"><?= e($t) ?></option><?php endforeach; ?>
+        </select></label>
+        <?php if ($offen): ?><label class="check"><input type="checkbox" name="offene" value="1" checked> Auch die <?= $offen ?> wartenden Anfragen bestätigen</label><?php endif; ?>
+        <button class="btn btn-small" name="action" value="auto_start">Einschalten</button>
+        <span class="small muted">Solange er an ist, wird jede neue Anmeldung sofort bestätigt.</span>
+      <?php endif; ?>
+    </form>
 
     <?php $twLive = twitch_is_live(); ?>
     <form method="post" class="card twitch-card">
