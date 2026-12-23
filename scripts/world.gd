@@ -99,6 +99,8 @@ func _part_ramps(pth: Track) -> void:
 	var tm := _vmat(0.85)
 	tm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	tm.vertex_color_is_srgb = true   # Farben oben sind sRGB-Werte, sonst wirkt die Rampe viel zu hell
+	if Stil.art == "autobahn":
+		tm.albedo_color = Color(2.6, 1.55, 0.75)      # Stil: orangefarbene Sprungrampe statt fast schwarzer
 	_add(top.commit(), tm, "jump_ramp")
 	side_st.generate_normals()
 	var cm := _mat(Color("9a9892"), 0.85)
