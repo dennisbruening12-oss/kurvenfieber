@@ -48,6 +48,24 @@ static func hindernis(art: String, n: Node3D) -> void:
 			mi.mesh = NaturWald.laub(2)
 			mi.material_override = null
 			mi.scale = Vector3.ONE * (10.5 / mi.mesh.get_aabb().end.y)
+	elif art == "geruest":
+		var pv: Node3D = n.get_child(0).get("pivot")
+		if pv == null:
+			return
+		for c in pv.get_children():
+			if c is Node3D:
+				c.visible = false
+		var mi := MeshInstance3D.new()
+		mi.mesh = NaturWald.geruest()
+		pv.add_child(mi)
+		var tg: Node3D = n.get_child(0).get_node_or_null("Trigger")
+		if tg != null:
+			for c in tg.get_children():
+				if c is Node3D:
+					c.visible = false
+			var mt := MeshInstance3D.new()
+			mt.mesh = NaturWald.geruestpfosten()
+			tg.add_child(mt)
 	elif art == "felsbrocken":
 		for c in n.get_child(0).get_children():
 			if c is Node3D and not c is GPUParticles3D:

@@ -458,6 +458,73 @@ static func fels(v: int) -> ArrayMesh:
 	)
 
 
+## Holzgerüst der Bergleute (Falle im Stollen): 7 m lang, 4.6 m hoch, Straßenseite z = 0, reicht nach -z
+static func geruest() -> ArrayMesh:
+	return _hol("geruest", func(b: StilMesh) -> void:
+		var r := _rng(77)
+		var l := 7.0
+		var h := 4.6
+		var t := 1.3
+		for k in 4:
+			var x := -l * 0.5 + 0.2 + k * (l - 0.4) / 3.0
+			for z: float in [-0.14, -t]:
+				b.set_col(RINDE.lightened(0.1 + r.randf() * 0.1))
+				_strang(b, [Vector3(x, 0, z), Vector3(x + 0.04, h * 0.5, z), Vector3(x, h + 0.35, z)], [0.17, 0.14, 0.13], 9, 0.06)
+				b.set_col(Color("f0c78a"))
+				b.lathe(Vector3(x, h + 0.35, z), [Vector2(0.13, 0), Vector2(0, 0.02)], 9)
+				b.set_col(Color("e8d2a0"))
+				for y: float in [1.4, 2.9]:
+					b.lathe(Vector3(x + 0.03, y - 0.12, z), [Vector2(0.15, 0), Vector2(0.21, 0.04), Vector2(0.21, 0.2), Vector2(0.15, 0.24)], 9)
+		for y: float in [1.4, 2.9, h]:
+			for k in 4:    # Bohlen, leicht versetzt
+				b.set_col(Color("c98a52").lerp(Color("e0b27a"), r.randf()))
+				b.box(Vector3(r.randf_range(-0.12, 0.12), y, -t + 0.17 + k * 0.33), Vector3(l + 0.2, 0.1, 0.3), 0.03, true)
+		for k in 3:        # Kreuzstreben auf der Straßenseite
+			var x0 := -l * 0.5 + 0.2 + k * (l - 0.4) / 3.0
+			var x1 := x0 + (l - 0.4) / 3.0
+			b.set_col(Color("a8744a"))
+			b.tube(Vector3(x0, 0.2, -0.02), Vector3(x1, 1.35, -0.02), 0.07, 0.07, 6)
+			b.tube(Vector3(x1, 1.5, -0.02), Vector3(x0, 2.85, -0.02), 0.07, 0.07, 6)
+		for k in 7:        # Warnbrett orange-weiß wie die Banden
+			b.set_col(Color("e8743b") if k % 2 == 0 else Color("fff6e2"), LK)
+			b.box(Vector3(-3.0 + k, 3.55, -0.02), Vector3(0.98, 0.5, 0.12), 0.03, true)
+		# Ladung: Kristalle, Kiste, Fass, Grubenlampen
+		for q: Array in [[Vector3(-2.3, 1.45, -0.7), 0], [Vector3(1.9, 2.95, -0.7), 1]]:
+			b.set_col(Color("8d86a6"))
+			b.ball(q[0] + Vector3(0, 0.08, 0), Vector3(0.6, 0.22, 0.45), 9, 5)
+			for k in 5:
+				var a := k * 1.257
+				var d := Vector3(cos(a) * 0.4, 1.0, sin(a) * 0.4).normalized() if k > 0 else Vector3.UP
+				var o: Vector3 = q[0] + Vector3(cos(a), 0, sin(a)) * (0.24 if k > 0 else 0.0)
+				var hoehe := 0.95 if k == 0 else 0.6
+				b.set_col([Color("2fb8e8"), Color("8a4df0"), Color("35d8a8")][(k + q[1]) % 3], N, 1.0)
+				b.tube(o, o + d * hoehe * 0.7, 0.1, 0.14, 6, false)
+				b.tube(o + d * hoehe * 0.7, o + d * hoehe, 0.14, 0.0, 6, false)
+		b.set_col(Color("d99a62"))
+		b.box(Vector3(0.9, 1.82, -0.7), Vector3(0.85, 0.75, 0.75), 0.05, true)
+		b.set_col(Color("8f5a3c"))
+		b.box(Vector3(0.9, 1.82, -0.7), Vector3(0.9, 0.12, 0.8), 0.02, true)
+		b.set_col(Color("a8623a"))
+		b.lathe(Vector3(-1.0, 2.95, -0.7), [Vector2(0.3, 0), Vector2(0.38, 0.4), Vector2(0.3, 0.8), Vector2(0, 0.8)], 12)
+		for x: float in [-2.25, 0.0, 2.25]:
+			b.set_col(Color("4a3226"))
+			b.tube(Vector3(x, 2.85, -0.3), Vector3(x, 2.45, -0.3), 0.03, 0.03, 5)
+			b.set_col(Color("ffd27a"), N, 2.0)
+			b.ball(Vector3(x, 2.3, -0.3), Vector3(0.15, 0.2, 0.15), 9, 6)
+	)
+
+
+## Pfosten zum Anfahren, löst die Falle aus
+static func geruestpfosten() -> ArrayMesh:
+	return _hol("geruestpfosten", func(b: StilMesh) -> void:
+		for k in 5:
+			b.set_col(Color("e8743b") if k % 2 == 0 else Color("fff6e2"), LK)
+			b.tube(Vector3(0, k * 0.24, 0), Vector3(0, (k + 1) * 0.24, 0), 0.13, 0.13, 10, k == 4)
+		b.set_col(Color("ffd27a"), N, 2.0)
+		b.ball(Vector3(0, 1.32, 0), Vector3(0.14, 0.16, 0.14), 9, 6)
+	)
+
+
 ## Runder Brocken für das rollende Hindernis, Mitte im Ursprung
 static func kugelfels() -> ArrayMesh:
 	return _hol("kugelfels", func(b: StilMesh) -> void:
