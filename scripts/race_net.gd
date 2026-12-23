@@ -4,13 +4,17 @@ extends Node
 ##
 ## Host:   rechnet das Rennen wie offline, nimmt die Eingaben der Mitspieler aus Net.inputs
 ##         und schickt 30-mal pro Sekunde einen Zustand (Snapshot) an alle.
-## Client: rechnet nicht selbst, sondern schickt seine Eingaben und zeigt die Snapshots
-##         mit ca. 100 ms Puffer an (flüssig zwischen zwei Zuständen interpoliert).
-##         Das eigene Auto wird aus dem neuesten Zustand vorausgerechnet (weniger Verzögerung).
+## Client: rechnet nicht selbst, sondern schickt seine Eingaben und zeigt den neuesten Snapshot,
+##         um die seitdem vergangene Zeit vorausgerechnet. Das gilt für ALLE Autos gleich (23.12.):
+##         vorher liefen die Mitspieler 80 ms hinter dem eigenen Auto her (bei 130 km/h rund 3 m daneben)
+##         und blieben stehen, sobald ein paar Pakete zu spät kamen.
 
 const SNAP_HZ := 60.0        # 19.12.: 60 statt 30 (weniger Verzögerung, flüssiger übers Internet)
-const DELAY := 0.08          # Interpolationspuffer der Clients (s)
-const OWN_AHEAD := 0.15      # eigenes Auto höchstens so weit vorausrechnen (s)
+const AHEAD := 0.25          # Autos und Verkehr höchstens so weit vorausrechnen (s), danach stehen sie
+const CLK_FENSTER := 0.5     # Uhrenabgleich: Länge eines Zeitfensters (s), es zählen die letzten zwei
+const CLK_NACH := 0.2        # Uhrenabgleich: höchstens so schnell nachgeben (s je s)
+const KORR_WEG := 14.0       # so schnell verschwindet eine Korrektur (1/s, ca. 0,15 s)
+const KORR_MAX := 6.0        # größere Abweichung (m) = Neustart/Teleport: direkt setzen
 const INPUT_EVERY := 2       # Eingabe jede 2. Physik-Runde senden (60 Hz)
 const USE_HOLD := 3          # Gadget-Druck so viele Sendungen lang halten (geht nicht verloren)
 const VER := 3               # 2: Verkehr im Snapshot, 3: neue Gadgets (20.12.)
@@ -38,19 +42,18 @@ var seq := 0
 var use_hold := 0
 var box_prev := false
 var buf: Array = []          # Client: empfangene Zustände (alt -> neu)
-var rt := -1.0               # Client: Darstellungszeit (Host-Uhr)
 var last_rx := 0.0           # Client: Zeit des letzten Snapshots (für Verbindungsabbruch)
 var rx_frames := 0           # Client: Bildnummer des letzten Snapshots (eigene Ruckler zählen nicht als Abbruch)
 var prev_dmg := {}           # Client: Schaden je Kart (Aufprall-Geräusch, Rumble)
 var prev_spin := {}
 var traffic_synced := false  # Client: Host schickt den Verkehr mit
-var own_off := Vector2.ZERO  # Client: Korrektur des eigenen Autos, wird weich abgebaut
-var own_off_a := 0.0
-var own_ht := -1.0           # Client: Snapshot, aus dem das eigene Auto zuletzt gesetzt wurde
-var clk_off := 1e9           # Client: (Ankunftszeit - Host-Zeit), Minimum
+var shown := {}              # Client: je Kart zuletzt gezeigter Stand und Korrektur, die weich abgebaut wird
+var shown_ht := -1.0         # Client: Snapshot, aus dem die Karts zuletzt gesetzt wurden
+var clk_off := 1e9           # Client: (Ankunftszeit - Host-Zeit), Minimum der letzten Sekunde
+var clk_a := 1e9             # Minimum im laufenden / im vorigen Zeitfenster
+var clk_b := 1e9
+var clk_t := 0.0
 var own_korr := 0.0          # nur Tests: größte Korrektur seit letzter Ausgabe (m)
-var own_prev := Vector2.ZERO
-var own_prev_a := 0.0
 var perf_t := 0.0            # Server: Messwerte fürs Protokoll
 var perf_n := 0
 var perf_max := 0.0
@@ -101,7 +104,10 @@ func _path_id(pth) -> int:
 
 func pack() -> PackedByteArray:
 	var r = race
-	var head := [VER, Time.get_ticks_msec(), STATES.find(r.state), 1 if r.phase == "quali" else 0, r.count, r.t, r.fin, r.res_t, r.laps, r.end_t, r.quali_wait]
+	# Zeitstempel aus gerechneten Schritten statt der Uhr: der Server rechnet je Bild mal 1, mal 3 Schritte,
+	# mit der Uhr passten Zeit und Weg nicht zusammen (Zittern beim Vorausrechnen)
+	var ms := Engine.get_physics_frames() * 1000.0 / Engine.physics_ticks_per_second
+	var head := [VER, ms, STATES.find(r.state), 1 if r.phase == "quali" else 0, r.count, r.t, r.fin, r.res_t, r.laps, r.end_t, r.quali_wait]
 	var kf := PackedFloat32Array()
 	var strs := []
 	for k in r.karts:
@@ -165,8 +171,15 @@ func _on_snapshot(data: PackedByteArray) -> void:
 	last_rx = Time.get_ticks_msec() / 1000.0
 	# Uhrenabstand Host -> hier: kleinster Wert = Paket mit der geringsten Laufzeit. Damit hängt das
 	# Vorausrechnen nicht davon ab, wie unregelmäßig die Pakete ankommen (Schwankung im Internet).
+	# Nur die letzte Sekunde zählt: hängt der Server kurz, geht seine Uhr danach nach, und mit einem
+	# alten Minimum würden alle Autos dauerhaft zu weit vorausgerechnet.
 	var off := last_rx - ht
-	clk_off = off if clk_off > 1e8 or off < clk_off else clk_off
+	if last_rx - clk_t > CLK_FENSTER:
+		clk_t = last_rx
+		clk_b = clk_a
+		clk_a = off
+	clk_a = minf(clk_a, off)
+	clk_off = minf(clk_off, off)
 	rx_frames = Engine.get_process_frames()
 	# Effekte sofort zeigen (nicht erst nach dem Puffer)
 	for fx in d[7]:
@@ -204,36 +217,23 @@ func client_tick(_dt: float) -> void:
 func client_apply(delta: float) -> void:
 	if buf.is_empty():
 		return
-	var newest: float = buf[-1]["ht"]
-	var target := newest - DELAY
-	if rt < 0.0 or absf(rt - target) > 0.35:
-		rt = target
-	else:
-		rt += delta
-		rt += (target - rt) * 0.06
-	# zwei Zustände um rt suchen
-	var a: Dictionary = buf[0]
-	var b: Dictionary = buf[0]
-	for i in buf.size():
-		if buf[i]["ht"] <= rt:
-			a = buf[i]
-			b = buf[mini(i + 1, buf.size() - 1)]
-	var span: float = b["ht"] - a["ht"]
-	var u := clampf((rt - a["ht"]) / span, 0.0, 1.0) if span > 0.0001 else 0.0
-	_apply_global(a["d"], b["d"], u, rt - a["ht"])
+	var newest: Dictionary = buf[-1]
+	var d: Array = newest["d"]
 	var now := Time.get_ticks_msec() / 1000.0
-	clk_off += delta * 0.002   # langsam nachgeben, falls sich die Laufzeit dauerhaft ändert
-	var age := now - (newest + clk_off)
-	_apply_karts(a["d"], b["d"], u, buf[-1]["d"], age, delta)
-	_apply_objects(b["d"])
-	# Verkehr: neuester Stand, so weit vorausgerechnet wie das eigene Auto (gleiche Zeit, keine Geisterautos)
+	# nach oben zügig, aber ohne Sprung nachziehen
+	clk_off = move_toward(clk_off, maxf(clk_off, minf(clk_a, clk_b)), delta * CLK_NACH)
+	var age := clampf(now - (float(newest["ht"]) + clk_off), 0.0, AHEAD)
+	_apply_global(d, age)
+	_apply_karts(d, age, delta)
+	_apply_objects(d)
+	# Verkehr: gleiche Zeit wie die Autos (keine Geisterautos)
 	if race.traffic != null:
 		traffic_synced = true
-		race.traffic.net_apply(buf[-1]["d"][8], clampf(age, 0.0, OWN_AHEAD), race.state == "race")
+		race.traffic.net_apply(d[8], age, race.state == "race")
 
 
-func _apply_global(da: Array, db: Array, u: float, since: float) -> void:
-	var h: Array = db[0]
+func _apply_global(d: Array, age: float) -> void:
+	var h: Array = d[0]
 	var st: String = STATES[clampi(int(h[2]), 0, STATES.size() - 1)]
 	var r = race
 	if r.state in ["loading", "preview"]:
@@ -244,8 +244,7 @@ func _apply_global(da: Array, db: Array, u: float, since: float) -> void:
 	if st != r.state:
 		r.client_state(st)
 	r.count = float(h[4])
-	var ta: float = float(da[0][5])
-	r.t = ta + (since if st == "race" else 0.0)
+	r.t = float(h[5]) + (age if st == "race" else 0.0)
 	r.fin = int(h[6])
 	r.res_t = float(h[7])
 	r.laps = int(h[8])
@@ -253,48 +252,69 @@ func _apply_global(da: Array, db: Array, u: float, since: float) -> void:
 	r.quali_wait = float(h[10])
 
 
-func _apply_karts(da: Array, db: Array, u: float, dn: Array, age: float, delta: float) -> void:
+## Alle Autos: neuester Zustand, um age vorausgerechnet. Kommt ein neuer Zustand an, springt das Auto
+## nicht, sondern der Unterschied zum bisher gezeigten Weg wird über ca. 0,15 s weich abgebaut.
+func _apply_karts(d: Array, age: float, delta: float) -> void:
 	var r = race
-	var fa: PackedFloat32Array = da[1]
-	var fb: PackedFloat32Array = db[1]
-	var fn: PackedFloat32Array = dn[1]
+	var src: PackedFloat32Array = d[1]
 	var per := 6 + KF.size() + KI.size() + KX.size() + 1
-	if fb.size() != per * r.karts.size() or fa.size() != fb.size():
+	if src.size() != per * r.karts.size():
 		return
+	# Tempo aus den letzten beiden Zuständen (stimmt auch auf Schienen, im Flug und beim Schleudern)
+	var old: PackedFloat32Array = src
+	var gap := 0.0
+	if buf.size() > 1:
+		gap = float(buf[-1]["ht"]) - float(buf[-2]["ht"])
+		old = buf[-2]["d"][1]
+	var known := gap > 0.001 and gap < 0.12 and old.size() == src.size()
+	var fresh: bool = buf[-1]["ht"] != shown_ht
+	shown_ht = buf[-1]["ht"]
+	var dec := exp(-delta * KORR_WEG)
 	for k in r.karts:
 		var o: int = k.i * per
-		var src: PackedFloat32Array = fb
-		var pa := Vector2(fa[o], fa[o + 1])
-		var pb := Vector2(fb[o], fb[o + 1])
-		var aa := fa[o + 6]
-		var ab := fb[o + 6]
+		var p := Vector2(src[o], src[o + 1])
+		var ang := src[o + 6]
+		var hy := src[o + 7]
+		var v := Vector2(src[o + 2], src[o + 3])
+		var va := 0.0
+		var vh := 0.0
+		if known:
+			var step := p - Vector2(old[o], old[o + 1])
+			if step.length() < 100.0 * gap + 0.5:
+				v = step / gap
+				va = clampf(wrapf(ang - old[o + 6], -PI, PI) / gap, -12.0, 12.0)
+				vh = clampf((hy - old[o + 7]) / gap, -25.0, 25.0)
+			else:
+				v = Vector2.ZERO   # gerade neu aufgesetzt
+		p += v * age
+		ang += va * age
+		hy += vh * age
+		var e: Dictionary = shown.get(k.i, {})
+		if e.is_empty():
+			e = {"p": p, "a": ang, "h": hy, "op": Vector2.ZERO, "oa": 0.0, "oh": 0.0}
+			shown[k.i] = e
+		elif fresh:
+			# wo das Auto ohne neuen Zustand jetzt wäre (letztes Bild + Bewegung seitdem)
+			var op: Vector2 = e["p"] + v * delta - p
+			if op.length() < KORR_MAX:
+				e["op"] = op
+				e["oa"] = wrapf(float(e["a"]) + va * delta - ang, -PI, PI)
+				e["oh"] = clampf(float(e["h"]) + vh * delta - hy, -1.0, 1.0)
+			else:
+				e["op"] = Vector2.ZERO
+				e["oa"] = 0.0
+				e["oh"] = 0.0
 		if k == r.me:
-			# eigenes Auto: neuester Zustand, vorausgerechnet. Kommt ein neuer Zustand an, springt das
-			# Auto nicht, sondern der Unterschied wird über ca. 0,15 s weich abgebaut (19.12.).
-			src = fn
-			pb = Vector2(fn[o], fn[o + 1]) + Vector2(fn[o + 2], fn[o + 3]) * clampf(age, 0.0, OWN_AHEAD)
-			ab = fn[o + 6]
-			var nh: float = buf[-1]["ht"]
-			if nh != own_ht:
-				# wo das Auto ohne neuen Zustand jetzt wäre (letztes Bild + Bewegung seitdem)
-				var exp_pos := own_prev + Vector2(fn[o + 2], fn[o + 3]) * delta
-				if own_ht >= 0.0 and exp_pos.distance_squared_to(pb) < 36.0:
-					own_off = exp_pos - pb
-					own_off_a = wrapf(own_prev_a - ab, -PI, PI)
-				else:
-					own_off = Vector2.ZERO
-					own_off_a = 0.0
-				own_ht = nh
-			own_korr = maxf(own_korr, own_off.length())
-			var dec := exp(-delta * 14.0)
-			own_off *= dec
-			own_off_a *= dec
-			pb += own_off
-			ab += own_off_a
-			own_prev = pb
-			own_prev_a = ab
-			pa = pb
-			aa = ab
+			own_korr = maxf(own_korr, e["op"].length())
+		e["op"] *= dec
+		e["oa"] *= dec
+		e["oh"] *= dec
+		p += e["op"]
+		ang += e["oa"]
+		hy += e["oh"]
+		e["p"] = p
+		e["a"] = ang
+		e["h"] = hy
 		# Felder übernehmen
 		var j := o + 6
 		for f in KF:
@@ -312,17 +332,11 @@ func _apply_karts(da: Array, db: Array, u: float, dn: Array, age: float, delta: 
 			k.path = r.all_paths[pid]
 		var mt := int(src[o + 5])
 		k.magnet_tgt = r.karts[mt] if mt >= 0 and mt < r.karts.size() else null
-		# Position und Winkel weich
-		if pa.distance_squared_to(pb) < 100.0:
-			k.pos = pa.lerp(pb, u)
-			k.a = lerp_angle(aa, ab, u)
-			if k != r.me:
-				k.hy = lerpf(fa[o + 7], fb[o + 7], u)
-		else:
-			k.pos = pb
-			k.a = ab
+		k.pos = p
+		k.a = ang
+		k.hy = hy
 		k.ti = clampi(k.ti, 0, k.path.N - 1)
-		var st: Array = (dn if k == r.me else db)[2][k.i]
+		var st: Array = d[2][k.i]
 		k.item = st[0]
 		k.msg = st[1]
 		k.box_why = st[2]
