@@ -24,6 +24,8 @@ func _ready() -> void:
 	add_child(race)
 	print("GELADEN ", Time.get_ticks_msec() - t0, " ms")
 	await get_tree().process_frame
+	if race.obst != null:
+		race.obst.update_nodes(0.0)      # Zug, Bus, Kran: sonst stehen sie im Bild am Nullpunkt der Karte
 	race.set_process(false)
 	if is_instance_valid(race.prime_node):   # Vorwärm-Teile vor der Kamera (im Spiel vom Ladebildschirm verdeckt)
 		race.prime_node.free()
