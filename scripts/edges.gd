@@ -49,6 +49,12 @@ func _run() -> void:
 	_debug_hide()
 
 
+## Strecken, deren Abkürzung gleich an der Einfahrt steil ansteigt: Böschung lückenlos fest, Auffahrt nur von vorn.
+## Andere Strecken vor dem Eintragen mit tests/stil_fahrt prüfen: auf Hafen und Autobahn blieben Bots hängen.
+static func steile_rampe(t: Track) -> bool:
+	return str(t.layout.get("id", "")) == "felsenschlucht"
+
+
 ## Höhere Fahrbahn neben einer tieferen (Abzweig am Hang, Felssims, Bergpfad): die Böschung dazwischen
 ## ist fest. Ein Quader entlang der Kante der höheren Bahn, wirksam nur unterhalb ihrer Oberfläche,
 ## also nur für Karts auf der tieferen Bahn. Unter Brücken/Decks (Gelände tief) bleibt alles frei.
@@ -63,7 +69,8 @@ func _step_solids() -> void:
 			i += 2
 			if pth.GAP[i0] or pth.TUNNEL[i0] or pth.in_warp(i0):
 				continue
-			if pth.main != null and (pth.SS[i0] < 6.0 or pth.L - pth.SS[i0] < 6.0):
+			var frei := 4.0 if steile_rampe(T) else 6.0
+			if pth.main != null and (pth.SS[i0] < frei or pth.L - pth.SS[i0] < frei):
 				continue   # Ein-/Ausfahrt des Abzweigs frei lassen
 			var fwd := Vector2(cos(pth.TA[i0]), sin(pth.TA[i0]))
 			var i1 := mini(i0 + 2, pth.N - 1)
@@ -83,7 +90,11 @@ func _step_solids() -> void:
 				if top < lower + 0.3:
 					continue
 				var c := e + fwd * seg * 0.5
+				var vorher: int = race.solids.size()
 				Solids.add(race, c, fwd, seg * 0.5 + 0.3, 0.45, lower - 1.5, top)
+				# Rampe steigt: das Wandstück ragt am Anfang über die Fahrbahn, wer oben fährt, darf nicht dagegen stoßen
+				if steile_rampe(T) and race.solids.size() > vorher:
+					race.solids[-1]["oben"] = pth
 				n_add += 1
 				if OS.get_environment("DBG") == "2":
 					print("  Böschung ", "abzweig" if pth.main != null else "main", " s=", int(pth.SS[i0]), " H=", snappedf(pth.H[i0], 0.1), " unten=", snappedf(lower, 0.1))
@@ -95,8 +106,10 @@ func _step_solids() -> void:
 func _lower_road_at(pth: Track, p: Vector2, h: float, core: bool = false) -> float:
 	var c := Vector2i(floori(p.x / HCELL), floori(p.y / HCELL))
 	var best := 99999.0
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
+	# Eine Zelle reicht nur sicher 8 m, die Wand liegt bis zu 11 m neben der Mitte
+	var weit := 2 if steile_rampe(T) else 1
+	for dz in range(-weit, weit + 1):
+		for dx in range(-weit, weit + 1):
 			for e: Array in _hash.get(c + Vector2i(dx, dz), []):
 				var o: Track = e[0]
 				var j: int = e[1]

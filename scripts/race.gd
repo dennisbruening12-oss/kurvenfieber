@@ -1800,6 +1800,11 @@ func _try_join(k: Kart, b: Track, bd: float) -> void:
 	# übereinander liegende Wege (Dach über dem Tunnel): nur auf gleicher Höhe wechseln
 	if not k.hop and absf(b.height_at(k.pos, nr[0]) - k.hy) > 2.5:
 		return
+	# steile Rampe: von der Hauptstrecke nicht durch die Böschung (Edges._step_solids) hinaufspringen;
+	# wer an der Gabelung schon innerhalb der Wand ist, kommt hoch und bleibt nicht darunter stecken
+	if near0 and not k.hop and not b.is_pit and Edges.steile_rampe(T) and b.height_at(k.pos, nr[0]) - k.hy > 1.1:
+		if absf((k.pos - b.P[nr[0]]).dot(b.normal_at(nr[0]))) > b.hw + 0.8:
+			return
 	# gewollte Abzweigung (Boxengasse, Abkürzung) bevorzugen, damit Gedränge die Einfahrt nicht verhindert
 	var lim := (bd + (2.5 if k.route == b else 0.0)) if k.route_join == null else k.route_join_d
 	if nr[1] < lim:
@@ -1846,6 +1851,8 @@ func _solids_hit(k: Kart) -> void:
 		if sd["gone"]:
 			continue
 		if k.hy > float(sd["y1"]) or k.hy + 1.4 < float(sd["y0"]):
+			continue
+		if sd.get("oben") == k.path:
 			continue
 		var d: Vector2 = k.pos - sd["c"]
 		var f: Vector2 = sd["f"]
